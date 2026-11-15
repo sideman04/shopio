@@ -22,18 +22,22 @@ const ROLE_LABEL: Record<RoleCode, string> = {
  */
 export function ProtectedRoute({ role, children }: { role: RoleCode; children: React.ReactNode }) {
   const location = useLocation()
+  const initialized = useAuthStore((s) => s.initialized)
   const authenticated = useAuthStore((s) => !!s.session)
   const user = useAuthStore((s) => s.session?.user ?? null)
   const activeRole = useActiveRole()
   const switchRole = useAuthStore((s) => s.switchRole)
-
   const hasRole = !!user?.roles.includes(role)
 
   // A user may hold several roles; keep the acting role in step with the area
   // they are viewing. Done in an effect so we never update the store mid-render.
   useEffect(() => {
-    if (hasRole && activeRole !== role) switchRole(role)
-  }, [hasRole, activeRole, role, switchRole])
+    if (initialized && hasRole && activeRole !== role) switchRole(role)
+  }, [initialized, hasRole, activeRole, role, switchRole])
+
+  if (!initialized) {
+    return <div className="px-4 py-10 text-center text-sm text-ink-500">Checking your session…</div>
+  }
 
   if (!authenticated) {
     return <Navigate to="/login" replace state={{ from: location.pathname, requiredRole: role }} />
@@ -72,7 +76,11 @@ export function ProtectedRoute({ role, children }: { role: RoleCode; children: R
 /** Convenience wrapper for pages that just need any signed-in user. */
 export function RequireAuth({ children }: { children: React.ReactNode }) {
   const location = useLocation()
+  const initialized = useAuthStore((s) => s.initialized)
   const authenticated = useAuthStore((s) => !!s.session)
+  if (!initialized) {
+    return <div className="px-4 py-10 text-center text-sm text-ink-500">Checking your session…</div>
+  }
   if (!authenticated) {
     return <Navigate to="/login" replace state={{ from: location.pathname }} />
   }

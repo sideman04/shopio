@@ -4,6 +4,7 @@ import { Header } from '@/components/navigation/Header'
 import { Footer } from '@/components/navigation/Footer'
 import { Toaster } from '@/components/ui/Toaster'
 import { PageTransition } from './PageTransition'
+import { categoryService, catalogService } from '@/services'
 
 /**
  * Public storefront shell: announcement bar, header, page content and footer.
@@ -11,6 +12,15 @@ import { PageTransition } from './PageTransition'
  */
 export function StorefrontLayout() {
   const { pathname, hash } = useLocation()
+
+  useEffect(() => {
+    void categoryService.listCategories({ status: 'active' }).catch((error) => {
+      console.error('[RAGIZE] Could not load storefront categories:', error)
+    })
+    void catalogService.fetchBanners().catch((error) => {
+      console.error('[RAGIZE] Could not load storefront banners:', error)
+    })
+  }, [])
 
   // Deep-link anchors (e.g. /sell#payouts) scroll to their target; otherwise
   // each page starts at the top.

@@ -14,6 +14,7 @@ interface ProductRailProps {
   loading?: boolean
   viewAllHref?: string
   className?: string
+  imageLoading?: 'eager' | 'lazy'
 }
 
 /**
@@ -28,6 +29,7 @@ export function ProductRail({
   loading,
   viewAllHref,
   className,
+  imageLoading = 'lazy',
 }: ProductRailProps) {
   return (
     <section className={cn('container-page', className)} aria-labelledby={`rail-${title.replace(/\s+/g, '-').toLowerCase()}`}>
@@ -58,7 +60,7 @@ export function ProductRail({
       ) : (
         <div className="motion-stagger grid grid-cols-2 gap-x-3 gap-y-7 sm:gap-x-5 sm:grid-cols-3 lg:grid-cols-4">
           {products.map((product) => (
-            <ProductCard key={product.id} product={product} />
+            <ProductCard key={product.id} product={product} imageLoading={imageLoading} />
           ))}
         </div>
       )}

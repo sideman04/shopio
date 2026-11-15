@@ -14,6 +14,7 @@ interface ProductGridProps {
   emptyDescription?: string
   emptyAction?: { label: string; to?: string; onClick?: () => void }
   skeletonCount?: number
+  imageLoading?: 'eager' | 'lazy'
 }
 
 /** Responsive product grid with built-in loading and empty states. */
@@ -26,6 +27,7 @@ export function ProductGrid({
   emptyDescription = 'Try adjusting your filters or search for something else.',
   emptyAction,
   skeletonCount = 8,
+  imageLoading = 'lazy',
 }: ProductGridProps) {
   if (loading) return <ProductGridSkeleton count={skeletonCount} />
 
@@ -49,7 +51,7 @@ export function ProductGrid({
       )}
     >
       {products.map((product) => (
-        <ProductCard key={product.id} product={product} />
+        <ProductCard key={product.id} product={product} imageLoading={imageLoading} />
       ))}
     </div>
   )

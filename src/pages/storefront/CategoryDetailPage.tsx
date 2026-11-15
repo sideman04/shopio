@@ -21,8 +21,9 @@ import { SmartImage } from '@/components/ui/SmartImage'
 import { PackageSearch } from 'lucide-react'
 import { PromoBanner } from '@/components/storefront/PromoBanner'
 import { useCatalogStore, useCategories } from '@/context/catalogStore'
-import { isBannerLive } from '@/lib/banners'
 import { productService } from '@/services'
+import { isBannerLive, sortBanners } from '@/lib/banners'
+import { useBannerRotation } from '@/components/storefront/useBannerRotation'
 
 const PAGE_SIZE = 12
 
@@ -43,7 +44,11 @@ export default function CategoryDetailPage() {
   const categories = useCategories()
   const banners = useCatalogStore((s) => s.banners)
   const category = categories.find((c) => c.slug === slug)
-  const promo = banners.find((b) => b.placement === 'category' && isBannerLive(b))
+  const categoryBanners = useMemo(
+    () => sortBanners(banners.filter((banner) => banner.placement === 'category' && isBannerLive(banner))),
+    [banners],
+  )
+  const promoRotation = useBannerRotation(categoryBanners)
 
   const [searchParams, setSearchParams] = useSearchParams()
   const sort = (searchParams.get('sort') as SortKey) ?? 'popularity'
@@ -145,14 +150,21 @@ export default function CategoryDetailPage() {
         </div>
       </div>
 
-      {promo && (
+      {promoRotation.banner && (
         <PromoBanner
           eyebrow="Featured"
-          title={promo.title}
-          subtitle={promo.subtitle ?? undefined}
-          buttonLabel={promo.buttonText ?? 'Shop Now'}
-          buttonHref={promo.targetUrl ?? '/shop'}
-          imageUrl={promo.imageUrl ?? undefined}
+          title={promoRotation.banner.title}
+          subtitle={promoRotation.banner.subtitle ?? undefined}
+          buttonLabel={promoRotation.banner.buttonText ?? 'Shop Now'}
+          buttonHref={promoRotation.banner.targetUrl ?? '/shop'}
+          imageUrl={promoRotation.banner.imageUrl ?? undefined}
+          rotation={{
+            index: promoRotation.index,
+            count: promoRotation.count,
+            onSelect: promoRotation.select,
+            paused: promoRotation.paused,
+            onTogglePause: promoRotation.togglePaused,
+          }}
           className="border-b border-ink-200"
         />
       )}

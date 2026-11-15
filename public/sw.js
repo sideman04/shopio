@@ -8,15 +8,16 @@
  * Development: registered as `/sw.js?dev=1` and stays network-only, which
  * keeps the app installable on localhost without interfering with Vite HMR.
  *
- * Public catalogue API responses are cached network-first so the storefront can
- * still render products, categories and banners offline. Authenticated API
- * traffic (cart, orders, account, seller and admin data) is never cached.
+ * Public catalogue API responses are cached network-first as visitors request
+ * them, so previously viewed storefront data remains available offline.
+ * Authenticated API traffic (cart, orders, account, seller and admin data) is
+ * never cached.
  */
 
 const IS_DEV = new URL(self.location.href).searchParams.get('dev') === '1'
 // Bump this whenever the deployed demo data/adapter changes so installed PWAs
 // do not keep serving an older JavaScript bundle from the static cache.
-const VERSION = IS_DEV ? 'ragize-dev' : 'ragize-v5'
+const VERSION = IS_DEV ? 'ragize-dev' : 'ragize-v6'
 
 const STATIC_CACHE = `${VERSION}-static`
 const RUNTIME_CACHE = `${VERSION}-runtime`
@@ -24,6 +25,8 @@ const IMAGE_CACHE = `${VERSION}-images`
 const API_CACHE = `${VERSION}-api`
 const MAX_IMAGE_ENTRIES = 80
 const MAX_API_ENTRIES = 120
+const API_MAX_AGE_MS = 24 * 60 * 60 * 1000
+const pendingCacheWrites = new Map()
 
 const PRECACHE_URLS = [
   '/',
@@ -34,21 +37,6 @@ const PRECACHE_URLS = [
   '/icons/icon-512x512.png',
   '/icons/icon-maskable-512x512.png',
   '/icons/apple-touch-icon.png',
-]
-
-/**
- * Warm the storefront with the exact request URLs it uses on first load. These
- * are best-effort: if the backend is unreachable the service worker still
- * installs and the regular runtime cache fills in on later visits.
- */
-const PRECACHE_API_URLS = [
-  '/api/v1/categories',
-  '/api/v1/banners',
-  '/api/v1/products?per_page=60&sort=popularity',
-  '/api/v1/products?sort=popularity&page=1&per_page=12',
-  '/api/v1/products?sort=popularity&page=1&per_page=8',
-  '/api/v1/products?sort=newest&page=1&per_page=8',
-  '/api/v1/products?sort=rating&rating_min=4&page=1&per_page=8',
 ]
 
 const STATIC_DESTINATIONS = new Set(['style', 'script', 'font', 'manifest'])
@@ -92,29 +80,6 @@ async function precacheAppShell() {
   )
 }
 
-/**
- * Cache the public catalogue endpoints used by the home and shop pages. This
- * runs during install so a freshly installed app has something to show on the
- * very first offline launch.
- */
-async function precachePublicApi() {
-  const cache = await caches.open(API_CACHE)
-
-  await Promise.all(
-    PRECACHE_API_URLS.map(async (url) => {
-      try {
-        const response = await fetch(url, {
-          cache: 'no-store',
-          headers: { Accept: 'application/json' },
-        })
-        if (response.ok) await cache.put(url, response)
-      } catch (error) {
-        console.info('[RAGIZE SW] API precache skipped:', url, error)
-      }
-    }),
-  )
-}
-
 function extractBuildAssets(html) {
   const assets = new Set()
   const pattern = /(?:src|href)="(\/assets\/[^"]+\.(?:js|css))"/g
@@ -136,14 +101,9 @@ self.addEventListener('install', (event) => {
   }
 
   event.waitUntil(
-    Promise.allSettled([precacheAppShell(), precachePublicApi()])
-      .then((results) => {
-        results.forEach((result) => {
-          if (result.status === 'rejected') {
-            // A single missing asset must not block the rest of the install.
-            console.warn('[RAGIZE SW] Precache failed:', result.reason)
-          }
-        })
+    precacheAppShell()
+      .catch((error) => {
+        console.warn('[RAGIZE SW] App-shell precache failed:', error)
       })
       .then(() => self.skipWaiting()),
   )
@@ -189,7 +149,7 @@ self.addEventListener('fetch', (event) => {
     if (IS_DEV) return
 
     if (isPublicApiRequest(url.pathname)) {
-      event.respondWith(publicApiNetworkFirst(request))
+      event.respondWith(publicApiNetworkFirst(event, request))
     } else {
       event.respondWith(networkOnlyApi(request))
     }
@@ -201,7 +161,7 @@ self.addEventListener('fetch', (event) => {
 
   // SPA navigations: fresh HTML when online, cached shell when offline.
   if (request.mode === 'navigate') {
-    event.respondWith(networkFirst(request))
+    event.respondWith(networkFirst(event, request))
     return
   }
 
@@ -210,13 +170,13 @@ self.addEventListener('fetch', (event) => {
     isSameOrigin(url) &&
     (STATIC_DESTINATIONS.has(request.destination) || url.pathname.startsWith('/assets/'))
   ) {
-    event.respondWith(cacheFirst(request, STATIC_CACHE))
+    event.respondWith(cacheFirst(event, request, STATIC_CACHE))
     return
   }
 
   // Product photography (Unsplash and the backend media directory).
   if (request.destination === 'image') {
-    event.respondWith(cacheFirst(request, IMAGE_CACHE, MAX_IMAGE_ENTRIES))
+    event.respondWith(cacheFirst(event, request, IMAGE_CACHE, MAX_IMAGE_ENTRIES))
     return
   }
 
@@ -259,22 +219,23 @@ function isPublicApiRequest(pathname) {
  * Query strings are part of the cache key, so each filter/page is cached
  * separately.
  */
-async function publicApiNetworkFirst(request) {
-  const cache = await caches.open(API_CACHE)
+function publicApiNetworkFirst(event, request) {
+  const network = fetch(request)
+  event.waitUntil(
+    network
+      .then((response) =>
+        response && response.ok
+          ? queueCacheWrite(API_CACHE, request, response, MAX_API_ENTRIES, API_MAX_AGE_MS)
+          : undefined,
+      )
+      .catch(() => undefined),
+  )
 
-  try {
-    const response = await fetch(request)
-
-    if (response && response.ok) {
-      await cache.put(request, response.clone())
-      await trimCache(cache, MAX_API_ENTRIES)
-    }
-
-    return response
-  } catch {
-    const cached = await cache.match(request)
+  return network.catch(async () => {
+    const cache = await caches.open(API_CACHE)
+    const cached = await freshApiResponse(cache, request)
     return cached || offlineApiResponse()
-  }
+  })
 }
 
 /**
@@ -290,77 +251,140 @@ async function networkOnlyApi(request) {
   }
 }
 
-async function networkFirst(request) {
-  try {
-    const response = await fetch(request)
+function networkFirst(event, request) {
+  const network = fetch(request)
+  event.waitUntil(
+    network
+      .then((response) => {
+        if (!response || !response.ok) return
+        // Keep the latest app shell available for offline launches.
+        return Promise.all([
+          queueCacheWrite(RUNTIME_CACHE, request, response),
+          queueCacheWrite(STATIC_CACHE, '/index.html', response),
+        ])
+      })
+      .catch(() => undefined),
+  )
 
-    if (response && response.ok) {
-      const runtime = await caches.open(RUNTIME_CACHE)
-      await runtime.put(request, response.clone())
-
-      // Keep the latest app shell available for offline launches.
-      const staticCache = await caches.open(STATIC_CACHE)
-      await staticCache.put('/index.html', response.clone())
-    }
-
-    return response
-  } catch {
+  return network.catch(async () => {
     const cached =
       (await caches.match(request)) ||
       (await caches.match('/index.html')) ||
       (await caches.match('/'))
 
     return cached || offlineResponse()
-  }
+  })
 }
 
-async function cacheFirst(request, cacheName, maxEntries) {
-  const cached = await caches.match(request)
-  if (cached) return cached
+function cacheFirst(event, request, cacheName, maxEntries) {
+  let cacheHit = false
+  const responsePromise = caches
+    .match(request)
+    .catch((error) => {
+      console.warn('[RAGIZE SW] Cache lookup failed:', request.url, error)
+      return null
+    })
+    .then((cached) => {
+      if (cached) {
+        cacheHit = true
+        return cached
+      }
+      return fetch(request)
+    })
 
-  try {
-    const response = await fetch(request)
+  event.waitUntil(
+    responsePromise
+      .then((response) =>
+        !cacheHit && response && (response.ok || response.type === 'opaque')
+          ? queueCacheWrite(cacheName, request, response, maxEntries)
+          : undefined,
+      )
+      .catch(() => undefined),
+  )
 
-    if (response && (response.ok || response.type === 'opaque')) {
-      const cache = await caches.open(cacheName)
-      await cache.put(request, response.clone())
-      if (maxEntries) await trimCache(cache, maxEntries)
-    }
-
-    return response
-  } catch {
+  return responsePromise.catch(() => {
     // A neutral placeholder is nicer than a broken-image icon when an image
     // has never been viewed online.
     if (cacheName === IMAGE_CACHE) return imagePlaceholderResponse()
     return Response.error()
-  }
+  })
 }
 
-async function staleWhileRevalidate(event, request, cacheName) {
-  const cache = await caches.open(cacheName)
-  const cached = await cache.match(request)
-
+function staleWhileRevalidate(event, request, cacheName) {
   const network = fetch(request)
-    .then(async (response) => {
-      if (response && (response.ok || response.type === 'opaque')) {
-        await cache.put(request, response.clone())
-      }
-      return response
+  event.waitUntil(
+    network
+      .then((response) =>
+        response && (response.ok || response.type === 'opaque')
+          ? queueCacheWrite(cacheName, request, response)
+          : undefined,
+      )
+      .catch(() => undefined),
+  )
+
+  return caches
+    .open(cacheName)
+    .then((cache) => cache.match(request))
+    .catch((error) => {
+      console.warn('[RAGIZE SW] Runtime cache lookup failed:', request.url, error)
+      return null
     })
-    .catch(() => null)
-
-  if (cached) {
-    event.waitUntil(network)
-    return cached
-  }
-
-  return (await network) || Response.error()
+    .then((cached) => cached || network)
+    .then((response) => response || Response.error())
+    .catch(() => Response.error())
 }
 
 async function trimCache(cache, maxEntries) {
   const keys = await cache.keys()
   if (keys.length <= maxEntries) return
   await Promise.all(keys.slice(0, keys.length - maxEntries).map((key) => cache.delete(key)))
+}
+
+function queueCacheWrite(cacheName, request, response, maxEntries, maxAge) {
+  const requestUrl = typeof request === 'string' ? request : request.url
+  const key = `${cacheName}:${requestUrl}`
+  let write = pendingCacheWrites.get(key)
+
+  if (!write) {
+    const clone = response.clone()
+    write = (async () => {
+      const cache = await caches.open(cacheName)
+      let cachedResponse = clone
+
+      if (maxAge && clone.type !== 'opaque') {
+        const headers = new Headers(clone.headers)
+        headers.set('X-Shopio-Cached-At', String(Date.now()))
+        cachedResponse = new Response(clone.body, {
+          status: clone.status,
+          statusText: clone.statusText,
+          headers,
+        })
+      }
+
+      await cache.put(request, cachedResponse)
+      if (maxEntries) await trimCache(cache, maxEntries)
+    })()
+      .catch((error) => {
+        console.warn('[RAGIZE SW] Background cache write failed:', requestUrl, error)
+      })
+      .finally(() => pendingCacheWrites.delete(key))
+    pendingCacheWrites.set(key, write)
+  }
+
+  return write
+}
+
+async function freshApiResponse(cache, request) {
+  const cached = await cache.match(request)
+  if (!cached) return null
+
+  const cachedAt = Number(cached.headers.get('X-Shopio-Cached-At'))
+  if (!Number.isFinite(cachedAt) || Date.now() - cachedAt > API_MAX_AGE_MS) {
+    await cache.delete(request)
+    return null
+  }
+
+  return cached
 }
 
 function offlineApiResponse() {

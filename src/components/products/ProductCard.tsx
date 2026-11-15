@@ -15,9 +15,16 @@ interface ProductCardProps {
   /** `grid` for catalog grids, `compact` for rails, `list` for horizontal rows. */
   layout?: 'grid' | 'compact' | 'list'
   showSeller?: boolean
+  imageLoading?: 'eager' | 'lazy'
 }
 
-export function ProductCard({ product, className, layout = 'grid', showSeller = false }: ProductCardProps) {
+export function ProductCard({
+  product,
+  className,
+  layout = 'grid',
+  showSeller = false,
+  imageLoading = 'lazy',
+}: ProductCardProps) {
   const wishlisted = useWishlistStore((s) => s.entries.some((e) => e.productId === product.id))
 
   const primary = product.images.find((i) => i.isPrimary) ?? product.images[0]
@@ -76,6 +83,7 @@ export function ProductCard({ product, className, layout = 'grid', showSeller = 
           <SmartImage
             src={primary?.imageUrl ?? product.primaryImage ?? undefined}
             alt={product.name}
+            loading={imageLoading}
             wrapperClassName="aspect-square rounded-lg"
             className="transition-transform duration-500 group-hover:scale-105"
           />
@@ -129,6 +137,7 @@ export function ProductCard({ product, className, layout = 'grid', showSeller = 
           <SmartImage
             src={primary?.imageUrl ?? product.primaryImage ?? undefined}
             alt={product.name}
+            loading={imageLoading}
             wrapperClassName="aspect-square"
             className="transition-transform duration-500 group-hover:scale-[1.04]"
           />

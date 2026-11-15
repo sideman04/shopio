@@ -21,6 +21,7 @@ import { useSystemStore } from '@/context/systemStore'
 import { api, API_BASE_URL } from './apiClient'
 import { LOCAL_DEMO } from './localDemo'
 import { absoluteMediaUrl } from './uploadService'
+import { sortBanners } from '@/lib/banners'
 import {
   mapActivity,
   mapBanner,
@@ -461,7 +462,7 @@ export async function fetchBanners(query: AdminBannerQuery = {}): Promise<Pagina
   const response = await api.get<Record<string, unknown>[]>('/admin/banners', {
     query: { placement: query.placement, status: query.status, page, per_page: pageSize },
   })
-  const items = (response.data ?? []).map(mapBanner)
+  const items = sortBanners((response.data ?? []).map(mapBanner))
   useCatalogStore.getState().setBanners(items)
   return paginate(items, response.meta, pageSize)
 }

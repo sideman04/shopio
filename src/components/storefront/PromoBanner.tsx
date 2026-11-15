@@ -1,6 +1,15 @@
 import { ArrowRight } from 'lucide-react'
 import { BannerLink } from '@/components/storefront/BannerLink'
+import { BannerRotationControls } from '@/components/storefront/BannerRotationControls'
 import { cn } from '@/lib/utils'
+
+interface BannerRotation {
+  index: number
+  count: number
+  onSelect: (index: number) => void
+  paused: boolean
+  onTogglePause: () => void
+}
 
 interface PromoBannerProps {
   eyebrow?: string
@@ -12,6 +21,7 @@ interface PromoBannerProps {
   /** `split` places the copy beside the image; `overlay` sits on top of it. */
   variant?: 'split' | 'overlay'
   className?: string
+  rotation?: BannerRotation
 }
 
 /**
@@ -27,6 +37,7 @@ export function PromoBanner({
   imageUrl,
   variant = 'split',
   className,
+  rotation,
 }: PromoBannerProps) {
   if (variant === 'overlay') {
     return (
@@ -53,6 +64,12 @@ export function PromoBanner({
             </BannerLink>
           </div>
         </div>
+        {rotation && (
+          <BannerRotationControls
+            {...rotation}
+            className="absolute bottom-4 right-4 z-10"
+          />
+        )}
       </div>
     )
   }
@@ -76,6 +93,9 @@ export function PromoBanner({
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </BannerLink>
             </div>
+            {rotation && !imageUrl && (
+              <BannerRotationControls {...rotation} className="mt-5" />
+            )}
           </div>
 
           {imageUrl && (
@@ -87,6 +107,12 @@ export function PromoBanner({
                 className="h-64 w-full rounded-card object-cover sm:h-80 lg:h-[420px]"
                 loading="lazy"
               />
+              {rotation && (
+                <BannerRotationControls
+                  {...rotation}
+                  className="absolute bottom-4 right-4 lg:bottom-16"
+                />
+              )}
             </div>
           )}
         </div>

@@ -22,12 +22,19 @@ interface SmartImageProps extends Omit<React.ImgHTMLAttributes<HTMLImageElement>
 export function SmartImage({ src, alt, className, wrapperClassName, fallbackLabel, loadingClassName, ...props }: SmartImageProps) {
   const [failed, setFailed] = useState(false)
   const [loaded, setLoaded] = useState(false)
+  const imageLoading = props.loading ?? 'lazy'
 
   // Reset state when the source changes (e.g. switching gallery thumbnails).
   useEffect(() => {
     setFailed(false)
     setLoaded(false)
   }, [src])
+
+  useEffect(() => {
+    if (!src || loaded || failed || imageLoading !== 'eager') return
+    const timeout = window.setTimeout(() => setFailed(true), 15000)
+    return () => window.clearTimeout(timeout)
+  }, [failed, imageLoading, loaded, src])
 
   if (!src || failed) {
     const label = (fallbackLabel ?? alt ?? 'RAGIZE').slice(0, 28)

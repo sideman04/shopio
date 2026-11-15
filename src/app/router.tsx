@@ -1,3 +1,4 @@
+import { Component, lazy, Suspense } from 'react'
 import { Route, Routes } from 'react-router-dom'
 
 /* Layouts */
@@ -8,79 +9,123 @@ import { CustomerLayout } from '@/components/layouts/CustomerLayout'
 import { SellerLayout } from '@/components/layouts/SellerLayout'
 import { AdminLayout } from '@/components/layouts/AdminLayout'
 
-/* Storefront */
-import HomePage from '@/pages/storefront/HomePage'
-import ShopPage from '@/pages/storefront/ShopPage'
-import CategoriesPage from '@/pages/storefront/CategoriesPage'
-import CategoryDetailPage from '@/pages/storefront/CategoryDetailPage'
-import ProductDetailPage from '@/pages/storefront/ProductDetailPage'
-import SearchPage from '@/pages/storefront/SearchPage'
-import StorePage from '@/pages/storefront/StorePage'
-import WishlistPage from '@/pages/storefront/WishlistPage'
-import CartPage from '@/pages/storefront/CartPage'
-import CheckoutPage from '@/pages/storefront/CheckoutPage'
-import OrderConfirmationPage from '@/pages/storefront/OrderConfirmationPage'
-import AboutPage from '@/pages/storefront/AboutPage'
-import ContactPage from '@/pages/storefront/ContactPage'
+/* Pages are fetched as their routes are visited and then cached by the worker. */
+const HomePage = lazy(() => import('@/pages/storefront/HomePage'))
+const ShopPage = lazy(() => import('@/pages/storefront/ShopPage'))
+const CategoriesPage = lazy(() => import('@/pages/storefront/CategoriesPage'))
+const CategoryDetailPage = lazy(() => import('@/pages/storefront/CategoryDetailPage'))
+const ProductDetailPage = lazy(() => import('@/pages/storefront/ProductDetailPage'))
+const SearchPage = lazy(() => import('@/pages/storefront/SearchPage'))
+const StorePage = lazy(() => import('@/pages/storefront/StorePage'))
+const WishlistPage = lazy(() => import('@/pages/storefront/WishlistPage'))
+const CartPage = lazy(() => import('@/pages/storefront/CartPage'))
+const CheckoutPage = lazy(() => import('@/pages/storefront/CheckoutPage'))
+const OrderConfirmationPage = lazy(() => import('@/pages/storefront/OrderConfirmationPage'))
+const AboutPage = lazy(() => import('@/pages/storefront/AboutPage'))
+const ContactPage = lazy(() => import('@/pages/storefront/ContactPage'))
+const LoginPage = lazy(() => import('@/pages/auth/LoginPage'))
+const RegisterPage = lazy(() => import('@/pages/auth/RegisterPage'))
+const ForgotPasswordPage = lazy(() => import('@/pages/auth/ForgotPasswordPage'))
+const ResetPasswordPage = lazy(() => import('@/pages/auth/ResetPasswordPage'))
+const FaqPage = lazy(() => import('@/pages/legal/FaqPage'))
+const ShippingReturnsPage = lazy(() => import('@/pages/legal/ShippingReturnsPage'))
+const PrivacyPolicyPage = lazy(() => import('@/pages/legal/PrivacyPolicyPage'))
+const CookiePolicyPage = lazy(() => import('@/pages/legal/CookiePolicyPage'))
+const TermsPage = lazy(() => import('@/pages/legal/TermsPage'))
+const NotFoundPage = lazy(() => import('@/pages/legal/NotFoundPage'))
+const SellLandingPage = lazy(() => import('@/pages/seller/SellLandingPage'))
+const SellerRegisterPage = lazy(() => import('@/pages/seller/SellerRegisterPage'))
+const AccountOverviewPage = lazy(() => import('@/pages/customer/AccountOverviewPage'))
+const AccountOrdersPage = lazy(() => import('@/pages/customer/AccountOrdersPage'))
+const AccountOrderDetailPage = lazy(() => import('@/pages/customer/AccountOrderDetailPage'))
+const AccountProfilePage = lazy(() => import('@/pages/customer/AccountProfilePage'))
+const AccountAddressesPage = lazy(() => import('@/pages/customer/AccountAddressesPage'))
+const AccountWishlistPage = lazy(() => import('@/pages/customer/AccountWishlistPage'))
+const AccountReviewsPage = lazy(() => import('@/pages/customer/AccountReviewsPage'))
+const AccountNotificationsPage = lazy(() => import('@/pages/customer/AccountNotificationsPage'))
+const AccountSecurityPage = lazy(() => import('@/pages/customer/AccountSecurityPage'))
+const SellerDashboardPage = lazy(() => import('@/pages/seller/SellerDashboardPage'))
+const SellerProductsPage = lazy(() => import('@/pages/seller/SellerProductsPage'))
+const SellerProductFormPage = lazy(() => import('@/pages/seller/SellerProductFormPage'))
+const SellerOrdersPage = lazy(() => import('@/pages/seller/SellerOrdersPage'))
+const SellerOrderDetailPage = lazy(() => import('@/pages/seller/SellerOrderDetailPage'))
+const SellerInventoryPage = lazy(() => import('@/pages/seller/SellerInventoryPage'))
+const SellerAnalyticsPage = lazy(() => import('@/pages/seller/SellerAnalyticsPage'))
+const SellerStorePage = lazy(() => import('@/pages/seller/SellerStorePage'))
+const SellerPayoutsPage = lazy(() => import('@/pages/seller/SellerPayoutsPage'))
+const SellerReviewsPage = lazy(() => import('@/pages/seller/SellerReviewsPage'))
+const SellerSettingsPage = lazy(() => import('@/pages/seller/SellerSettingsPage'))
+const AdminOverviewPage = lazy(() => import('@/pages/admin/AdminOverviewPage'))
+const AdminUsersPage = lazy(() => import('@/pages/admin/AdminUsersPage'))
+const AdminSellersPage = lazy(() => import('@/pages/admin/AdminSellersPage'))
+const AdminProductsPage = lazy(() => import('@/pages/admin/AdminProductsPage'))
+const AdminCategoriesPage = lazy(() => import('@/pages/admin/AdminCategoriesPage'))
+const AdminOrdersPage = lazy(() => import('@/pages/admin/AdminOrdersPage'))
+const AdminOrderDetailPage = lazy(() => import('@/pages/admin/AdminOrderDetailPage'))
+const AdminTransactionsPage = lazy(() => import('@/pages/admin/AdminTransactionsPage'))
+const AdminPromotionsPage = lazy(() => import('@/pages/admin/AdminPromotionsPage'))
+const AdminReviewsPage = lazy(() => import('@/pages/admin/AdminReviewsPage'))
+const AdminAnalyticsPage = lazy(() => import('@/pages/admin/AdminAnalyticsPage'))
+const AdminBannersPage = lazy(() => import('@/pages/admin/AdminBannersPage'))
+const AdminSettingsPage = lazy(() => import('@/pages/admin/AdminSettingsPage'))
+const AdminActivityPage = lazy(() => import('@/pages/admin/AdminActivityPage'))
+const AdminMonitoringPage = lazy(() => import('@/pages/admin/AdminMonitoringPage'))
 
-/* Auth */
-import LoginPage from '@/pages/auth/LoginPage'
-import RegisterPage from '@/pages/auth/RegisterPage'
-import ForgotPasswordPage from '@/pages/auth/ForgotPasswordPage'
-import ResetPasswordPage from '@/pages/auth/ResetPasswordPage'
+class RouteErrorBoundary extends Component<
+  { children: React.ReactNode },
+  { error: Error | null }
+> {
+  state = { error: null as Error | null }
 
-/* Legal & utility */
-import FaqPage from '@/pages/legal/FaqPage'
-import ShippingReturnsPage from '@/pages/legal/ShippingReturnsPage'
-import PrivacyPolicyPage from '@/pages/legal/PrivacyPolicyPage'
-import CookiePolicyPage from '@/pages/legal/CookiePolicyPage'
-import TermsPage from '@/pages/legal/TermsPage'
-import NotFoundPage from '@/pages/legal/NotFoundPage'
+  static getDerivedStateFromError(error: Error) {
+    return { error }
+  }
 
-/* Seller onboarding (public) */
-import SellLandingPage from '@/pages/seller/SellLandingPage'
-import SellerRegisterPage from '@/pages/seller/SellerRegisterPage'
+  componentDidCatch(error: Error) {
+    console.error('[RAGIZE] Route failed to load:', error)
+  }
 
-/* Customer */
-import AccountOverviewPage from '@/pages/customer/AccountOverviewPage'
-import AccountOrdersPage from '@/pages/customer/AccountOrdersPage'
-import AccountOrderDetailPage from '@/pages/customer/AccountOrderDetailPage'
-import AccountProfilePage from '@/pages/customer/AccountProfilePage'
-import AccountAddressesPage from '@/pages/customer/AccountAddressesPage'
-import AccountWishlistPage from '@/pages/customer/AccountWishlistPage'
-import AccountReviewsPage from '@/pages/customer/AccountReviewsPage'
-import AccountNotificationsPage from '@/pages/customer/AccountNotificationsPage'
-import AccountSecurityPage from '@/pages/customer/AccountSecurityPage'
+  render() {
+    if (this.state.error) {
+      return (
+        <div role="alert" className="container-page py-16 text-center">
+          <h1 className="text-lg font-semibold text-ink">This page could not be loaded</h1>
+          <p className="mt-2 text-sm text-ink-500">
+            If you are offline, this page may not have been visited and saved yet.
+          </p>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="mt-5 rounded-lg bg-ink px-4 py-2 text-sm font-semibold text-white"
+          >
+            Retry
+          </button>
+        </div>
+      )
+    }
 
-/* Seller */
-import SellerDashboardPage from '@/pages/seller/SellerDashboardPage'
-import SellerProductsPage from '@/pages/seller/SellerProductsPage'
-import SellerProductFormPage from '@/pages/seller/SellerProductFormPage'
-import SellerOrdersPage from '@/pages/seller/SellerOrdersPage'
-import SellerOrderDetailPage from '@/pages/seller/SellerOrderDetailPage'
-import SellerInventoryPage from '@/pages/seller/SellerInventoryPage'
-import SellerAnalyticsPage from '@/pages/seller/SellerAnalyticsPage'
-import SellerStorePage from '@/pages/seller/SellerStorePage'
-import SellerPayoutsPage from '@/pages/seller/SellerPayoutsPage'
-import SellerReviewsPage from '@/pages/seller/SellerReviewsPage'
-import SellerSettingsPage from '@/pages/seller/SellerSettingsPage'
+    return this.props.children
+  }
+}
 
-/* Admin */
-import AdminOverviewPage from '@/pages/admin/AdminOverviewPage'
-import AdminUsersPage from '@/pages/admin/AdminUsersPage'
-import AdminSellersPage from '@/pages/admin/AdminSellersPage'
-import AdminProductsPage from '@/pages/admin/AdminProductsPage'
-import AdminCategoriesPage from '@/pages/admin/AdminCategoriesPage'
-import AdminOrdersPage from '@/pages/admin/AdminOrdersPage'
-import AdminOrderDetailPage from '@/pages/admin/AdminOrderDetailPage'
-import AdminTransactionsPage from '@/pages/admin/AdminTransactionsPage'
-import AdminPromotionsPage from '@/pages/admin/AdminPromotionsPage'
-import AdminReviewsPage from '@/pages/admin/AdminReviewsPage'
-import AdminAnalyticsPage from '@/pages/admin/AdminAnalyticsPage'
-import AdminBannersPage from '@/pages/admin/AdminBannersPage'
-import AdminSettingsPage from '@/pages/admin/AdminSettingsPage'
-import AdminActivityPage from '@/pages/admin/AdminActivityPage'
-import AdminMonitoringPage from '@/pages/admin/AdminMonitoringPage'
+const routePageKeys = new WeakMap<object, string>()
+let nextRoutePageKey = 0
+
+function renderPage(Page: React.LazyExoticComponent<React.ComponentType>) {
+  let key = routePageKeys.get(Page)
+  if (!key) {
+    key = `route-page-${++nextRoutePageKey}`
+    routePageKeys.set(Page, key)
+  }
+
+  return (
+    <RouteErrorBoundary key={key}>
+      <Suspense fallback={null}>
+        <Page />
+      </Suspense>
+    </RouteErrorBoundary>
+  )
+}
 
 /**
  * Application routes.
@@ -95,96 +140,92 @@ export function AppRoutes() {
     <Routes>
       {/* ----------------------------- Storefront ---------------------------- */}
       <Route element={<StorefrontLayout />}>
-        <Route path="/" element={<HomePage />} />
-        <Route path="/shop" element={<ShopPage />} />
-        <Route path="/categories" element={<CategoriesPage />} />
-        <Route path="/categories/:slug" element={<CategoryDetailPage />} />
-        <Route path="/product/:slug" element={<ProductDetailPage />} />
-        <Route path="/search" element={<SearchPage />} />
-        <Route path="/store/:slug" element={<StorePage />} />
-        <Route path="/wishlist" element={<WishlistPage />} />
-        <Route path="/cart" element={<CartPage />} />
+        <Route path="/" element={renderPage(HomePage)} />
+        <Route path="/shop" element={renderPage(ShopPage)} />
+        <Route path="/categories" element={renderPage(CategoriesPage)} />
+        <Route path="/categories/:slug" element={renderPage(CategoryDetailPage)} />
+        <Route path="/product/:slug" element={renderPage(ProductDetailPage)} />
+        <Route path="/search" element={renderPage(SearchPage)} />
+        <Route path="/store/:slug" element={renderPage(StorePage)} />
+        <Route path="/wishlist" element={renderPage(WishlistPage)} />
+        <Route path="/cart" element={renderPage(CartPage)} />
         <Route
           path="/checkout"
-          element={
-            <RequireAuth>
-              <CheckoutPage />
-            </RequireAuth>
-          }
+          element={<RequireAuth>{renderPage(CheckoutPage)}</RequireAuth>}
         />
-        <Route path="/order-confirmation/:orderId" element={<OrderConfirmationPage />} />
-        <Route path="/about" element={<AboutPage />} />
-        <Route path="/contact" element={<ContactPage />} />
+        <Route path="/order-confirmation/:orderId" element={renderPage(OrderConfirmationPage)} />
+        <Route path="/about" element={renderPage(AboutPage)} />
+        <Route path="/contact" element={renderPage(ContactPage)} />
 
-        <Route path="/faq" element={<FaqPage />} />
-        <Route path="/shipping-returns" element={<ShippingReturnsPage />} />
-        <Route path="/privacy-policy" element={<PrivacyPolicyPage />} />
-        <Route path="/cookie-policy" element={<CookiePolicyPage />} />
-        <Route path="/terms" element={<TermsPage />} />
+        <Route path="/faq" element={renderPage(FaqPage)} />
+        <Route path="/shipping-returns" element={renderPage(ShippingReturnsPage)} />
+        <Route path="/privacy-policy" element={renderPage(PrivacyPolicyPage)} />
+        <Route path="/cookie-policy" element={renderPage(CookiePolicyPage)} />
+        <Route path="/terms" element={renderPage(TermsPage)} />
 
         {/* Seller onboarding is public */}
-        <Route path="/sell" element={<SellLandingPage />} />
-        <Route path="/seller/register" element={<SellerRegisterPage />} />
+        <Route path="/sell" element={renderPage(SellLandingPage)} />
+        <Route path="/seller/register" element={renderPage(SellerRegisterPage)} />
 
         {/* Fallback */}
-        <Route path="*" element={<NotFoundPage />} />
+        <Route path="*" element={renderPage(NotFoundPage)} />
       </Route>
 
       {/* -------------------------------- Auth ------------------------------- */}
       <Route element={<AuthLayout />}>
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="/register" element={<RegisterPage />} />
-        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-        <Route path="/reset-password" element={<ResetPasswordPage />} />
+        <Route path="/login" element={renderPage(LoginPage)} />
+        <Route path="/register" element={renderPage(RegisterPage)} />
+        <Route path="/forgot-password" element={renderPage(ForgotPasswordPage)} />
+        <Route path="/reset-password" element={renderPage(ResetPasswordPage)} />
       </Route>
 
       {/* ------------------------------ Customer ----------------------------- */}
       <Route path="/account" element={<CustomerLayout />}>
-        <Route index element={<AccountOverviewPage />} />
-        <Route path="orders" element={<AccountOrdersPage />} />
-        <Route path="orders/:id" element={<AccountOrderDetailPage />} />
-        <Route path="profile" element={<AccountProfilePage />} />
-        <Route path="addresses" element={<AccountAddressesPage />} />
-        <Route path="wishlist" element={<AccountWishlistPage />} />
-        <Route path="reviews" element={<AccountReviewsPage />} />
-        <Route path="notifications" element={<AccountNotificationsPage />} />
-        <Route path="security" element={<AccountSecurityPage />} />
+        <Route index element={renderPage(AccountOverviewPage)} />
+        <Route path="orders" element={renderPage(AccountOrdersPage)} />
+        <Route path="orders/:id" element={renderPage(AccountOrderDetailPage)} />
+        <Route path="profile" element={renderPage(AccountProfilePage)} />
+        <Route path="addresses" element={renderPage(AccountAddressesPage)} />
+        <Route path="wishlist" element={renderPage(AccountWishlistPage)} />
+        <Route path="reviews" element={renderPage(AccountReviewsPage)} />
+        <Route path="notifications" element={renderPage(AccountNotificationsPage)} />
+        <Route path="security" element={renderPage(AccountSecurityPage)} />
       </Route>
 
       {/* ------------------------------- Seller ------------------------------ */}
       <Route path="/seller" element={<SellerLayout />}>
-        <Route index element={<SellerDashboardPage />} />
-        <Route path="dashboard" element={<SellerDashboardPage />} />
-        <Route path="products" element={<SellerProductsPage />} />
-        <Route path="products/new" element={<SellerProductFormPage />} />
-        <Route path="products/:id/edit" element={<SellerProductFormPage />} />
-        <Route path="orders" element={<SellerOrdersPage />} />
-        <Route path="orders/:id" element={<SellerOrderDetailPage />} />
-        <Route path="inventory" element={<SellerInventoryPage />} />
-        <Route path="analytics" element={<SellerAnalyticsPage />} />
-        <Route path="store" element={<SellerStorePage />} />
-        <Route path="payouts" element={<SellerPayoutsPage />} />
-        <Route path="reviews" element={<SellerReviewsPage />} />
-        <Route path="settings" element={<SellerSettingsPage />} />
+        <Route index element={renderPage(SellerDashboardPage)} />
+        <Route path="dashboard" element={renderPage(SellerDashboardPage)} />
+        <Route path="products" element={renderPage(SellerProductsPage)} />
+        <Route path="products/new" element={renderPage(SellerProductFormPage)} />
+        <Route path="products/:id/edit" element={renderPage(SellerProductFormPage)} />
+        <Route path="orders" element={renderPage(SellerOrdersPage)} />
+        <Route path="orders/:id" element={renderPage(SellerOrderDetailPage)} />
+        <Route path="inventory" element={renderPage(SellerInventoryPage)} />
+        <Route path="analytics" element={renderPage(SellerAnalyticsPage)} />
+        <Route path="store" element={renderPage(SellerStorePage)} />
+        <Route path="payouts" element={renderPage(SellerPayoutsPage)} />
+        <Route path="reviews" element={renderPage(SellerReviewsPage)} />
+        <Route path="settings" element={renderPage(SellerSettingsPage)} />
       </Route>
 
       {/* -------------------------------- Admin ------------------------------ */}
       <Route path="/admin" element={<AdminLayout />}>
-        <Route index element={<AdminOverviewPage />} />
-        <Route path="users" element={<AdminUsersPage />} />
-        <Route path="sellers" element={<AdminSellersPage />} />
-        <Route path="products" element={<AdminProductsPage />} />
-        <Route path="categories" element={<AdminCategoriesPage />} />
-        <Route path="orders" element={<AdminOrdersPage />} />
-        <Route path="orders/:id" element={<AdminOrderDetailPage />} />
-        <Route path="transactions" element={<AdminTransactionsPage />} />
-        <Route path="promotions" element={<AdminPromotionsPage />} />
-        <Route path="reviews" element={<AdminReviewsPage />} />
-        <Route path="analytics" element={<AdminAnalyticsPage />} />
-        <Route path="banners" element={<AdminBannersPage />} />
-        <Route path="settings" element={<AdminSettingsPage />} />
-        <Route path="activity" element={<AdminActivityPage />} />
-        <Route path="monitoring" element={<AdminMonitoringPage />} />
+        <Route index element={renderPage(AdminOverviewPage)} />
+        <Route path="users" element={renderPage(AdminUsersPage)} />
+        <Route path="sellers" element={renderPage(AdminSellersPage)} />
+        <Route path="products" element={renderPage(AdminProductsPage)} />
+        <Route path="categories" element={renderPage(AdminCategoriesPage)} />
+        <Route path="orders" element={renderPage(AdminOrdersPage)} />
+        <Route path="orders/:id" element={renderPage(AdminOrderDetailPage)} />
+        <Route path="transactions" element={renderPage(AdminTransactionsPage)} />
+        <Route path="promotions" element={renderPage(AdminPromotionsPage)} />
+        <Route path="reviews" element={renderPage(AdminReviewsPage)} />
+        <Route path="analytics" element={renderPage(AdminAnalyticsPage)} />
+        <Route path="banners" element={renderPage(AdminBannersPage)} />
+        <Route path="settings" element={renderPage(AdminSettingsPage)} />
+        <Route path="activity" element={renderPage(AdminActivityPage)} />
+        <Route path="monitoring" element={renderPage(AdminMonitoringPage)} />
       </Route>
     </Routes>
   )

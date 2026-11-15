@@ -1,11 +1,17 @@
 import { imgCard, imgWide, PHOTOS } from '@/content/images'
+import {
+  flushDemoStorage,
+  getDemoRecord,
+  initializeDemoStorage,
+  removeDemoRecord,
+  setDemoRecord,
+} from './demoStorage'
 
 /**
  * Small browser-only API adapter used for presentations.
  *
- * It intentionally has no fetch calls. Records are kept in localStorage so a
- * deployed demo can be refreshed or opened on another device without a PHP
- * server or database.
+ * It intentionally has no fetch calls. Records are kept in IndexedDB so a
+ * deployed demo can be refreshed without a PHP server or database.
  */
 
 export const LOCAL_DEMO = import.meta.env.VITE_LOCAL_DEMO !== 'false'
@@ -33,12 +39,11 @@ function categoryImage(label: string, background: string, accent: string) {
 }
 
 function read<T>(key: string, fallback: T): T {
-  const value = localStorage.getItem(key)
-  return value ? (JSON.parse(value) as T) : fallback
+  return getDemoRecord(key, fallback)
 }
 
 function write(key: string, value: unknown) {
-  localStorage.setItem(key, JSON.stringify(value))
+  setDemoRecord(key, value)
 }
 
 const now = new Date().toISOString()
@@ -317,7 +322,7 @@ function cartPayload() {
   return { items, item_count: items.reduce((sum, item) => sum + Number(item.quantity || 0), 0), subtotal: items.reduce((sum, item) => sum + Number(item.unit_price || 0) * Number(item.quantity || 0), 0), has_unavailable_items: false }
 }
 
-export async function localRequest<T>(
+async function handleLocalRequest<T>(
   method: string,
   path: string,
   body?: unknown,
@@ -386,7 +391,7 @@ export async function localRequest<T>(
     const user = currentUser(); if (!user) return envelope(null as T)
     return envelope(user as T)
   }
-  if (path === '/auth/logout') { localStorage.removeItem(keys.user); return envelope(null as T, 'Signed out') }
+  if (path === '/auth/logout') { removeDemoRecord(keys.user); return envelope(null as T, 'Signed out') }
   if (path === '/customers/profile' && method === 'GET') return envelope(currentUser() as T)
   if (path === '/customers/profile' && method === 'PATCH') { const user = { ...currentUser(), full_name: input.full_name, phone: input.phone }; saveUser(user); return envelope(user as T) }
   if (path === '/customers/notifications/read-all' && method === 'POST') {
@@ -601,4 +606,16 @@ export async function localRequest<T>(
     return envelope(null as T, 'Inventory threshold saved in this browser')
   }
   return handleResourceRequest<T>(method, path, input, query)
+}
+
+export async function localRequest<T>(
+  method: string,
+  path: string,
+  body?: unknown,
+  query?: Record<string, string | number | boolean | null | undefined | Array<string | number>>,
+): Promise<LocalResponse<T>> {
+  await initializeDemoStorage(Object.values(keys))
+  const response = await handleLocalRequest<T>(method, path, body, query)
+  if (method.toUpperCase() !== 'GET') await flushDemoStorage()
+  return response
 }

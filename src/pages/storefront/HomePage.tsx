@@ -12,8 +12,9 @@ import { ProductGrid } from '@/components/products/ProductGrid'
 import { Button } from '@/components/ui/Button'
 import { useCatalogStore, useCategories, useCategoryCounts } from '@/context/catalogStore'
 import { productService } from '@/services'
-import { isBannerLive } from '@/lib/banners'
+import { isBannerLive, sortBanners } from '@/lib/banners'
 import { PROMO_IMAGE } from '@/content/images'
+import { useBannerRotation } from '@/components/storefront/useBannerRotation'
 
 /**
  * Storefront homepage.
@@ -36,7 +37,9 @@ export default function HomePage() {
     Promise.all([productService.getFeaturedProducts(8), productService.getNewArrivals(8)])
       .then(([featured, fresh]) => {
         if (cancelled) return
-        setPopular(featured)
+        // Unreviewed products do not meet the featured rating threshold; keep
+        // the section useful by showing some current listings instead.
+        setPopular(featured.length > 0 ? featured : fresh.slice(0, 4))
         setNewArrivals(fresh)
       })
       .catch(() => {
@@ -59,14 +62,31 @@ export default function HomePage() {
     [categories, counts],
   )
 
-  const hero = banners.find((b) => b.placement === 'home_hero' && isBannerLive(b))
-  const promo = banners.find((b) => b.placement === 'home_promo' && isBannerLive(b))
+  const heroBanners = useMemo(
+    () => sortBanners(banners.filter((banner) => banner.placement === 'home_hero' && isBannerLive(banner))),
+    [banners],
+  )
+  const promoBanners = useMemo(
+    () => sortBanners(banners.filter((banner) => banner.placement === 'home_promo' && isBannerLive(banner))),
+    [banners],
+  )
+  const heroRotation = useBannerRotation(heroBanners)
+  const promoRotation = useBannerRotation(promoBanners)
   const featuredIds = new Set(popular.map((product) => product.id))
   const distinctNewArrivals = newArrivals.filter((product) => !featuredIds.has(product.id))
 
   return (
     <div className="pb-16">
-      <HeroSection banner={hero} />
+      <HeroSection
+        banner={heroRotation.banner}
+        rotation={{
+          index: heroRotation.index,
+          count: heroRotation.count,
+          onSelect: heroRotation.select,
+          paused: heroRotation.paused,
+          onTogglePause: heroRotation.togglePaused,
+        }}
+      />
 
       <TrustFeatures className="border-b border-ink-200 py-6 sm:py-7" />
 
@@ -91,21 +111,29 @@ export default function HomePage() {
         <ProductGrid
           products={popular}
           loading={loading}
+          imageLoading="eager"
           emptyTitle="No products to show yet"
           emptyDescription="Once sellers list products they will appear here."
         />
       </section>
 
       {/* ----------------------------- Promotion ----------------------------- */}
-      {promo && (
+      {promoRotation.banner && (
         <div className="pt-12 sm:pt-14">
           <PromoBanner
             eyebrow="Limited time"
-            title={promo.title}
-            subtitle={promo.subtitle ?? ''}
-            buttonLabel={promo.buttonText ?? 'Shop Now'}
-            buttonHref={promo.targetUrl ?? '/shop'}
-            imageUrl={promo.imageUrl ?? PROMO_IMAGE}
+            title={promoRotation.banner.title}
+            subtitle={promoRotation.banner.subtitle ?? ''}
+            buttonLabel={promoRotation.banner.buttonText ?? 'Shop Now'}
+            buttonHref={promoRotation.banner.targetUrl ?? '/shop'}
+            imageUrl={promoRotation.banner.imageUrl ?? PROMO_IMAGE}
+            rotation={{
+              index: promoRotation.index,
+              count: promoRotation.count,
+              onSelect: promoRotation.select,
+              paused: promoRotation.paused,
+              onTogglePause: promoRotation.togglePaused,
+            }}
           />
         </div>
       )}
@@ -117,6 +145,7 @@ export default function HomePage() {
           title="New Arrivals"
           description="Recently listed products from across the marketplace."
           products={distinctNewArrivals}
+          imageLoading="eager"
           viewAllHref="/shop?sort=newest"
           className="pt-12 sm:pt-14"
         />

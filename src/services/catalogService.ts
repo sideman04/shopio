@@ -3,6 +3,7 @@ import { useCatalogStore } from '@/context/catalogStore'
 import { usePeopleStore } from '@/context/peopleStore'
 import { api } from './apiClient'
 import { mapBanner, mapProductSummary, mapSeller } from './mappers'
+import { sortBanners } from '@/lib/banners'
 
 /** Public catalogue reads that populate global caches. */
 
@@ -11,7 +12,7 @@ export async function fetchBanners(placement?: Banner['placement']): Promise<Ban
     anonymous: true,
     query: { placement },
   })
-  const banners = (response.data ?? []).map(mapBanner)
+  const banners = sortBanners((response.data ?? []).map(mapBanner))
   useCatalogStore.getState().setBanners(banners)
   return banners
 }

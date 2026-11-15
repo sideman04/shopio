@@ -9,6 +9,7 @@ import type {
   ProductStatus,
   Review,
 } from '@/types'
+import { sortBanners } from '@/lib/banners'
 
 /**
  * Catalogue cache.
@@ -121,11 +122,11 @@ export const useCatalogStore = create<CatalogState>((set, get) => ({
   },
 
   setBanners(banners) {
-    set({ banners })
+    set({ banners: sortBanners(banners) })
   },
 
   upsertBanner(banner) {
-    set({ banners: replaceById(get().banners, banner) })
+    set({ banners: sortBanners(replaceById(get().banners, banner)) })
   },
 
   removeBanner(id) {

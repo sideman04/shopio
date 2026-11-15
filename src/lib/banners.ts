@@ -1,5 +1,9 @@
 import type { Banner } from '@/types'
 
+export function sortBanners(banners: Banner[]): Banner[] {
+  return [...banners].sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id)
+}
+
 /**
  * True when a banner should be visible on the public storefront.
  *

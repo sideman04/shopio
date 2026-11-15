@@ -56,9 +56,10 @@ Products from an unapproved or inactive demo store are hidden from the public st
 
 Demo mode does not call the PHP API. Mutable demo data—including seller applications and approval
 status, catalog edits, orders, account details and uploaded files—is saved in this browser's
-`localStorage`, so changes survive reloads but are not shared across browsers or devices. The
-built-in sample catalog is seeded by the frontend. Clearing this site's browser storage resets the
-demo data; browser storage limits apply, especially to uploaded files.
+IndexedDB, so changes survive reloads but are not shared across browsers or devices. Small guest
+cart preferences remain in `localStorage`. The built-in sample catalog is seeded by the frontend.
+Clearing this site's browser storage resets the demo data; browser storage limits apply, especially
+to uploaded files.
 
 ### Scripts
 
@@ -87,7 +88,7 @@ and per-item fulfilment, analytics, store profile and location, payouts, reviews
 transactions, promotions, reviews, analytics, banners, settings and the activity log.
 
 In live mode, account, catalogue and order data are loaded from and written to the API. In demo
-mode, the adapter stores mutable application data in browser `localStorage`.
+mode, the adapter stores mutable application data in browser IndexedDB.
 
 ---
 
@@ -127,7 +128,7 @@ RAGIZE ships as a Progressive Web App:
 | File | Purpose |
 | --- | --- |
 | `public/manifest.json` | App name, colours, standalone display, shortcuts and icons. |
-| `public/sw.js` | Precaches the app shell, caches public catalogue data and serves both offline. |
+| `public/sw.js` | Caches the app shell and progressively caches visited public catalogue data. |
 | `public/icons/` | 192×192, 512×512, maskable 512×512 and Apple touch icons. |
 | `src/lib/pwa.ts` | Service-worker registration, called from `src/main.tsx`. |
 | `src/components/pwa/InstallPrompt.tsx` | Dismissible in-app install banner with iOS/HTTPS guidance. |
@@ -138,14 +139,16 @@ RAGIZE ships as a Progressive Web App:
 
 - **Navigations** — network-first. Fresh HTML when online; the cached shell (or a branded offline
   page) when offline.
-- **Build assets** — cache-first. The hashed JS/CSS bundles are discovered from `index.html` at
-  install time, so the first offline launch works without a prior reload.
+- **Build assets** — cache-first. The small app shell is precached; route bundles are loaded and
+  cached only when their pages are visited, so the rest of the application is not downloaded at
+  startup.
 - **Images and fonts** — cache-first / stale-while-revalidate. Product images are capped in a
   bounded runtime cache; Google Fonts are revalidated in the background.
 - **Public catalogue API** — network-first. Successful `products`, `categories`, `banners`,
-  `stores`, `countries`, `regions` and `cities` responses are cached, so Home, Shop, Search,
-  Categories and previously viewed product pages still render offline. The home/shop endpoints are
-  also warmed during service-worker install.
+  `stores`, `countries`, `regions` and `cities` responses are cached after the network response has
+  already been returned. Only endpoints actually visited are cached, with a 24-hour expiry and a
+  bounded entry count. Home, Shop, Search, Categories and previously viewed product pages can
+  therefore reuse their saved responses offline without startup API prefetching.
 - **Authenticated API** — never cached. Cart, orders, account, seller and admin data always come
   from the live API. If the API cannot be reached, the worker returns a clean JSON `503` envelope
   instead of letting the fetch fail in the browser console.
@@ -153,6 +156,12 @@ RAGIZE ships as a Progressive Web App:
 In development the worker is registered as `/sw.js?dev=1` and stays network-only, so it does not
 interfere with Vite HMR while still making the app installable on localhost. A development build
 therefore **cannot** be tested offline — use the production preview below.
+
+The app renders routes before session restoration completes; only account routes wait for the
+session check. Public data is fetched when its page needs it, and cache writes run in the background.
+Authenticated mutations such as checkout remain online-only and are always validated by the PHP API;
+guest cart changes remain local until the existing sign-in merge. Guest-cart lines that fail to merge
+are kept locally rather than being presented as server-synchronized.
 
 ### Installing on a phone
 

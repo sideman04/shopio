@@ -2,8 +2,17 @@ import { Link } from 'react-router-dom'
 import { ArrowRight } from 'lucide-react'
 import type { Banner } from '@/types'
 import { BannerLink } from '@/components/storefront/BannerLink'
+import { BannerRotationControls } from '@/components/storefront/BannerRotationControls'
 import { HERO_IMAGE, img } from '@/content/images'
 import { SmartImage } from '@/components/ui/SmartImage'
+
+interface BannerRotation {
+  index: number
+  count: number
+  onSelect: (index: number) => void
+  paused: boolean
+  onTogglePause: () => void
+}
 
 const DEFAULT_TITLE = 'Good finds from sellers across Tanzania.'
 const DEFAULT_SUBTITLE =
@@ -18,7 +27,13 @@ const DEFAULT_SUBTITLE =
  * An active `home_hero` banner managed from the admin console overrides the
  * default copy, image and primary action.
  */
-export function HeroSection({ banner }: { banner?: Banner | null }) {
+export function HeroSection({
+  banner,
+  rotation,
+}: {
+  banner?: Banner | null
+  rotation?: BannerRotation
+}) {
   const title = banner?.title ?? DEFAULT_TITLE
   const subtitle = banner ? banner.subtitle : DEFAULT_SUBTITLE
   const imageUrl = banner?.imageUrl ?? img(HERO_IMAGE, 1200, 1400)
@@ -72,6 +87,12 @@ export function HeroSection({ banner }: { banner?: Banner | null }) {
                 loading="eager"
               />
               <span className="pointer-events-none absolute inset-y-0 left-0 w-1 bg-gold-400" aria-hidden="true" />
+              {rotation && (
+                <BannerRotationControls
+                  {...rotation}
+                  className="absolute bottom-4 right-4"
+                />
+              )}
             </div>
           </div>
         </div>

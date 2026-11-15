@@ -1,4 +1,4 @@
-import type { Product, ProductVariant } from '@/types'
+import type { CartItem, Product, ProductVariant } from '@/types'
 import { useAuthStore } from '@/context/authStore'
 import { useCartStore, computeTotals, type Totals } from '@/context/cartStore'
 import { useWishlistStore } from '@/context/wishlistStore'
@@ -39,6 +39,7 @@ export async function fetchCart() {
 export async function mergeGuestCart() {
   if (!isAuthenticated()) return
   const guestItems = useCartStore.getState().items.filter((item) => item.id === undefined)
+  const pendingItems: CartItem[] = []
 
   for (const item of guestItems) {
     try {
@@ -46,13 +47,22 @@ export async function mergeGuestCart() {
         variant_id: item.variantId,
         quantity: item.quantity,
       })
-    } catch {
-      // A line that became unavailable should not block the rest of the merge.
+      const state = useCartStore.getState()
+      state.setItems(
+        state.items.filter(
+          (line) => line.id !== undefined || line.variantId !== item.variantId,
+        ),
+      )
+    } catch (error) {
+      pendingItems.push(item)
+      console.warn('[RAGIZE cart] Guest cart line was not synchronized; keeping it locally.', error)
     }
   }
 
-  useCartStore.getState().clear()
-  await fetchCart()
+  const cart = await fetchCart()
+  if (pendingItems.length > 0) {
+    useCartStore.getState().setItems([...cart.items, ...pendingItems])
+  }
 }
 
 export async function addToCart(product: Product, variant: ProductVariant, quantity = 1) {

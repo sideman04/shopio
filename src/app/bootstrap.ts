@@ -1,14 +1,12 @@
 import { useAuthStore } from '@/context/authStore'
 import { useCartStore } from '@/context/cartStore'
-import { accountService, authService, cartService, catalogService, categoryService } from '@/services'
+import { accountService, authService, cartService } from '@/services'
 
 /**
  * One-time application bootstrap.
  *
- * Restores the cookie-backed session, warms the public catalogue caches and, for
- * a signed-in user, hydrates the account surfaces (cart, wishlist, addresses,
- * notifications). The promise is shared so React StrictMode's double effect does
- * not fire duplicate requests.
+ * Restores the cookie-backed session. Public data is fetched by the page that
+ * needs it; signed-in account data is hydrated after the first render.
  */
 
 let bootstrapPromise: Promise<void> | null = null
@@ -17,24 +15,20 @@ let bootstrapped = false
 async function run() {
   const user = await authService.me()
 
-  await Promise.allSettled([
-    categoryService.listCategories(),
-    catalogService.fetchBanners(),
-    catalogService.fetchCatalogue(),
-  ])
-
   if (user) {
-    await Promise.allSettled([
-      cartService.fetchCart(),
-      cartService.fetchWishlist(),
-      accountService.fetchAddresses(),
-      accountService.fetchNotifications(),
-    ])
+    const hydrateAccount = () => {
+      void Promise.allSettled([
+        cartService.fetchCart(),
+        cartService.fetchWishlist(),
+        accountService.fetchAddresses(),
+        accountService.fetchNotifications(),
+      ])
+    }
+
+    window.setTimeout(hydrateAccount, 0)
   } else {
     useCartStore.getState().setServerBacked(false)
   }
-
-  useAuthStore.getState().markInitialized()
 }
 
 export function bootstrap(): Promise<void> {

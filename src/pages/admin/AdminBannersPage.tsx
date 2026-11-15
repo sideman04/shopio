@@ -257,8 +257,11 @@ export default function AdminBannersPage() {
       ) : (
         <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
           {banners.map((banner) => (
-            <div key={banner.id} className="overflow-hidden rounded-card border border-ink-200 bg-white shadow-card">
-              <div className="relative">
+            <div
+              key={banner.id}
+              className="relative rounded-card border border-ink-200 bg-white shadow-card focus-within:z-20"
+            >
+              <div className="relative overflow-hidden rounded-t-card">
                 {banner.imageUrl ? (
                   <SmartImage
                     src={banner.imageUrl}
@@ -329,7 +332,8 @@ export default function AdminBannersPage() {
       <p className="text-xs text-ink-500">
         <span className="font-medium text-ink">Home promo</span> banners appear on the storefront homepage,{' '}
         <span className="font-medium text-ink">Home hero</span> banners replace the homepage hero, and{' '}
-        <span className="font-medium text-ink">Category</span> banners appear on category pages.
+        <span className="font-medium text-ink">Category</span> banners appear on category pages. Active banners in each
+        placement rotate in sort order, starting with the lowest number.
       </p>
 
       {/* Add / edit banner */}
