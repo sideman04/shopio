@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { ImagePlus, Loader2, Trash2, UploadCloud } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { errorMessage } from '@/services/apiClient'
@@ -30,24 +31,26 @@ export function FileDropzone({
   accept = 'image/jpeg,image/png,image/webp',
   multiple = false,
   disabled = false,
-  label = 'Upload a file',
+  label,
   hint,
   maxSize = 5 * 1024 * 1024,
   className,
   compact = false,
   onFiles,
 }: FileDropzoneProps) {
+  const { t } = useTranslation()
   const inputRef = useRef<HTMLInputElement>(null)
   const [dragging, setDragging] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const resolvedLabel = label ?? t('upload.uploadFile')
 
   const handleFiles = async (list: FileList | null) => {
     if (!list || list.length === 0) return
     const files = Array.from(list)
     const tooLarge = files.find((file) => file.size > maxSize)
     if (tooLarge) {
-      setError(`${tooLarge.name} is larger than ${Math.round(maxSize / 1024 / 1024)} MB.`)
+      setError(t('upload.tooLarge', { name: tooLarge.name, size: Math.round(maxSize / 1024 / 1024) }))
       return
     }
 
@@ -56,7 +59,7 @@ export function FileDropzone({
     try {
       await onFiles(multiple ? files : files.slice(0, 1))
     } catch (err) {
-      setError(errorMessage(err, 'The upload failed. Please try again.'))
+      setError(errorMessage(err, t('upload.failed')))
     } finally {
       setBusy(false)
       if (inputRef.current) inputRef.current.value = ''
@@ -87,17 +90,17 @@ export function FileDropzone({
             : 'border-ink-200 bg-white hover:border-ink-300 hover:bg-ink-50/40',
           (disabled || busy) && 'cursor-not-allowed opacity-60',
         )}
-        aria-label={label}
+        aria-label={resolvedLabel}
       >
         <span className="flex h-10 w-10 items-center justify-center rounded-full bg-ink-100 text-ink-500 group-hover:bg-ink-200">
           {busy ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" /> : <UploadCloud className="h-5 w-5" aria-hidden="true" />}
         </span>
         <span className="text-sm font-medium text-ink">
-          {busy ? 'Uploading…' : label}
+          {busy ? t('upload.uploading') : resolvedLabel}
         </span>
         {!compact && (
           <span className="text-xs text-ink-500">
-            Drag and drop, or click to browse
+            {t('upload.dragDrop')}
             {hint ? ` · ${hint}` : ''}
           </span>
         )}
@@ -138,18 +141,19 @@ export interface ImageUploadProps {
 export function ImageUpload({
   value,
   onChange,
-  label = 'Upload image',
+  label,
   hint,
   error,
   disabled,
   className,
   previewClassName,
 }: ImageUploadProps) {
+  const { t } = useTranslation()
   return (
     <div className={cn('space-y-2', className)}>
       {value ? (
         <div className={cn('relative overflow-hidden rounded-card border border-ink-200 bg-ink-50', previewClassName)}>
-          <img src={value} alt="Upload preview" className="h-full w-full object-cover" />
+          <img src={value} alt={t('upload.preview')} className="h-full w-full object-cover" />
           <div className="absolute right-2 top-2 flex gap-1.5">
             <Button
               type="button"
@@ -160,14 +164,14 @@ export function ImageUpload({
               disabled={disabled}
             >
               <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-              Remove
+              {t('upload.remove')}
             </Button>
           </div>
         </div>
       ) : null}
       <FileDropzone
-        label={value ? 'Replace image' : label}
-        hint={hint ?? 'JPG, PNG or WebP up to 5 MB'}
+        label={value ? t('upload.replaceImage') : (label ?? t('upload.uploadImage'))}
+        hint={hint ?? t('upload.hint')}
         disabled={disabled}
         compact={Boolean(value)}
         onFiles={async (files) => {
@@ -202,11 +206,12 @@ export function MultiImageUpload({
   values,
   onChange,
   max = 8,
-  label = 'Upload images',
+  label,
   hint,
   disabled,
   className,
 }: MultiImageUploadProps) {
+  const { t } = useTranslation()
   const [uploading, setUploading] = useState(false)
   const remaining = Math.max(0, max - values.length)
 
@@ -216,10 +221,10 @@ export function MultiImageUpload({
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           {values.map((url, index) => (
             <div key={`${url}-${index}`} className="group relative overflow-hidden rounded-card border border-ink-200 bg-ink-50">
-              <img src={url} alt={`Image ${index + 1}`} className="aspect-square h-full w-full object-cover" />
+              <img src={url} alt={t('upload.imageAlt', { index: index + 1 })} className="aspect-square h-full w-full object-cover" />
               {index === 0 && (
                 <span className="absolute left-2 top-2 rounded-full bg-ink px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white">
-                  Primary
+                  {t('upload.primary')}
                 </span>
               )}
               <button
@@ -227,7 +232,7 @@ export function MultiImageUpload({
                 onClick={() => onChange(values.filter((_, i) => i !== index))}
                 disabled={disabled}
                 className="absolute right-2 top-2 inline-flex h-7 w-7 items-center justify-center rounded-full bg-white/95 text-danger-600 shadow-sm transition hover:bg-danger-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger-500 disabled:opacity-50"
-                aria-label={`Remove image ${index + 1}`}
+                aria-label={t('upload.removeImage', { index: index + 1 })}
               >
                 <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
@@ -238,8 +243,8 @@ export function MultiImageUpload({
 
       {remaining > 0 && (
         <FileDropzone
-          label={values.length ? 'Add more images' : label}
-          hint={hint ?? `JPG, PNG or WebP · up to ${max} images`}
+          label={values.length ? t('upload.addMoreImages') : (label ?? t('upload.uploadImages'))}
+          hint={hint ?? t('upload.maxHint', { max })}
           multiple
           disabled={disabled || uploading}
           compact={values.length > 0}
@@ -259,7 +264,7 @@ export function MultiImageUpload({
       {values.length === 0 && (
         <p className="flex items-center gap-1.5 text-xs text-ink-500">
           <ImagePlus className="h-3.5 w-3.5" aria-hidden="true" />
-          The first image becomes the primary listing photo.
+          {t('upload.firstImageHint')}
         </p>
       )}
     </div>

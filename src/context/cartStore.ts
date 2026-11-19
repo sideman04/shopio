@@ -18,6 +18,8 @@ interface CartState {
   discount: number
   /** True when the store mirrors the authenticated server cart. */
   serverBacked: boolean
+  hydration: 'pending' | 'ready' | 'error'
+  hydrationError: string | null
 
   addItem: (product: Product, variant: ProductVariant, quantity?: number) => void
   setItems: (items: CartItem[]) => void
@@ -31,6 +33,7 @@ interface CartState {
   subtotal: () => number
   hasItem: (variantId: number) => boolean
   setServerBacked: (value: boolean) => void
+  setHydration: (state: 'pending' | 'ready' | 'error', error?: string | null) => void
 }
 
 function imageOf(product: Product): string {
@@ -49,6 +52,8 @@ export const useCartStore = create<CartState>()(
       couponCode: null,
       discount: 0,
       serverBacked: false,
+      hydration: 'pending',
+      hydrationError: null,
 
       addItem(product, variant, quantity = 1) {
         const { items } = get()
@@ -94,6 +99,8 @@ export const useCartStore = create<CartState>()(
         set({
           items: payload.items,
           serverBacked: true,
+          hydration: 'ready',
+          hydrationError: null,
         })
       },
 
@@ -112,7 +119,14 @@ export const useCartStore = create<CartState>()(
       },
 
       clear() {
-        set({ items: [], couponCode: null, discount: 0, serverBacked: false })
+        set({
+          items: [],
+          couponCode: null,
+          discount: 0,
+          serverBacked: false,
+          hydration: 'ready',
+          hydrationError: null,
+        })
       },
 
       applyCoupon(code, discount) {
@@ -137,6 +151,10 @@ export const useCartStore = create<CartState>()(
 
       setServerBacked(value) {
         set({ serverBacked: value })
+      },
+
+      setHydration(hydration, hydrationError = null) {
+        set({ hydration, hydrationError })
       },
     }),
     {

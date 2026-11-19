@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import { ChevronRight, Home } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -12,10 +13,11 @@ export interface Crumb {
  * `aria-current="page"`. A Home crumb is prepended automatically.
  */
 export function Breadcrumbs({ items, className }: { items: Crumb[]; className?: string }) {
-  const all: Crumb[] = [{ label: 'Home', to: '/' }, ...items]
+  const { t } = useTranslation()
+  const all: Crumb[] = [{ label: t('common.aria.home'), to: '/' }, ...items]
 
   return (
-    <nav aria-label="Breadcrumb" className={cn('text-sm', className)}>
+    <nav aria-label={t('common.aria.breadcrumb')} className={cn('text-sm', className)}>
       <ol className="flex flex-wrap items-center gap-1.5 text-ink-500">
         {all.map((crumb, index) => {
           const isLast = index === all.length - 1

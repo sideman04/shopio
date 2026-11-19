@@ -2,9 +2,9 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/png" href="/logo.png" />
-    <link rel="icon" type="image/png" sizes="192x192" href="/logo.png" />
-    <link rel="apple-touch-icon" sizes="180x180" href="/logo.png" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192x192.png" />
+    <link rel="apple-touch-icon" sizes="192x192" href="/icons/icon-192x192.png" />
     <link rel="manifest" href="/manifest.json" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta
@@ -24,6 +24,20 @@
       rel="stylesheet"
     />
     <title>RAGIZE — Modern Marketplace</title>
+    <script>
+      // Apply the saved language before first paint so the document language
+      // and text direction never flash the wrong value.
+      try {
+        var saved = localStorage.getItem('shopio.language')
+        if (saved === 'en' || saved === 'sw') {
+          document.documentElement.lang = saved === 'sw' ? 'sw' : 'en'
+          document.documentElement.dataset.language = saved
+        }
+      } catch (error) {
+        // Storage can be unavailable in private browsing; the app falls back
+        // to English and shows the language chooser.
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>

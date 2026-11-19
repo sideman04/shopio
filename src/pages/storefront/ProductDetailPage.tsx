@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Link, useParams } from 'react-router-dom'
 import {
   ChevronRight,
@@ -23,6 +24,8 @@ import { Tabs } from '@/components/ui/Tabs'
 import { Textarea, Input } from '@/components/ui/Input'
 import { Avatar } from '@/components/ui/Avatar'
 import { Alert } from '@/components/ui/Alert'
+import { ProductDetailsSkeleton } from '@/components/ui/Skeleton'
+import { LoadError } from '@/components/ui/LoadError'
 import { formatCurrency, formatDate, relativeTime } from '@/lib/utils'
 import { useCatalogStore, useProductBySlug } from '@/context/catalogStore'
 import { usePeopleStore, useSeller } from '@/context/peopleStore'
@@ -33,6 +36,7 @@ import { cartService, catalogService, productService, reviewService } from '@/se
 
 /** Full product detail page: gallery, variants, reviews and related items. */
 export default function ProductDetailPage() {
+  const { t } = useTranslation()
   const { slug = '' } = useParams()
   const product = useProductBySlug(slug)
 
@@ -53,6 +57,8 @@ export default function ProductDetailPage() {
   const [reviewError, setReviewError] = useState<string | undefined>()
   const [submitting, setSubmitting] = useState(false)
   const [hydrating, setHydrating] = useState(true)
+  const [detailError, setDetailError] = useState<string | null>(null)
+  const [detailRetry, setDetailRetry] = useState(0)
 
   // Direct links and offline launches may only have the lightweight catalogue
   // summary. Hydrate variants, images and options from the detail endpoint.
@@ -60,20 +66,30 @@ export default function ProductDetailPage() {
     if (!slug) return
     const current = useCatalogStore.getState().products.find((item) => item.slug === slug)
     if (current && current.variants.length > 0) {
+      setDetailError(null)
       setHydrating(false)
       return
     }
 
     let active = true
     setHydrating(true)
+    setDetailError(null)
     // `getProductBySlug` upserts the full record, which re-renders this page.
-    void productService.getProductBySlug(slug).finally(() => {
-      if (active) setHydrating(false)
-    })
+    void productService
+      .getProductBySlug(slug)
+      .then((loaded) => {
+        if (active && !loaded) setDetailError(t('product.notFoundDescription'))
+      })
+      .catch((error: unknown) => {
+        if (active) setDetailError(error instanceof Error ? error.message : t('product.loadError'))
+      })
+      .finally(() => {
+        if (active) setHydrating(false)
+      })
     return () => {
       active = false
     }
-  }, [slug])
+  }, [slug, detailRetry])
 
   // Reset the selection whenever the product changes.
   useEffect(() => {
@@ -124,14 +140,28 @@ export default function ProductDetailPage() {
   }, [reviews])
 
   if (!product) {
+    if (hydrating) return <ProductDetailsSkeleton />
+
+    if (detailError) {
+      return (
+        <div className="container-page py-16">
+          <LoadError
+            title={t('product.loadError')}
+            message={detailError}
+            onRetry={() => setDetailRetry((value) => value + 1)}
+          />
+        </div>
+      )
+    }
+
     return (
       <div className="container-page py-20">
         <EmptyState
           icon={<Package className="h-5 w-5" />}
-          title="Product not found"
-          description="This product may have been removed or the link is incorrect."
-          action={{ label: 'Back to shop', to: '/shop' }}
-          secondaryAction={{ label: 'Browse categories', to: '/categories' }}
+          title={t('product.notFound')}
+          description={t('product.notFoundDescription')}
+          action={{ label: t('product.backToShop'), to: '/shop' }}
+          secondaryAction={{ label: t('product.browseCategories'), to: '/categories' }}
         />
       </div>
     )
@@ -151,16 +181,20 @@ export default function ProductDetailPage() {
 
   const handleAdd = () => {
     if (!selected || stock <= 0) {
-      toast.error('Out of stock', 'This variant is currently unavailable.')
+      toast.error(t('toast.outOfStock.title'), t('toast.outOfStock.variantDescription'))
       return
     }
     void cartService
       .addToCart(product, selected, quantity)
       .then(() =>
-        toast.success('Added to cart', `${quantity} × ${product.name}`, { label: 'View cart', href: '/cart' }),
+        toast.success(
+          t('toast.addedToCart.title'),
+          t('toast.addedToCart.quantityDescription', { count: quantity, name: product.name }),
+          { label: t('toast.addedToCart.viewCart'), href: '/cart' },
+        ),
       )
       .catch((error) =>
-        toast.error('Could not add to cart', error instanceof Error ? error.message : 'Please try again.'),
+        toast.error(t('toast.couldNotAddToCart'), error instanceof Error ? error.message : t('errors.networkRetry')),
       )
   }
 
@@ -171,19 +205,19 @@ export default function ProductDetailPage() {
       .toggleWishlist(product.id)
       .then(() =>
         toast.success(
-          wishlisted ? 'Removed from wishlist' : 'Saved to wishlist',
+          wishlisted ? t('toast.removedFromWishlist') : t('toast.savedToWishlist'),
           product.name,
         ),
       )
       .catch((error) =>
-        toast.error('Wishlist not updated', error instanceof Error ? error.message : 'Please try again.'),
+        toast.error(t('toast.wishlistNotUpdated'), error instanceof Error ? error.message : t('errors.networkRetry')),
       )
   }
 
   const submitReview = async (event: React.FormEvent) => {
     event.preventDefault()
     if (reviewText.trim().length < 10) {
-      setReviewError('Please write at least 10 characters so your review is useful.')
+      setReviewError(t('product.reviewTooShort'))
       return
     }
     setReviewError(undefined)
@@ -192,7 +226,7 @@ export default function ProductDetailPage() {
       await reviewService.submitReview({
         productId: product.id,
         rating: reviewRating,
-        title: reviewTitle.trim() || 'Review',
+        title: reviewTitle.trim() || t('product.reviewTitle'),
         reviewText: reviewText.trim(),
         productName: product.name,
       })
@@ -200,22 +234,25 @@ export default function ProductDetailPage() {
       setReviewText('')
       setReviewRating(5)
       toast.success(
-        'Review submitted',
-        'Reviews are held for moderation before they appear on the product page.',
+        t('toast.reviewSubmitted.title'),
+        t('toast.reviewSubmitted.description'),
       )
     } catch (error) {
-      toast.error('Review not submitted', error instanceof Error ? error.message : 'Please try again.')
+      toast.error(t('toast.reviewNotSubmitted'), error instanceof Error ? error.message : t('errors.networkRetry'))
     } finally {
       setSubmitting(false)
     }
   }
 
   return (
-    <div className="pb-16">
+    <div className="pb-16" aria-busy={hydrating}>
+      {hydrating && (
+        <span className="sr-only" role="status">{t('common.labels.loadingData')}</span>
+      )}
       <div className="container-page pt-6">
         <Breadcrumbs
           items={[
-            { label: 'Shop', to: '/shop' },
+            { label: t('nav.shop'), to: '/shop' },
             ...(product.categorySlug && product.categoryName
               ? [{ label: product.categoryName, to: `/categories/${product.categorySlug}` }]
               : []),
@@ -247,8 +284,12 @@ export default function ProductDetailPage() {
                 {product.categoryName}
               </Link>
             )}
-            {product.conditionType !== 'new' && <Badge tone="neutral" size="sm">{product.conditionType}</Badge>}
-            {totalStock <= 0 && <Badge tone="warning" size="sm">Out of stock</Badge>}
+            {product.conditionType !== 'new' && (
+              <Badge tone="neutral" size="sm">
+                {product.conditionType === 'used' ? t('product.conditionUsed') : product.conditionType}
+              </Badge>
+            )}
+            {totalStock <= 0 && <Badge tone="warning" size="sm">{t('product.outOfStock')}</Badge>}
           </div>
 
           <h1 className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">{product.name}</h1>
@@ -257,10 +298,10 @@ export default function ProductDetailPage() {
             {product.reviewCount > 0 && product.rating > 0 ? (
               <Stars rating={product.rating} showValue reviewCount={product.reviewCount} />
             ) : (
-              <span className="text-sm text-ink-500">No reviews yet</span>
+              <span className="text-sm text-ink-500">{t('product.noReviews')}</span>
             )}
             <span className="text-sm text-ink-500">
-              {product.soldCount > 0 ? `${product.soldCount} sold` : 'New listing'}
+              {product.soldCount > 0 ? t('product.sold', { count: product.soldCount }) : t('product.newListing')}
             </span>
           </div>
 
@@ -273,18 +314,17 @@ export default function ProductDetailPage() {
             {discount > 0 && compareAt && (
               <>
                 <span className="text-base text-ink-400 line-through">{formatCurrency(compareAt)}</span>
-                <Badge tone="danger">Save {discount}%</Badge>
+                <Badge tone="danger">{t('product.savePercent', { percent: discount })}</Badge>
               </>
             )}
           </div>
           <p className="mt-1 text-xs text-ink-500">
-            <Link to="/shipping-returns" className="link-underline">View delivery and returns information</Link>
+            <Link to="/shipping-returns" className="link-underline">{t('product.viewDeliveryReturns')}</Link>
           </p>
 
           {!hydrating && product.variants.length === 0 && (
-            <Alert tone="warning" className="mt-4" title="Limited offline view">
-              Reconnect to load the available options and exact stock before adding this item to your
-              cart.
+            <Alert tone="warning" className="mt-4" title={t('product.limitedOfflineTitle')}>
+              {t('product.limitedOfflineDescription')}
             </Alert>
           )}
 
@@ -298,21 +338,21 @@ export default function ProductDetailPage() {
               <ShoppingCart className="h-4 w-4" />
               {!selected
                 ? hydrating
-                  ? 'Loading options…'
-                  : 'Connect to buy'
+                  ? t('product.loadingOptions')
+                  : t('product.connectToBuy')
                 : stock <= 0
-                  ? 'Out of stock'
-                  : 'Add to cart'}
+                  ? t('product.outOfStock')
+                  : t('product.addToCart')}
             </Button>
             <Button
               variant="outline"
               size="lg"
               onClick={handleWishlist}
               aria-pressed={wishlisted}
-              aria-label={wishlisted ? 'Remove from wishlist' : 'Save to wishlist'}
+              aria-label={wishlisted ? t('product.removeFromWishlist') : t('product.saveToWishlist')}
             >
               <Heart className={wishlisted ? 'h-4 w-4 fill-ink' : 'h-4 w-4'} />
-              <span className="hidden sm:inline">{wishlisted ? 'Saved' : 'Save'}</span>
+              <span className="hidden sm:inline">{wishlisted ? t('product.saved') : t('product.save')}</span>
             </Button>
           </div>
 
@@ -320,11 +360,11 @@ export default function ProductDetailPage() {
           <ul className="mt-5 grid gap-3 text-sm text-ink-600 sm:grid-cols-2">
             <li className="flex items-center gap-2.5">
               <Truck className="h-4 w-4 text-ink-400" aria-hidden="true" />
-              Delivery details at checkout
+              {t('product.deliveryAtCheckout')}
             </li>
             <li className="flex items-center gap-2.5">
               <RefreshCcw className="h-4 w-4 text-ink-400" aria-hidden="true" />
-              <Link to="/shipping-returns" className="link-underline">Returns policy</Link>
+              <Link to="/shipping-returns" className="link-underline">{t('product.returnsPolicy')}</Link>
             </li>
           </ul>
 
@@ -333,19 +373,19 @@ export default function ProductDetailPage() {
             <div className="mt-6 flex items-center gap-4 rounded-card border border-ink-200 bg-ink-50/60 p-4">
               <Avatar name={seller.storeName} src={seller.logoUrl} size="lg" />
               <div className="min-w-0 flex-1">
-                <p className="text-xs uppercase tracking-wide text-ink-400">Sold by</p>
+                <p className="text-xs uppercase tracking-wide text-ink-400">{t('product.soldBy')}</p>
                 <p className="truncate text-sm font-semibold text-ink">{seller.storeName}</p>
                 <div className="mt-1 flex items-center gap-2">
                   {seller.reviewCount && seller.reviewCount > 0 && seller.rating && seller.rating > 0 ? (
                     <Stars rating={seller.rating} size="sm" showValue reviewCount={seller.reviewCount} />
                   ) : (
-                    <span className="text-xs text-ink-500">No reviews yet</span>
+                    <span className="text-xs text-ink-500">{t('product.noReviews')}</span>
                   )}
                 </div>
               </div>
               <Button variant="outline" size="sm" to={`/store/${encodeURIComponent(seller.storeSlug)}`}>
                 <Store className="h-4 w-4" />
-                Visit store
+                {t('product.visitStore')}
               </Button>
             </div>
           )}
@@ -356,29 +396,29 @@ export default function ProductDetailPage() {
       <div className="container-page mt-14">
         <Tabs
           items={[
-            { id: 'description', label: 'Description' },
-            { id: 'specs', label: 'Specifications' },
-            { id: 'reviews', label: `Reviews (${reviews.length})` },
+            { id: 'description', label: t('product.description') },
+            { id: 'specs', label: t('product.specifications') },
+            { id: 'reviews', label: t('product.reviews', { count: reviews.length }) },
           ]}
           panels={{
             description: (
               <div className="max-w-3xl py-6 text-sm leading-relaxed text-ink-600">
                 <p className="whitespace-pre-line">
-                  {product.description ?? 'No description has been provided for this product yet.'}
+                  {product.description ?? t('product.noDescription')}
                 </p>
               </div>
             ),
             specs: (
               <div className="grid max-w-3xl gap-x-8 gap-y-4 py-6 sm:grid-cols-2">
                 {[
-                  { label: 'Brand', value: product.brand ?? '—' },
-                  { label: 'Category', value: product.categoryName ?? '—' },
-                  { label: 'Condition', value: product.conditionType },
-                  { label: 'SKU', value: selected?.sku ?? '—' },
-                  { label: 'Variants', value: String(product.variants.length) },
-                  { label: 'In stock', value: `${totalStock} units` },
-                  { label: 'Listed', value: formatDate(product.createdAt) },
-                  { label: 'Seller', value: seller?.storeName ?? '—' },
+                  { label: t('product.brand'), value: product.brand ?? '—' },
+                  { label: t('product.category'), value: product.categoryName ?? '—' },
+                  { label: t('product.condition'), value: product.conditionType === 'new' ? t('product.new') : t('product.conditionUsed') },
+                  { label: t('product.sku'), value: selected?.sku ?? '—' },
+                  { label: t('product.variants'), value: String(product.variants.length) },
+                  { label: t('product.inStockLabel'), value: t('product.stockUnits', { count: totalStock }) },
+                  { label: t('product.listed'), value: formatDate(product.createdAt) },
+                  { label: t('product.seller'), value: seller?.storeName ?? '—' },
                 ].map((row) => (
                   <div key={row.label} className="flex justify-between gap-4 border-b border-ink-100 pb-2">
                     <dt className="text-ink-500">{row.label}</dt>
@@ -394,7 +434,7 @@ export default function ProductDetailPage() {
                   <div className="rounded-card border border-ink-200 bg-white p-5 shadow-card">
                     <p className="text-4xl font-bold text-ink">{product.rating.toFixed(1)}</p>
                     <Stars rating={product.rating} className="mt-1" />
-                    <p className="mt-1 text-sm text-ink-500">{reviews.length} published reviews</p>
+                    <p className="mt-1 text-sm text-ink-500">{t('product.publishedReviews', { count: reviews.length })}</p>
 
                     <ul className="mt-4 space-y-2">
                       {breakdown.map((row) => {
@@ -414,31 +454,31 @@ export default function ProductDetailPage() {
 
                   {/* Write a review */}
                   <form onSubmit={submitReview} className="mt-6 rounded-card border border-ink-200 bg-white p-5 shadow-card">
-                    <h3 className="text-sm font-semibold text-ink">Write a review</h3>
+                    <h3 className="text-sm font-semibold text-ink">{t('product.writeReview')}</h3>
                     {!authenticated && (
                       <Alert tone="info" className="mt-3">
-                        You are browsing as a guest.{' '}
+                        {t('product.guestNotice')}{' '}
                         <Link to="/login" className="font-medium underline">
-                          Sign in
+                          {t('product.guestSignIn')}
                         </Link>{' '}
-                        to attach your name to a review.
+                        {t('product.guestNoticeSuffix')}
                       </Alert>
                     )}
                     <div className="mt-3">
-                      <span className="mb-1.5 block text-sm font-medium text-ink">Your rating</span>
+                      <span className="mb-1.5 block text-sm font-medium text-ink">{t('product.yourRating')}</span>
                       <RatingInput value={reviewRating} onChange={setReviewRating} />
                     </div>
                     <div className="mt-3 space-y-3">
                       <Input
-                        label="Title"
-                        placeholder="Summarise your experience"
+                        label={t('product.reviewTitle')}
+                        placeholder={t('product.reviewTitlePlaceholder')}
                         value={reviewTitle}
                         onChange={(e) => setReviewTitle(e.target.value)}
                       />
                       <Textarea
-                        label="Review"
+                        label={t('product.reviewLabel')}
                         rows={4}
-                        placeholder="What did you like or dislike?"
+                        placeholder={t('product.reviewPlaceholder')}
                         value={reviewText}
                         error={reviewError}
                         onChange={(e) => {
@@ -448,7 +488,7 @@ export default function ProductDetailPage() {
                       />
                     </div>
                     <Button type="submit" loading={submitting} className="mt-4" fullWidth>
-                      Submit review
+                      {t('product.submitReview')}
                     </Button>
                   </form>
                 </div>
@@ -458,8 +498,8 @@ export default function ProductDetailPage() {
                   {reviews.length === 0 ? (
                     <EmptyState
                       size="sm"
-                      title="No reviews yet"
-                      description="Be the first to share your thoughts on this product."
+                      title={t('product.noReviews')}
+                      description={t('product.beFirst')}
                     />
                   ) : (
                     reviews.map((review) => (
@@ -468,7 +508,7 @@ export default function ProductDetailPage() {
                           <Avatar name={review.customerName ?? 'Customer'} src={review.customerAvatar} size="md" />
                           <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center justify-between gap-2">
-                              <p className="text-sm font-semibold text-ink">{review.customerName ?? 'RAGIZE Customer'}</p>
+                              <p className="text-sm font-semibold text-ink">{review.customerName ?? t('product.ragizeCustomer')}</p>
                               <span className="text-xs text-ink-500">{relativeTime(review.createdAt)}</span>
                             </div>
                             <Stars rating={review.rating} size="sm" className="mt-1" />
@@ -480,7 +520,7 @@ export default function ProductDetailPage() {
                               <div className="mt-3 rounded-lg bg-sand-100 p-3">
                                 <p className="flex items-center gap-1.5 text-xs font-semibold text-ink-600">
                                   <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-                                  Reply from {seller?.storeName ?? 'the seller'}
+                                  {t('product.replyFrom', { seller: seller?.storeName ?? t('product.theSeller') })}
                                 </p>
                                 <p className="mt-1 text-sm text-ink-700">{review.sellerReply}</p>
                               </div>
@@ -498,15 +538,15 @@ export default function ProductDetailPage() {
       </div>
 
       <ProductRail
-        eyebrow="You may also like"
-        title="Related products"
+        eyebrow={t('product.youMayAlsoLike')}
+        title={t('product.relatedProducts')}
         products={related}
         loading={relatedLoading}
         className="mt-16"
       />
 
       <p className="container-page mt-12 text-xs text-ink-400">
-        Product imagery is representative. Prices and availability are subject to change.
+        {t('product.imageDisclaimer')}
       </p>
     </div>
   )

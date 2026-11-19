@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Heart, ShoppingCart, Trash2 } from 'lucide-react'
 import { ProductGrid } from '@/components/products/ProductGrid'
 import { Breadcrumbs } from '@/components/ui/Breadcrumbs'
@@ -10,13 +11,19 @@ import { useWishlistStore } from '@/context/wishlistStore'
 import { useIsAuthenticated } from '@/context/authStore'
 import { cartService, productService } from '@/services'
 import { toast } from '@/context/uiStore'
+import { LoadError } from '@/components/ui/LoadError'
+import { WishlistSkeleton } from '@/components/ui/Skeleton'
 
 /** Saved products. Adding to cart keeps the item in the wishlist. */
 export default function WishlistPage() {
+  const { t } = useTranslation()
   const entries = useWishlistStore((s) => s.entries)
   const clear = useWishlistStore((s) => s.clear)
   const products = useCatalogStore((s) => s.products)
   const authenticated = useIsAuthenticated()
+  const hydration = useWishlistStore((s) => s.hydration)
+  const hydrationError = useWishlistStore((s) => s.hydrationError)
+  const setHydration = useWishlistStore((s) => s.setHydration)
   const [confirmClear, setConfirmClear] = useState(false)
 
   const saved = useMemo(
@@ -26,6 +33,19 @@ export default function WishlistPage() {
         .filter((p): p is NonNullable<typeof p> => Boolean(p)),
     [entries, products],
   )
+
+  const retryWishlist = () => {
+    setHydration('pending')
+    void cartService.fetchWishlist().then(
+      () => setHydration('ready'),
+      (error: unknown) =>
+        setHydration('error', error instanceof Error ? error.message : t('wishlist.loadError')),
+    )
+  }
+
+  if (authenticated && hydration === 'pending' && saved.length === 0) {
+    return <WishlistSkeleton />
+  }
 
   const addAllToCart = async () => {
     let added = 0
@@ -45,10 +65,10 @@ export default function WishlistPage() {
       }
     }
     if (added === 0) {
-      toast.warning('Nothing to add', 'The saved products are currently out of stock.')
+      toast.warning(t('wishlist.nothingToAdd'), t('wishlist.nothingToAddDescription'))
     } else {
-      toast.success('Added to cart', `${added} item${added === 1 ? '' : 's'} moved to your cart.`, {
-        label: 'View cart',
+      toast.success(t('wishlist.addedToCart'), t('wishlist.movedToCart', { count: added }), {
+        label: t('wishlist.viewCart'),
         href: '/cart',
       })
     }
@@ -61,9 +81,9 @@ export default function WishlistPage() {
       }
       if (!authenticated) clear()
       setConfirmClear(false)
-      toast.success('Wishlist cleared', 'All saved products were removed.')
+      toast.success(t('wishlist.cleared'), t('wishlist.clearedDescription'))
     } catch (error) {
-      toast.error('Could not clear wishlist', error instanceof Error ? error.message : 'Please try again.')
+      toast.error(t('wishlist.couldNotClear'), error instanceof Error ? error.message : t('errors.networkRetry'))
     }
   }
 
@@ -71,24 +91,24 @@ export default function WishlistPage() {
     <div>
       <div className="border-b border-ink-200 bg-sand-50">
         <div className="container-page py-8 sm:py-10">
-          <Breadcrumbs items={[{ label: 'Wishlist' }]} />
+          <Breadcrumbs items={[{ label: t('wishlist.breadcrumb') }]} />
           <div className="mt-4 flex flex-wrap items-end justify-between gap-4">
             <div>
-              <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Your wishlist</h1>
+              <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{t('wishlist.title')}</h1>
               <p className="mt-2 text-sm text-ink-600">
-                {saved.length} saved product{saved.length === 1 ? '' : 's'} ·{' '}
-                {authenticated ? 'synced to your account' : 'stored on this device'}
+                {t('wishlist.savedProducts', { count: saved.length })} ·{' '}
+                {authenticated ? t('wishlist.synced') : t('wishlist.device')}
               </p>
             </div>
             {saved.length > 0 && (
               <div className="flex flex-wrap gap-2">
                 <Button onClick={addAllToCart}>
                   <ShoppingCart className="h-4 w-4" />
-                  Add all to cart
+                  {t('wishlist.addAll')}
                 </Button>
                 <Button variant="outline" onClick={() => setConfirmClear(true)}>
                   <Trash2 className="h-4 w-4" />
-                  Clear wishlist
+                  {t('wishlist.clear')}
                 </Button>
               </div>
             )}
@@ -97,23 +117,44 @@ export default function WishlistPage() {
       </div>
 
       <div className="container-page py-8">
-        {saved.length === 0 ? (
+        {authenticated && hydration === 'error' && saved.length > 0 && (
+          <LoadError
+            className="mb-6"
+            title={t('wishlist.refreshError')}
+            message={hydrationError ?? t('wishlist.staleMessage')}
+            onRetry={retryWishlist}
+          />
+        )}
+        {authenticated && hydration === 'error' && saved.length === 0 ? (
+          <LoadError
+            title={t('wishlist.loadError')}
+            message={hydrationError ?? t('errors.networkRetry')}
+            onRetry={retryWishlist}
+          />
+        ) : saved.length === 0 && entries.length > 0 ? (
           <EmptyState
             icon={<Heart className="h-5 w-5" />}
-            title="Your wishlist is empty"
-            description="Tap the heart on any product to save it here for later."
-            action={{ label: 'Browse products', to: '/shop' }}
-            secondaryAction={{ label: 'View categories', to: '/categories' }}
+            title={t('wishlist.savedUnavailable')}
+            description={t('wishlist.savedUnavailableDescription')}
+            action={{ label: t('wishlist.browseProducts'), to: '/shop' }}
+          />
+        ) : saved.length === 0 ? (
+          <EmptyState
+            icon={<Heart className="h-5 w-5" />}
+            title={t('wishlist.emptyTitle')}
+            description={t('wishlist.emptyDescription')}
+            action={{ label: t('wishlist.browseProducts'), to: '/shop' }}
+            secondaryAction={{ label: t('wishlist.viewCategories'), to: '/categories' }}
           />
         ) : (
           <>
             <ProductGrid products={saved} columns={4} />
             <div className="mt-10 flex flex-wrap items-center justify-between gap-4 rounded-card border border-ink-200 bg-white p-5 shadow-card">
               <p className="text-sm text-ink-500">
-                Prices and availability can change. We re-check stock when you add an item to your cart.
+                {t('wishlist.priceNotice')}
               </p>
               <Button variant="outline" to="/shop">
-                Continue shopping
+                {t('wishlist.continueShopping')}
               </Button>
             </div>
           </>
@@ -124,13 +165,13 @@ export default function WishlistPage() {
         open={confirmClear}
         onClose={() => setConfirmClear(false)}
         onConfirm={handleClear}
-        title="Clear your wishlist?"
+        title={t('wishlist.confirmTitle')}
         description={
           authenticated
-            ? 'This removes every saved product from your account wishlist.'
-            : 'This removes every saved product from your wishlist on this device.'
+            ? t('wishlist.confirmAccount')
+            : t('wishlist.confirmDevice')
         }
-        confirmLabel="Clear wishlist"
+        confirmLabel={t('wishlist.clear')}
         tone="danger"
       />
     </div>

@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import {
   Activity,
   BarChart3,
@@ -21,48 +22,49 @@ import { useCatalogStore } from '@/context/catalogStore'
 import { usePeopleStore } from '@/context/peopleStore'
 import { useOrderStore } from '@/context/orderStore'
 
-const NAV: NavGroup[] = [
+const NAV = [
   {
-    label: 'Platform',
+    labelKey: 'platform',
     items: [
-      { label: 'Overview', to: '/admin', icon: LayoutDashboard, end: true },
-      { label: 'Analytics', to: '/admin/analytics', icon: BarChart3 },
-      { label: 'System monitor', to: '/admin/monitoring', icon: Gauge },
-      { label: 'Activity log', to: '/admin/activity', icon: Activity },
+      { labelKey: 'overview', to: '/admin', icon: LayoutDashboard, end: true },
+      { labelKey: 'analytics', to: '/admin/analytics', icon: BarChart3 },
+      { labelKey: 'monitoring', to: '/admin/monitoring', icon: Gauge },
+      { labelKey: 'activity', to: '/admin/activity', icon: Activity },
     ],
   },
   {
-    label: 'People',
+    labelKey: 'people',
     items: [
-      { label: 'Users', to: '/admin/users', icon: Users },
-      { label: 'Sellers', to: '/admin/sellers', icon: Store },
+      { labelKey: 'users', to: '/admin/users', icon: Users },
+      { labelKey: 'sellers', to: '/admin/sellers', icon: Store },
     ],
   },
   {
-    label: 'Catalog',
+    labelKey: 'catalog',
     items: [
-      { label: 'Products', to: '/admin/products', icon: Package },
-      { label: 'Categories', to: '/admin/categories', icon: FolderTree },
-      { label: 'Reviews', to: '/admin/reviews', icon: Star },
+      { labelKey: 'products', to: '/admin/products', icon: Package },
+      { labelKey: 'categories', to: '/admin/categories', icon: FolderTree },
+      { labelKey: 'reviews', to: '/admin/reviews', icon: Star },
     ],
   },
   {
-    label: 'Commerce',
+    labelKey: 'commerce',
     items: [
-      { label: 'Orders', to: '/admin/orders', icon: Receipt },
-      { label: 'Transactions', to: '/admin/transactions', icon: ShieldCheck },
-      { label: 'Promotions', to: '/admin/promotions', icon: Tag },
-      { label: 'Banners', to: '/admin/banners', icon: Image },
+      { labelKey: 'orders', to: '/admin/orders', icon: Receipt },
+      { labelKey: 'transactions', to: '/admin/transactions', icon: ShieldCheck },
+      { labelKey: 'promotions', to: '/admin/promotions', icon: Tag },
+      { labelKey: 'banners', to: '/admin/banners', icon: Image },
     ],
   },
   {
-    label: 'Configuration',
-    items: [{ label: 'Settings', to: '/admin/settings', icon: Settings }],
+    labelKey: 'configuration',
+    items: [{ labelKey: 'settings', to: '/admin/settings', icon: Settings }],
   },
-]
+] as const
 
 /** Admin console shell — wraps every `/admin/*` route. */
 export function AdminLayout() {
+  const { t } = useTranslation()
   const user = useAuthStore((s) => s.session?.user ?? null)
   const catalog = useCatalogStore()
   const sellers = usePeopleStore((s) => s.sellers)
@@ -74,19 +76,20 @@ export function AdminLayout() {
   const openOrders = orders.filter((o) => o.status === 'pending' || o.status === 'processing').length
 
   const groups: NavGroup[] = NAV.map((group) => ({
-    ...group,
+    label: t(`admin.nav.${group.labelKey}`),
     items: group.items.map((item) => {
-      if (item.to === '/admin/sellers') return { ...item, count: pendingSellers }
-      if (item.to === '/admin/products') return { ...item, count: pendingProducts }
-      if (item.to === '/admin/reviews') return { ...item, count: reportedReviews }
-      if (item.to === '/admin/orders') return { ...item, count: openOrders }
-      return item
+      const translated = { ...item, label: t(`admin.nav.${item.labelKey}`) }
+      if (item.to === '/admin/sellers') return { ...translated, count: pendingSellers }
+      if (item.to === '/admin/products') return { ...translated, count: pendingProducts }
+      if (item.to === '/admin/reviews') return { ...translated, count: reportedReviews }
+      if (item.to === '/admin/orders') return { ...translated, count: openOrders }
+      return translated
     }),
   }))
 
   return (
     <ProtectedRoute role="admin">
-      <DashboardShell roleLabel="Admin console" navGroups={groups} notificationUserId={user?.id ?? 1} />
+      <DashboardShell roleLabel={t('admin.role')} navGroups={groups} notificationUserId={user?.id ?? 1} />
     </ProtectedRoute>
   )
 }

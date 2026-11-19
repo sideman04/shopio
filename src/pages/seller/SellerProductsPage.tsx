@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import {
   Archive,
@@ -25,6 +26,7 @@ import {
   Select,
   StatusBadge,
   Table,
+  TableSkeleton,
   TBody,
   TD,
   TH,
@@ -76,6 +78,7 @@ function downloadCsv(filename: string, rows: Array<Array<string | number>>) {
 }
 
 export default function SellerProductsPage() {
+  const { t } = useTranslation()
   const user = useAuthStore((s) => s.session?.user)
   const sellerId = user?.sellerId ?? 1
   const products = useSellerProducts(sellerId)
@@ -90,13 +93,27 @@ export default function SellerProductsPage() {
   const [deleteTarget, setDeleteTarget] = useState<Product | null>(null)
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false)
   const [working, setWorking] = useState(false)
+  const [loadingProducts, setLoadingProducts] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [retry, setRetry] = useState(0)
 
   useEffect(() => {
     if (!sellerId) return
+    let active = true
+    setLoadingProducts(true)
+    setLoadError(null)
     void sellerService
       .fetchSellerProducts({ pageSize: 100 })
-      .catch((error) => toast.error('Could not load products', error instanceof Error ? error.message : 'Please try again.'))
-  }, [sellerId])
+      .catch((error: unknown) => {
+        if (active) setLoadError(error instanceof Error ? error.message : 'Seller products could not be loaded.')
+      })
+      .finally(() => {
+        if (active) setLoadingProducts(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [sellerId, retry])
 
   const categoryOptions = useMemo(
     () => [{ label: 'All categories', value: 'all' }, ...categories.map((c) => ({ label: c.name, value: String(c.id) }))],
@@ -317,14 +334,33 @@ export default function SellerProductsPage() {
             }}
           />
           <Select
-            aria-label="Sort products"
+            aria-label={t('sort.aria')}
             value={sort}
-            options={SORT_OPTIONS}
+            options={SORT_OPTIONS.map(({ labelKey, value }) => ({ label: t(`sort.${labelKey}`), value }))}
             onChange={(event) => setSort(event.target.value as SortKey)}
           />
         </DataToolbar>
 
-        {pageItems.length === 0 ? (
+        {loadError && products.length === 0 ? (
+          <div className="p-5">
+            <Alert tone="danger" title="Could not load products">
+              <p>{loadError}</p>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="mt-3"
+                onClick={() => setRetry((value) => value + 1)}
+              >
+                Try again
+              </Button>
+            </Alert>
+          </div>
+        ) : loadingProducts && products.length === 0 ? (
+          <div className="p-5" role="status" aria-label="Loading products" aria-busy="true">
+            <TableSkeleton rows={6} columns={8} />
+          </div>
+        ) : pageItems.length === 0 ? (
           <div className="p-5">
             <EmptyState
               icon={<ShoppingBag className="h-5 w-5" />}
@@ -339,6 +375,20 @@ export default function SellerProductsPage() {
           </div>
         ) : (
           <>
+            {loadError && (
+              <Alert tone="danger" title="Could not refresh products" className="m-5">
+                <p>{loadError}</p>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="mt-3"
+                  onClick={() => setRetry((value) => value + 1)}
+                >
+                  Try again
+                </Button>
+              </Alert>
+            )}
             <Table>
               <THead>
                 <TR>

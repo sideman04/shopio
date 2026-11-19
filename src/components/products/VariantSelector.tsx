@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import type { Product, ProductVariant } from '@/types'
 import { cn, formatCurrency } from '@/lib/utils'
 import { Badge } from '@/components/ui/Badge'
@@ -64,6 +65,7 @@ function swatchColor(value: string) {
  * and disables combinations that are entirely out of stock.
  */
 export function VariantSelector({ product, selectedVariant, onChange, className }: VariantSelectorProps) {
+  const { t } = useTranslation()
   const { optionTypes } = product
   if (optionTypes.length === 0) return null
 
@@ -153,15 +155,15 @@ export function VariantSelector({ product, selectedVariant, onChange, className 
 
       <div className="flex flex-wrap items-center gap-3 pt-1 text-sm">
         <span className="text-ink-500">
-          Selected: <span className="font-medium text-ink">{selectedVariant.variantName}</span>
+          {t('product.selected')} <span className="font-medium text-ink">{selectedVariant.variantName}</span>
         </span>
         <span className="font-semibold text-ink">{formatCurrency(selectedVariant.price)}</span>
         {selectedVariant.stock <= 0 ? (
-          <Badge tone="danger">Out of stock</Badge>
+          <Badge tone="danger">{t('product.outOfStock')}</Badge>
         ) : selectedVariant.stock <= 5 ? (
-          <Badge tone="warning">Only {selectedVariant.stock} left</Badge>
+          <Badge tone="warning">{t('product.onlyLeft', { count: selectedVariant.stock })}</Badge>
         ) : (
-          <Badge tone="success">In stock</Badge>
+          <Badge tone="success">{t('product.inStock')}</Badge>
         )}
       </div>
     </div>

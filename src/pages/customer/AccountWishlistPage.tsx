@@ -5,16 +5,40 @@ import { Button, ConfirmDialog, EmptyState, PageHeader } from '@/components/ui'
 import { ProductCard } from '@/components/products/ProductCard'
 import { toast, useCartStore, useCatalogStore, useWishlistStore } from '@/context'
 import { cartService } from '@/services'
+import { ProductGridSkeleton } from '@/components/ui/Skeleton'
+import { LoadError } from '@/components/ui/LoadError'
+import { Alert } from '@/components/ui/Alert'
 
 /** The customer's saved products, backed by the persisted wishlist store. */
 export default function AccountWishlistPage() {
   const entries = useWishlistStore((s) => s.entries)
+  const hydration = useWishlistStore((s) => s.hydration)
+  const hydrationError = useWishlistStore((s) => s.hydrationError)
+  const setHydration = useWishlistStore((s) => s.setHydration)
   const products = useCatalogStore((s) => s.products)
   const [clearOpen, setClearOpen] = useState(false)
 
   const wishlisted = entries
     .map((entry) => products.find((p) => p.id === entry.productId))
     .filter((p): p is Product => Boolean(p))
+
+  const retryWishlist = () => {
+    setHydration('pending')
+    void cartService.fetchWishlist().then(
+      () => setHydration('ready'),
+      (error: unknown) =>
+        setHydration('error', error instanceof Error ? error.message : 'Your wishlist could not be loaded.'),
+    )
+  }
+
+  if (hydration === 'pending' && wishlisted.length === 0) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="My wishlist" description="Items you have saved for later. Your wishlist is synced to your account." />
+        <ProductGridSkeleton />
+      </div>
+    )
+  }
 
   const moveAllToCart = () => {
     let added = 0
@@ -74,7 +98,13 @@ export default function AccountWishlistPage() {
         }
       />
 
-      {wishlisted.length === 0 ? (
+      {hydration === 'error' && wishlisted.length === 0 ? (
+        <LoadError
+          title="Could not load your wishlist"
+          message={hydrationError ?? 'Please check your connection and try again.'}
+          onRetry={retryWishlist}
+        />
+      ) : wishlisted.length === 0 ? (
         <EmptyState
           icon={<Heart className="h-5 w-5" />}
           title="Your wishlist is empty"
@@ -82,11 +112,18 @@ export default function AccountWishlistPage() {
           action={{ label: 'Browse products', to: '/shop' }}
         />
       ) : (
-        <div className="grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 lg:grid-cols-4">
-          {wishlisted.map((product) => (
-            <ProductCard key={product.id} product={product} showSeller />
-          ))}
-        </div>
+        <>
+          {hydration === 'error' && (
+            <Alert tone="danger" title="Could not refresh your wishlist">
+              {hydrationError ?? 'Your saved products may be out of date.'}
+            </Alert>
+          )}
+          <div className="grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 lg:grid-cols-4">
+            {wishlisted.map((product) => (
+              <ProductCard key={product.id} product={product} showSeller />
+            ))}
+          </div>
+        </>
       )}
 
       <p className="text-xs text-ink-500">

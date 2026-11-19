@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { Store } from 'lucide-react'
 import type { Product, Seller } from '@/types'
@@ -6,17 +7,18 @@ import { ProductGrid } from '@/components/products/ProductGrid'
 import { Breadcrumbs } from '@/components/ui/Breadcrumbs'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { Pagination } from '@/components/ui/Pagination'
-import { Alert } from '@/components/ui/Alert'
 import { Avatar } from '@/components/ui/Avatar'
 import { SmartImage } from '@/components/ui/SmartImage'
 import { catalogService, productService } from '@/services'
 import { errorMessage } from '@/services/apiClient'
 import { formatNumber } from '@/lib/utils'
+import { LoadError } from '@/components/ui/LoadError'
 
 const PAGE_SIZE = 12
 
 /** Public seller storefront and its active products. */
 export default function StorePage() {
+  const { t } = useTranslation()
   const { slug = '' } = useParams()
   const [searchParams, setSearchParams] = useSearchParams()
   const requestedPage = Number(searchParams.get('page') ?? 1)
@@ -27,13 +29,20 @@ export default function StorePage() {
   const [totalPages, setTotalPages] = useState(1)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string>()
+  const [retry, setRetry] = useState(0)
+  const previousSlug = useRef(slug)
 
   useEffect(() => {
     let cancelled = false
     setLoading(true)
-    setSeller(undefined)
-    setProducts([])
     setError(undefined)
+    if (previousSlug.current !== slug) {
+      setSeller(undefined)
+      setProducts([])
+      setTotal(0)
+      setTotalPages(1)
+      previousSlug.current = slug
+    }
 
     Promise.all([
       catalogService.fetchStore(slug),
@@ -41,6 +50,7 @@ export default function StorePage() {
     ])
       .then(([store, result]) => {
         if (cancelled) return
+        setError(undefined)
         setSeller(store)
         setProducts(result.items)
         setTotal(result.total)
@@ -48,10 +58,6 @@ export default function StorePage() {
       })
       .catch((cause: unknown) => {
         if (cancelled) return
-        setSeller(undefined)
-        setProducts([])
-        setTotal(0)
-        setTotalPages(1)
         setError(errorMessage(cause))
       })
       .finally(() => {
@@ -61,7 +67,7 @@ export default function StorePage() {
     return () => {
       cancelled = true
     }
-  }, [slug, page])
+  }, [slug, page, retry])
 
   const changePage = (nextPage: number) => {
     setSearchParams((previous) => {
@@ -87,7 +93,7 @@ export default function StorePage() {
             />
           </div>
           <div className="container-page relative py-8 sm:py-10">
-            <Breadcrumbs items={[{ label: 'Shop', to: '/shop' }, { label: seller.storeName }]} />
+            <Breadcrumbs items={[{ label: t('nav.shop'), to: '/shop' }, { label: seller.storeName }]} />
             <div className="mt-6 flex items-center gap-4">
               <Avatar name={seller.storeName} src={seller.logoUrl} size="xl" className="rounded-xl" />
               <div className="min-w-0">
@@ -101,7 +107,9 @@ export default function StorePage() {
               </p>
             )}
             <p className="mt-4 text-sm text-ink-600">
-              {loading ? 'Loading products…' : `${formatNumber(total)} product${total === 1 ? '' : 's'}`}
+              {loading
+                ? t('store.loading')
+                : t('categories.count', { count: total, formattedCount: formatNumber(total) })}
             </p>
           </div>
         </div>
@@ -109,7 +117,7 @@ export default function StorePage() {
 
       {!seller && loading && (
         <div className="container-page py-8">
-          <p className="text-sm text-ink-500" role="status">Loading store…</p>
+          <p className="text-sm text-ink-500" role="status">{t('store.loading')}</p>
           <div className="mt-6">
             <ProductGrid products={[]} loading />
           </div>
@@ -119,21 +127,25 @@ export default function StorePage() {
       <div className="container-page py-8">
         {!seller && !loading && (
           <div className="mx-auto max-w-2xl">
-            <Breadcrumbs items={[{ label: 'Store' }]} />
+            <Breadcrumbs items={[{ label: t('store.breadcrumb') }]} />
             <div className="mt-6">
               {error ? (
-                <Alert tone="danger" title="Could not load this store">{error}</Alert>
+                <LoadError
+                  title={t('store.couldNotLoad')}
+                  message={error}
+                  onRetry={() => setRetry((value) => value + 1)}
+                />
               ) : (
                 <EmptyState
                   icon={<Store className="h-5 w-5" />}
-                  title="Store not found"
-                  description="This store may be unavailable or the link may be incorrect."
-                  action={{ label: 'Browse all products', to: '/shop' }}
+                  title={t('store.notFound')}
+                  description={t('store.notFoundDescription')}
+                  action={{ label: t('store.browseAll'), to: '/shop' }}
                 />
               )}
               {error && (
                 <Link to="/shop" className="mt-4 inline-block text-sm font-medium text-ink underline">
-                  Browse all products
+                  {t('store.browseAll')}
                 </Link>
               )}
             </div>
@@ -142,15 +154,23 @@ export default function StorePage() {
 
         {seller && (
           <>
-            <h2 className="mb-5 text-xl font-semibold text-ink">Products from {seller.storeName}</h2>
+            {error && (
+              <LoadError
+                className="mb-5"
+                title={t('errors.productsRefreshTitle')}
+                message={error}
+                onRetry={() => setRetry((value) => value + 1)}
+              />
+            )}
+            <h2 className="mb-5 text-xl font-semibold text-ink">{t('store.productsFrom', { store: seller.storeName })}</h2>
             <ProductGrid
               products={products}
               loading={loading}
-              emptyTitle="No products available yet"
-              emptyDescription="This store has not listed any available products."
-              emptyAction={{ label: 'Browse all products', to: '/shop' }}
+              emptyTitle={t('store.emptyTitle')}
+              emptyDescription={t('store.emptyDescription')}
+              emptyAction={{ label: t('store.browseAll'), to: '/shop' }}
             />
-            {!loading && totalPages > 1 && (
+            {totalPages > 1 && (
               <Pagination
                 className="mt-10"
                 page={page}

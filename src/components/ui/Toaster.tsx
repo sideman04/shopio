@@ -1,5 +1,7 @@
 import { createPortal } from 'react-dom'
+import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
+import { AnimatePresence, motion } from 'motion/react'
 import { AlertCircle, CheckCircle2, Info, TriangleAlert, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useToastStore, type ToastVariant } from '@/context/uiStore'
@@ -16,6 +18,7 @@ const VARIANTS: Record<ToastVariant, { icon: React.ReactNode; accent: string }> 
  * toast through `useToastStore` or the imperative `toast` helper.
  */
 export function Toaster() {
+  const { t } = useTranslation()
   const toasts = useToastStore((s) => s.toasts)
   const dismiss = useToastStore((s) => s.dismiss)
 
@@ -25,45 +28,51 @@ export function Toaster() {
     <div
       className="pointer-events-none fixed inset-x-0 bottom-0 z-[90] flex flex-col items-center gap-2 p-4 sm:inset-x-auto sm:right-0 sm:top-0 sm:bottom-auto sm:items-end"
       role="region"
-      aria-label="Notifications"
+      aria-label={t('common.aria.notifications')}
     >
-      {toasts.map((toast) => {
-        const config = VARIANTS[toast.variant]
-        return (
-          <div
-            key={toast.id}
-            role="status"
-            aria-live="polite"
-            className={cn(
-              'pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-card border border-ink-200 border-l-4 bg-white p-3.5 shadow-lift animate-slide-up',
-              config.accent,
-            )}
-          >
-            <span className="mt-0.5 shrink-0">{config.icon}</span>
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-medium text-ink">{toast.title}</p>
-              {toast.description && <p className="mt-0.5 text-xs leading-relaxed text-ink-500">{toast.description}</p>}
-              {toast.action && (
-                <Link
-                  to={toast.action.href}
-                  onClick={() => dismiss(toast.id)}
-                  className="mt-1.5 inline-block text-xs font-semibold text-ink underline underline-offset-2"
-                >
-                  {toast.action.label}
-                </Link>
+      <AnimatePresence initial={false}>
+        {toasts.map((toast) => {
+          const config = VARIANTS[toast.variant]
+          return (
+            <motion.div
+              key={toast.id}
+              role="status"
+              aria-live="polite"
+              initial={{ opacity: 0, y: 12, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 8, scale: 0.98 }}
+              transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+              className={cn(
+                'pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-card border border-ink-200 border-l-4 bg-white p-3.5 shadow-lift',
+                config.accent,
               )}
-            </div>
-            <button
-              type="button"
-              onClick={() => dismiss(toast.id)}
-              aria-label="Dismiss notification"
-              className="shrink-0 rounded p-1 text-ink-400 transition hover:bg-ink-100 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/70"
             >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        )
-      })}
+              <span className="mt-0.5 shrink-0">{config.icon}</span>
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-medium text-ink">{toast.title}</p>
+                {toast.description && <p className="mt-0.5 text-xs leading-relaxed text-ink-500">{toast.description}</p>}
+                {toast.action && (
+                  <Link
+                    to={toast.action.href}
+                    onClick={() => dismiss(toast.id)}
+                    className="mt-1.5 inline-block text-xs font-semibold text-ink underline underline-offset-2"
+                  >
+                    {toast.action.label}
+                  </Link>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => dismiss(toast.id)}
+                aria-label={t('common.aria.dismissNotification')}
+                className="shrink-0 rounded p-1 text-ink-400 transition hover:bg-ink-100 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/70"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </motion.div>
+          )
+        })}
+      </AnimatePresence>
     </div>,
     document.body,
   )

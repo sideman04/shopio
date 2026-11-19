@@ -1,9 +1,13 @@
+import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import type { Product } from '@/types'
 import { cn } from '@/lib/utils'
 import { ProductCard } from './ProductCard'
 import { ProductGridSkeleton } from '@/components/ui/Skeleton'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { PackageSearch } from 'lucide-react'
+import { motion, useReducedMotion } from 'motion/react'
+import { staggerItemVariants, staggerVariants } from '@/components/motion/Motion'
 
 interface ProductGridProps {
   products: Product[]
@@ -29,7 +33,28 @@ export function ProductGrid({
   skeletonCount = 8,
   imageLoading = 'lazy',
 }: ProductGridProps) {
-  if (loading) return <ProductGridSkeleton count={skeletonCount} />
+  const { t } = useTranslation()
+  const shouldReduceMotion = useReducedMotion()
+  const [showSkeleton, setShowSkeleton] = useState(false)
+
+  useEffect(() => {
+    if (!loading) {
+      setShowSkeleton(false)
+      return
+    }
+
+    const timer = window.setTimeout(() => setShowSkeleton(true), 120)
+    return () => window.clearTimeout(timer)
+  }, [loading])
+
+  if (loading && products.length === 0) {
+    return (
+      <div aria-busy="true">
+        {showSkeleton && <ProductGridSkeleton count={skeletonCount} columns={columns} className={className} />}
+        <span className="sr-only" role="status">{t('common.labels.loadingProducts')}</span>
+      </div>
+    )
+  }
 
   if (products.length === 0) {
     return (
@@ -43,16 +68,32 @@ export function ProductGrid({
   }
 
   return (
-    <div
-      className={cn(
-        'motion-stagger grid grid-cols-2 gap-x-4 gap-y-7 sm:gap-x-6 sm:gap-y-8',
-        columns === 4 ? 'lg:grid-cols-3 xl:grid-cols-4' : 'lg:grid-cols-3',
-        className,
+    <div aria-busy={loading}>
+      {loading && showSkeleton && (
+        <span className="sr-only" role="status">{t('common.labels.loadingProducts')}</span>
       )}
-    >
-      {products.map((product) => (
-        <ProductCard key={product.id} product={product} imageLoading={imageLoading} />
-      ))}
+      <motion.div
+        className={cn(
+          'grid grid-cols-2 gap-x-4 gap-y-7 sm:gap-x-6 sm:gap-y-8 transition-opacity duration-200',
+          columns === 4 ? 'lg:grid-cols-3 xl:grid-cols-4' : 'lg:grid-cols-3',
+          loading && showSkeleton && 'opacity-65',
+          className,
+        )}
+        variants={shouldReduceMotion ? undefined : staggerVariants}
+        initial={shouldReduceMotion ? false : 'hidden'}
+        whileInView="visible"
+        viewport={{ once: true, amount: 0.08 }}
+      >
+        {products.map((product) => (
+          <motion.div
+            key={product.id}
+            variants={shouldReduceMotion ? undefined : staggerItemVariants}
+            transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
+          >
+            <ProductCard product={product} imageLoading={imageLoading} />
+          </motion.div>
+        ))}
+      </motion.div>
     </div>
   )
 }

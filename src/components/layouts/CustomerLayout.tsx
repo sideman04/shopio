@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import {
   Bell,
   Heart,
@@ -15,49 +16,51 @@ import { useWishlistCount } from '@/context/wishlistStore'
 import { useCustomerOrders } from '@/context/orderStore'
 import { useNotificationsFor } from '@/context/systemStore'
 
-const NAV: NavGroup[] = [
+const NAV = [
   {
-    label: 'Shopping',
+    labelKey: 'shopping',
     items: [
-      { label: 'Overview', to: '/account', icon: LayoutDashboard, end: true },
-      { label: 'My orders', to: '/account/orders', icon: Package },
-      { label: 'Wishlist', to: '/account/wishlist', icon: Heart },
-      { label: 'My reviews', to: '/account/reviews', icon: Star },
+      { labelKey: 'overview', to: '/account', icon: LayoutDashboard, end: true },
+      { labelKey: 'myOrders', to: '/account/orders', icon: Package },
+      { labelKey: 'wishlist', to: '/account/wishlist', icon: Heart },
+      { labelKey: 'myReviews', to: '/account/reviews', icon: Star },
     ],
   },
   {
-    label: 'Account',
+    labelKey: 'account',
     items: [
-      { label: 'Profile', to: '/account/profile', icon: ShieldCheck },
-      { label: 'Addresses', to: '/account/addresses', icon: MapPin },
-      { label: 'Notifications', to: '/account/notifications', icon: Bell },
-      { label: 'Security', to: '/account/security', icon: MessageSquare },
+      { labelKey: 'profile', to: '/account/profile', icon: ShieldCheck },
+      { labelKey: 'addresses', to: '/account/addresses', icon: MapPin },
+      { labelKey: 'notifications', to: '/account/notifications', icon: Bell },
+      { labelKey: 'security', to: '/account/security', icon: MessageSquare },
     ],
   },
-]
+] as const
 
 /** Customer dashboard shell — wraps every `/account/*` route. */
 export function CustomerLayout() {
+  const { t } = useTranslation()
   const user = useAuthStore((s) => s.session?.user ?? null)
   const orders = useCustomerOrders(user?.id)
   const wishlistCount = useWishlistCount()
   const notifications = useNotificationsFor(user?.id)
 
   const groups: NavGroup[] = NAV.map((group) => ({
-    ...group,
+    label: t(`account.navigation.${group.labelKey}`),
     items: group.items.map((item) => {
-      if (item.to === '/account/orders') return { ...item, count: orders.length }
-      if (item.to === '/account/wishlist') return { ...item, count: wishlistCount }
+      const translated = { ...item, label: t(`account.navigation.${item.labelKey}`) }
+      if (item.to === '/account/orders') return { ...translated, count: orders.length }
+      if (item.to === '/account/wishlist') return { ...translated, count: wishlistCount }
       if (item.to === '/account/notifications') {
-        return { ...item, count: notifications.filter((n) => !n.readAt).length }
+        return { ...translated, count: notifications.filter((n) => !n.readAt).length }
       }
-      return item
+      return translated
     }),
   }))
 
   return (
     <ProtectedRoute role="customer">
-      <DashboardShell roleLabel="Customer account" navGroups={groups} notificationUserId={user?.id ?? 0} />
+      <DashboardShell roleLabel={t('account.role')} navGroups={groups} notificationUserId={user?.id ?? 0} />
     </ProtectedRoute>
   )
 }

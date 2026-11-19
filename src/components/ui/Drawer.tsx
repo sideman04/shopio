@@ -1,5 +1,7 @@
+import { useTranslation } from 'react-i18next'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
+import { AnimatePresence, motion } from 'motion/react'
 import { cn } from '@/lib/utils'
 import { Button } from './Button'
 import { useOverlay, Modal } from './Modal'
@@ -33,51 +35,78 @@ export function Drawer({
   width = 'md',
   className,
 }: DrawerProps) {
+  const { t } = useTranslation()
   const panelRef = useOverlay(open, onClose)
-  if (!open) return null
 
   return createPortal(
-    <div className="fixed inset-0 z-[70] flex">
-      <div className="absolute inset-0 bg-ink/50 animate-fade-in" onClick={onClose} aria-hidden="true" />
-
-      <div
-        ref={panelRef}
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        tabIndex={-1}
-        className={cn(
-          'relative z-10 flex h-full w-full flex-col bg-white shadow-lift',
-          side === 'right' && cn('ml-auto animate-slide-in-right', WIDTHS[width]),
-          side === 'left' && cn('mr-auto animate-slide-in-left', WIDTHS[width]),
-          side === 'bottom' && 'mt-auto h-auto max-h-[85vh] w-full animate-slide-up rounded-t-2xl',
-          className,
-        )}
-      >
-        <div className="flex items-start justify-between gap-4 border-b border-ink-200 px-5 py-4">
-          <div>
-            {title && <h2 className="text-base font-semibold text-ink">{title}</h2>}
-            {description && <p className="mt-0.5 text-sm text-ink-500">{description}</p>}
-          </div>
-          <button
-            type="button"
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          className="fixed inset-0 z-[70] flex"
+          initial="hidden"
+          animate="visible"
+          exit="hidden"
+          variants={{
+            hidden: { opacity: 0 },
+            visible: { opacity: 1 },
+          }}
+        >
+          <motion.div
+            className="absolute inset-0 bg-ink/50"
+            variants={{ hidden: { opacity: 0 }, visible: { opacity: 1 } }}
+            transition={{ duration: 0.18 }}
             onClick={onClose}
-            aria-label="Close panel"
-            className="-mr-1 rounded-lg p-1.5 text-ink-500 transition hover:bg-ink-100 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/70"
+            aria-hidden="true"
+          />
+
+          <motion.div
+            ref={panelRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label={title}
+            tabIndex={-1}
+            initial={
+              side === 'right' ? { x: '100%' } : side === 'left' ? { x: '-100%' } : { y: '100%' }
+            }
+            animate={side === 'bottom' ? { y: 0 } : { x: 0 }}
+            exit={
+              side === 'right' ? { x: '100%' } : side === 'left' ? { x: '-100%' } : { y: '100%' }
+            }
+            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+            className={cn(
+              'relative z-10 flex h-full w-full flex-col bg-white shadow-lift',
+              side === 'right' && cn('ml-auto', WIDTHS[width]),
+              side === 'left' && cn('mr-auto', WIDTHS[width]),
+              side === 'bottom' && 'mt-auto h-auto max-h-[85vh] w-full rounded-t-2xl',
+              className,
+            )}
           >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
+            <div className="flex items-start justify-between gap-4 border-b border-ink-200 px-5 py-4">
+              <div>
+                {title && <h2 className="text-base font-semibold text-ink">{title}</h2>}
+                {description && <p className="mt-0.5 text-sm text-ink-500">{description}</p>}
+              </div>
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label={t('common.aria.closePanel')}
+                className="-mr-1 rounded-lg p-1.5 text-ink-500 transition hover:bg-ink-100 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/70"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
 
-        <div className="flex-1 overflow-y-auto px-5 py-4">{children}</div>
+            <div className="flex-1 overflow-y-auto px-5 py-4">{children}</div>
 
-        {footer && (
-          <div className="flex flex-wrap items-center justify-end gap-3 border-t border-ink-200 bg-ink-50/50 px-5 py-4">
-            {footer}
-          </div>
-        )}
-      </div>
-    </div>,
+            {footer && (
+              <div className="flex flex-wrap items-center justify-end gap-3 border-t border-ink-200 bg-ink-50/50 px-5 py-4">
+                {footer}
+              </div>
+            )}
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>,
     document.body,
   )
 }
@@ -109,12 +138,13 @@ export function ConfirmDialog({
   onConfirm,
   title,
   description,
-  confirmLabel = 'Confirm',
-  cancelLabel = 'Cancel',
+  confirmLabel,
+  cancelLabel,
   tone = 'default',
   loading,
   children,
 }: ConfirmDialogProps) {
+  const { t } = useTranslation()
   return (
     <Modal
       open={open}
@@ -125,17 +155,17 @@ export function ConfirmDialog({
       footer={
         <>
           <Button variant="outline" onClick={onClose} disabled={loading}>
-            {cancelLabel}
+            {cancelLabel ?? t('common.actions.cancel')}
           </Button>
           <Button variant={tone === 'danger' ? 'danger' : 'primary'} onClick={onConfirm} loading={loading} data-autofocus>
-            {confirmLabel}
+            {confirmLabel ?? t('common.actions.confirm')}
           </Button>
         </>
       }
     >
       {children ?? (
         <p className="text-sm text-ink-600">
-          This action cannot be undone.
+          {t('common.confirm.cannotUndo')}
         </p>
       )}
     </Modal>

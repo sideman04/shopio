@@ -1,5 +1,7 @@
 import { Component, lazy, Suspense } from 'react'
 import { Route, Routes } from 'react-router-dom'
+import { BrandLoader } from '@/components/ui/BrandLoader'
+import i18n from '@/i18n'
 
 /* Layouts */
 import { RequireAuth } from '@/components/auth/ProtectedRoute'
@@ -89,16 +91,16 @@ class RouteErrorBoundary extends Component<
     if (this.state.error) {
       return (
         <div role="alert" className="container-page py-16 text-center">
-          <h1 className="text-lg font-semibold text-ink">This page could not be loaded</h1>
+          <h1 className="text-lg font-semibold text-ink">{i18n.t('errors.pageLoadTitle')}</h1>
           <p className="mt-2 text-sm text-ink-500">
-            If you are offline, this page may not have been visited and saved yet.
+            {i18n.t('errors.pageLoadDescription')}
           </p>
           <button
             type="button"
             onClick={() => window.location.reload()}
             className="mt-5 rounded-lg bg-ink px-4 py-2 text-sm font-semibold text-white"
           >
-            Retry
+            {i18n.t('errors.retry')}
           </button>
         </div>
       )
@@ -120,7 +122,7 @@ function renderPage(Page: React.LazyExoticComponent<React.ComponentType>) {
 
   return (
     <RouteErrorBoundary key={key}>
-      <Suspense fallback={null}>
+      <Suspense fallback={<BrandLoader label={i18n.t('common.labels.loadingPage')} />}>
         <Page />
       </Suspense>
     </RouteErrorBoundary>

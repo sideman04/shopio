@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { SlidersHorizontal, Star, X } from 'lucide-react'
 import type { Category } from '@/types'
 import { cn, formatCurrency } from '@/lib/utils'
@@ -72,6 +73,7 @@ export function FilterSidebar({
   activeCount,
   className,
 }: FilterSidebarProps) {
+  const { t } = useTranslation()
   const toggle = <K extends 'categories' | 'colors' | 'brands'>(key: K, value: string) => {
     const list = filters[key]
     const next = list.includes(value) ? list.filter((v) => v !== value) : [...list, value]
@@ -89,7 +91,7 @@ export function FilterSidebar({
       <div className="flex items-center justify-between gap-3 pb-4">
         <p className="inline-flex items-center gap-2 text-sm font-semibold text-ink">
           <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
-          Filters
+          {t('filter.title')}
           {activeCount > 0 && (
             <span className="rounded-full bg-ink px-1.5 py-0.5 text-[11px] font-semibold text-white">
               {activeCount}
@@ -103,13 +105,13 @@ export function FilterSidebar({
             className="inline-flex items-center gap-1 rounded text-xs font-medium text-ink-500 transition hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/70"
           >
             <X className="h-3.5 w-3.5" />
-            Clear all
+            {t('filter.clearAll')}
           </button>
         )}
       </div>
 
       {showCategories && (
-        <FilterSection title="Category">
+        <FilterSection title={t('filter.category')}>
           <ul className="space-y-2.5">
             {categories.map((category) => (
               <li key={category.id}>
@@ -131,11 +133,11 @@ export function FilterSidebar({
         </FilterSection>
       )}
 
-      <FilterSection title="Price (TZS)">
+      <FilterSection title={t('filter.price')}>
         <div className="space-y-3">
           <div className="flex items-center gap-2">
             <label className="sr-only" htmlFor="filter-min-price">
-              Minimum price
+              {t('filter.minimumPrice')}
             </label>
             <input
               id="filter-min-price"
@@ -149,7 +151,7 @@ export function FilterSidebar({
             />
             <span className="text-ink-400">–</span>
             <label className="sr-only" htmlFor="filter-max-price">
-              Maximum price
+              {t('filter.maximumPrice')}
             </label>
             <input
               id="filter-max-price"
@@ -165,7 +167,7 @@ export function FilterSidebar({
 
           <input
             type="range"
-            aria-label="Maximum price"
+            aria-label={t('filter.maximumPrice')}
             min={bounds.min}
             max={bounds.max}
             step={priceStep}
@@ -174,13 +176,13 @@ export function FilterSidebar({
             className="w-full accent-ink"
           />
           <p className="text-xs text-ink-500">
-            Up to <span className="font-medium text-ink">{formatCurrency(filters.maxPrice || bounds.max)}</span>
+            {t('filter.upTo', { amount: formatCurrency(filters.maxPrice || bounds.max) })}
           </p>
         </div>
       </FilterSection>
 
       {facets.colors.length > 0 && (
-        <FilterSection title="Colour / finish">
+        <FilterSection title={t('filter.colour')}>
           <ul className="space-y-2.5">
             {facets.colors.slice(0, 12).map((color) => (
               <li key={color}>
@@ -195,7 +197,7 @@ export function FilterSidebar({
         </FilterSection>
       )}
 
-      <FilterSection title="Customer rating">
+      <FilterSection title={t('filter.rating')}>
         <ul className="space-y-2">
           {RATING_OPTIONS.map((rating) => {
             const selected = filters.minRating === rating
@@ -218,7 +220,7 @@ export function FilterSidebar({
                       />
                     ))}
                   </span>
-                  <span className="text-ink-600">& up</span>
+                  <span className="text-ink-600">{t('filter.andUp')}</span>
                 </button>
               </li>
             )
@@ -226,9 +228,9 @@ export function FilterSidebar({
         </ul>
       </FilterSection>
 
-      <FilterSection title="Availability">
+      <FilterSection title={t('filter.availability')}>
         <Checkbox
-          label="In stock only"
+          label={t('filter.inStockOnly')}
           checked={filters.inStockOnly}
           onChange={() => onChange({ ...filters, inStockOnly: !filters.inStockOnly })}
         />
@@ -239,13 +241,15 @@ export function FilterSidebar({
 
 /** Wraps the sidebar for the mobile drawer with an apply action. */
 export function FilterDrawerFooter({ onApply, onClear, activeCount }: { onApply: () => void; onClear: () => void; activeCount: number }) {
+  const { t } = useTranslation()
+
   return (
     <div className="flex items-center gap-3">
       <Button variant="outline" onClick={onClear} disabled={activeCount === 0} fullWidth>
-        Clear all
+        {t('filter.clearAll')}
       </Button>
       <Button variant="primary" onClick={onApply} fullWidth>
-        Show results
+        {t('filter.showResults')}
       </Button>
     </div>
   )

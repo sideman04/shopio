@@ -1,13 +1,14 @@
+import { useTranslation } from 'react-i18next'
 import { Select } from '@/components/ui/Input'
 import type { SortKey } from '@/types'
 
-export const SORT_OPTIONS: Array<{ label: string; value: SortKey }> = [
-  { label: 'Popularity', value: 'popularity' },
-  { label: 'Newest', value: 'newest' },
-  { label: 'Price: low to high', value: 'price-asc' },
-  { label: 'Price: high to low', value: 'price-desc' },
-  { label: 'Highest rated', value: 'rating' },
-  { label: 'Name: A–Z', value: 'name-asc' },
+export const SORT_OPTIONS: Array<{ labelKey: string; value: SortKey }> = [
+  { labelKey: 'popularity', value: 'popularity' },
+  { labelKey: 'newest', value: 'newest' },
+  { labelKey: 'priceAsc', value: 'price-asc' },
+  { labelKey: 'priceDesc', value: 'price-desc' },
+  { labelKey: 'rating', value: 'rating' },
+  { labelKey: 'nameAsc', value: 'name-asc' },
 ]
 
 interface SortDropdownProps {
@@ -20,13 +21,15 @@ interface SortDropdownProps {
 
 /** Sort control shared by the shop, category and search pages. */
 export function SortDropdown({ value, onChange, className, hideLabel }: SortDropdownProps) {
+  const { t } = useTranslation()
+
   return (
     <Select
       className={className}
-      label={hideLabel ? undefined : 'Sort by'}
-      aria-label="Sort products by"
+      label={hideLabel ? undefined : t('sort.label')}
+      aria-label={t('sort.aria')}
       value={value}
-      options={SORT_OPTIONS}
+      options={SORT_OPTIONS.map(({ labelKey, value }) => ({ label: t(`sort.${labelKey}`), value }))}
       onChange={(event) => onChange(event.target.value as SortKey)}
     />
   )

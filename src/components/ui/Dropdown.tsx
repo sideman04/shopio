@@ -1,5 +1,6 @@
 import { cloneElement, isValidElement, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { AnimatePresence, motion } from 'motion/react'
 import { cn } from '@/lib/utils'
 
 export interface DropdownItem {
@@ -91,88 +92,94 @@ export function Dropdown({ trigger, items, align = 'right', className, menuClass
         </button>
       )}
 
-      {open && (
-        <div
-          ref={menuRef}
-          role="menu"
-          onKeyDown={(event) => {
-            const items = Array.from(
-              menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not([aria-disabled="true"])') ?? [],
-            )
-            if (items.length === 0) return
-            const index = items.indexOf(document.activeElement as HTMLElement)
-            if (event.key === 'ArrowDown') {
-              event.preventDefault()
-              items[(index + 1) % items.length]?.focus()
-            } else if (event.key === 'ArrowUp') {
-              event.preventDefault()
-              items[(index - 1 + items.length) % items.length]?.focus()
-            } else if (event.key === 'Home') {
-              event.preventDefault()
-              items[0]?.focus()
-            } else if (event.key === 'End') {
-              event.preventDefault()
-              items[items.length - 1]?.focus()
-            }
-          }}
-          className={cn(
-            'absolute z-50 mt-2 min-w-[12rem] overflow-hidden rounded-card border border-ink-200 bg-white py-1 shadow-lift animate-fade-in',
-            align === 'right' ? 'right-0' : 'left-0',
-            menuClassName,
-          )}
-        >
-          {items.map((item, index) => {
-            const content = (
-              <>
-                {item.icon && <span className="shrink-0 text-ink-400">{item.icon}</span>}
-                <span className="truncate">{item.label}</span>
-              </>
-            )
-            const classes = cn(
-              'flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm transition-colors focus:outline-none focus-visible:bg-ink-100',
-              item.tone === 'danger' ? 'text-danger-700 hover:bg-danger-50' : 'text-ink hover:bg-ink-50',
-              item.disabled && 'pointer-events-none opacity-50',
-            )
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            ref={menuRef}
+            role="menu"
+            onKeyDown={(event) => {
+              const items = Array.from(
+                menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not([aria-disabled="true"])') ?? [],
+              )
+              if (items.length === 0) return
+              const index = items.indexOf(document.activeElement as HTMLElement)
+              if (event.key === 'ArrowDown') {
+                event.preventDefault()
+                items[(index + 1) % items.length]?.focus()
+              } else if (event.key === 'ArrowUp') {
+                event.preventDefault()
+                items[(index - 1 + items.length) % items.length]?.focus()
+              } else if (event.key === 'Home') {
+                event.preventDefault()
+                items[0]?.focus()
+              } else if (event.key === 'End') {
+                event.preventDefault()
+                items[items.length - 1]?.focus()
+              }
+            }}
+            initial={{ opacity: 0, y: -4, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -4, scale: 0.98 }}
+            transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+            className={cn(
+              'absolute z-50 mt-2 min-w-[12rem] overflow-hidden rounded-card border border-ink-200 bg-white py-1 shadow-lift',
+              align === 'right' ? 'right-0' : 'left-0',
+              menuClassName,
+            )}
+          >
+            {items.map((item, index) => {
+              const content = (
+                <>
+                  {item.icon && <span className="shrink-0 text-ink-400">{item.icon}</span>}
+                  <span className="truncate">{item.label}</span>
+                </>
+              )
+              const classes = cn(
+                'flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm transition-colors focus:outline-none focus-visible:bg-ink-100',
+                item.tone === 'danger' ? 'text-danger-700 hover:bg-danger-50' : 'text-ink hover:bg-ink-50',
+                item.disabled && 'pointer-events-none opacity-50',
+              )
 
-            return (
-              <div key={`${item.label}-${index}`}>
-                {item.divider && <div className="my-1 h-px bg-ink-100" role="separator" />}
-                {item.to ? (
-                  <Link
-                    to={item.to}
-                    role="menuitem"
-                    aria-disabled={item.disabled || undefined}
-                    tabIndex={item.disabled ? -1 : undefined}
-                    className={classes}
-                    onClick={(event) => {
-                      if (item.disabled) {
-                        event.preventDefault()
-                        return
-                      }
-                      setOpen(false)
-                    }}
-                  >
-                    {content}
-                  </Link>
-                ) : (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className={classes}
-                    disabled={item.disabled}
-                    onClick={() => {
-                      item.onClick?.()
-                      setOpen(false)
-                    }}
-                  >
-                    {content}
-                  </button>
-                )}
-              </div>
-            )
-          })}
-        </div>
-      )}
+              return (
+                <div key={`${item.label}-${index}`}>
+                  {item.divider && <div className="my-1 h-px bg-ink-100" role="separator" />}
+                  {item.to ? (
+                    <Link
+                      to={item.to}
+                      role="menuitem"
+                      aria-disabled={item.disabled || undefined}
+                      tabIndex={item.disabled ? -1 : undefined}
+                      className={classes}
+                      onClick={(event) => {
+                        if (item.disabled) {
+                          event.preventDefault()
+                          return
+                        }
+                        setOpen(false)
+                      }}
+                    >
+                      {content}
+                    </Link>
+                  ) : (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className={classes}
+                      disabled={item.disabled}
+                      onClick={() => {
+                        item.onClick?.()
+                        setOpen(false)
+                      }}
+                    >
+                      {content}
+                    </button>
+                  )}
+                </div>
+              )
+            })}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   )
 }

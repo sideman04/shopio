@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { cn } from '@/lib/utils'
 import { titleCase } from '@/lib/utils'
 
@@ -96,6 +97,7 @@ const FULFILLMENT_TONES: Record<string, Tone> = {
 }
 
 export function StatusBadge({ status, kind = 'order' }: { status: string; kind?: 'order' | 'payment' | 'product' | 'user' | 'verification' | 'fulfillment' | 'payout' | 'generic' }) {
+  const { t } = useTranslation()
   const maps: Record<string, Record<string, Tone>> = {
     order: ORDER_TONES,
     payment: PAYMENT_TONES,
@@ -114,5 +116,9 @@ export function StatusBadge({ status, kind = 'order' }: { status: string; kind?:
     generic: {},
   }
   const tone = maps[kind]?.[status] ?? 'neutral'
-  return <Badge tone={tone}>{titleCase(status)}</Badge>
+  return (
+    <Badge tone={tone}>
+      {t(`status.${kind}.${status}`, { defaultValue: titleCase(status) })}
+    </Badge>
+  )
 }

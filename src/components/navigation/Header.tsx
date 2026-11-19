@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Link, NavLink, useLocation } from 'react-router-dom'
+import { AnimatePresence, motion } from 'motion/react'
 import {
   ChevronDown,
   Heart,
@@ -25,14 +27,15 @@ import { useWishlistCount } from '@/context/wishlistStore'
 import { homeRouteForRole, useActiveRole, useAuthStore, useIsAuthenticated } from '@/context/authStore'
 import { toast } from '@/context/uiStore'
 import { useCategories } from '@/context/catalogStore'
+import { LanguageSwitcher } from '@/components/i18n/LanguageSwitcher'
 
 const NAV = [
-  { label: 'Home', to: '/' },
-  { label: 'Shop', to: '/shop' },
-  { label: 'Categories', to: '/categories' },
-  { label: 'About Us', to: '/about' },
-  { label: 'Contact', to: '/contact' },
-]
+  { key: 'home', to: '/' },
+  { key: 'shop', to: '/shop' },
+  { key: 'categories', to: '/categories' },
+  { key: 'about', to: '/about' },
+  { key: 'contact', to: '/contact' },
+] as const
 
 /**
  * Storefront header.
@@ -42,6 +45,7 @@ const NAV = [
  * toggleable row so nothing overflows.
  */
 export function Header() {
+  const { t } = useTranslation()
   const [mobileOpen, setMobileOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
   const [scrolled, setScrolled] = useState(false)
@@ -73,7 +77,7 @@ export function Header() {
 
   const handleLogout = () => {
     void logout()
-    toast.success('Signed out', 'You have been signed out.')
+    toast.success(t('common.toasts.signedOutTitle'), t('common.toasts.signedOutDescription'))
   }
 
   return (
@@ -81,17 +85,17 @@ export function Header() {
       {/* Announcement strip */}
       <div className="bg-ink text-white">
         <div className="container-page flex h-9 items-center justify-center gap-2 text-xs">
-          <span className="truncate">
-            Free countrywide delivery on orders above TSh 1,000,000 · 7-day returns
-          </span>
+          <span className="truncate">{t('nav.freeDelivery')}</span>
         </div>
       </div>
 
-      <header
+      <motion.header
         className={cn(
-          'sticky top-0 z-50 border-b bg-white transition-shadow',
-          scrolled ? 'border-ink-200 shadow-header' : 'border-transparent',
+          'sticky top-0 z-50 border-b bg-white',
+          scrolled ? 'border-ink-200' : 'border-transparent',
         )}
+        animate={{ boxShadow: scrolled ? '0 4px 16px -12px rgba(17, 17, 17, 0.28)' : '0 0 0 rgba(17, 17, 17, 0)' }}
+        transition={{ duration: 0.22, ease: 'easeOut' }}
       >
         <div className="container-page">
           <div className="flex h-16 items-center gap-3 lg:h-[72px]">
@@ -99,7 +103,7 @@ export function Header() {
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
-              aria-label="Open menu"
+              aria-label={t('nav.openMenu')}
               className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-ink transition hover:bg-ink-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/70 lg:hidden"
             >
               <Menu className="h-5 w-5" />
@@ -108,7 +112,7 @@ export function Header() {
             <Logo />
 
             {/* Desktop navigation */}
-            <nav aria-label="Main" className="ml-6 hidden items-center gap-1 lg:flex">
+            <nav aria-label={t('common.aria.mainNavigation')} className="ml-6 hidden items-center gap-1 lg:flex">
               {NAV.map((item) => (
                 <NavLink
                   key={item.to}
@@ -121,7 +125,7 @@ export function Header() {
                     )
                   }
                 >
-                  {item.label}
+                  {t(`nav.${item.key}`)}
                 </NavLink>
               ))}
             </nav>
@@ -136,16 +140,18 @@ export function Header() {
               <button
                 type="button"
                 onClick={() => setSearchOpen((v) => !v)}
-                aria-label={searchOpen ? 'Close search' : 'Open search'}
+                aria-label={searchOpen ? t('nav.closeSearch') : t('nav.openSearch')}
                 aria-expanded={searchOpen}
                 className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-ink transition hover:bg-ink-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/70 md:hidden"
               >
                 {searchOpen ? <X className="h-5 w-5" /> : <Search className="h-5 w-5" />}
               </button>
 
+              <LanguageSwitcher variant="compact" />
+
               {/* Account */}
               <Dropdown
-                label="Account menu"
+                label={t('nav.accountMenu')}
                 align="right"
                 trigger={
                   <span className="inline-flex h-10 items-center gap-2 rounded-lg px-2 text-ink transition hover:bg-ink-100">
@@ -155,7 +161,7 @@ export function Header() {
                       <User className="h-5 w-5" />
                     )}
                     <span className="hidden text-sm font-medium lg:inline">
-                      {authenticated && user ? user.fullName.split(' ')[0] : 'Account'}
+                      {authenticated && user ? user.fullName.split(' ')[0] : t('nav.account')}
                     </span>
                     <ChevronDown className="hidden h-3.5 w-3.5 text-ink-400 lg:inline" />
                   </span>
@@ -163,18 +169,18 @@ export function Header() {
                 items={
                   authenticated
                     ? [
-                        { label: 'My dashboard', to: homeRouteForRole(role), icon: <LayoutDashboard className="h-4 w-4" /> },
-                        { label: 'My orders', to: ordersRoute, icon: <Package className="h-4 w-4" /> },
-                        { label: 'Wishlist', to: '/wishlist', icon: <Heart className="h-4 w-4" /> },
+                        { label: t('nav.dashboard'), to: homeRouteForRole(role), icon: <LayoutDashboard className="h-4 w-4" /> },
+                        { label: t('nav.myOrders'), to: ordersRoute, icon: <Package className="h-4 w-4" /> },
+                        { label: t('nav.wishlist'), to: '/wishlist', icon: <Heart className="h-4 w-4" /> },
                         hasSeller
-                          ? { label: 'Seller dashboard', to: '/seller/dashboard', icon: <Store className="h-4 w-4" />, divider: true }
-                          : { label: 'Become a seller', to: '/seller/register', icon: <Store className="h-4 w-4" />, divider: true },
-                        { label: 'Sign out', onClick: handleLogout, icon: <LogOut className="h-4 w-4" />, tone: 'danger' as const, divider: true },
+                          ? { label: t('nav.sellerDashboard'), to: '/seller/dashboard', icon: <Store className="h-4 w-4" />, divider: true }
+                          : { label: t('nav.becomeSeller'), to: '/seller/register', icon: <Store className="h-4 w-4" />, divider: true },
+                        { label: t('nav.signOut'), onClick: handleLogout, icon: <LogOut className="h-4 w-4" />, tone: 'danger' as const, divider: true },
                       ]
                     : [
-                        { label: 'Sign in', to: '/login', icon: <User className="h-4 w-4" /> },
-                        { label: 'Create an account', to: '/register' },
-                        { label: 'Sell on RAGIZE', to: '/sell', icon: <Store className="h-4 w-4" />, divider: true },
+                        { label: t('nav.signIn'), to: '/login', icon: <User className="h-4 w-4" /> },
+                        { label: t('nav.createAccount'), to: '/register' },
+                        { label: t('footer.sellOn'), to: '/sell', icon: <Store className="h-4 w-4" />, divider: true },
                       ]
                 }
               />
@@ -182,7 +188,7 @@ export function Header() {
               {/* Wishlist */}
               <Link
                 to="/wishlist"
-                aria-label={`Wishlist, ${wishlistCount} item${wishlistCount === 1 ? '' : 's'}`}
+                aria-label={t('nav.wishlistCount', { count: wishlistCount })}
                 className="relative hidden h-10 w-10 items-center justify-center rounded-lg text-ink transition hover:bg-ink-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/70 sm:inline-flex"
               >
                 <Heart className="h-5 w-5" />
@@ -192,7 +198,7 @@ export function Header() {
               {/* Cart */}
               <Link
                 to="/cart"
-                aria-label={`Cart, ${cartCount} item${cartCount === 1 ? '' : 's'}`}
+                aria-label={t('nav.cartCount', { count: cartCount })}
                 className="relative inline-flex h-10 w-10 items-center justify-center rounded-lg text-ink transition hover:bg-ink-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/70"
               >
                 <ShoppingCart className="h-5 w-5" />
@@ -202,21 +208,31 @@ export function Header() {
               {/* Sell Now — the seller entry point */}
               <Button to="/sell" size="sm" className="ml-1 hidden lg:inline-flex">
                 <Store className="h-4 w-4" />
-                Sell Now
+                {t('nav.sell')}
               </Button>
             </div>
           </div>
 
           {/* Collapsible mobile search row */}
-          <div className={cn('pb-3 md:hidden', searchOpen ? 'block' : 'hidden')}>
-            <SearchBar autoFocus onSubmitted={() => setSearchOpen(false)} />
-          </div>
+          <AnimatePresence initial={false}>
+            {searchOpen && (
+              <motion.div
+                className="pb-3 md:hidden"
+                initial={{ opacity: 0, height: 0, y: -4 }}
+                animate={{ opacity: 1, height: 'auto', y: 0 }}
+                exit={{ opacity: 0, height: 0, y: -4 }}
+                transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+              >
+                <SearchBar autoFocus onSubmitted={() => setSearchOpen(false)} />
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
-      </header>
+      </motion.header>
 
       {/* Mobile navigation drawer */}
-      <Drawer open={mobileOpen} onClose={() => setMobileOpen(false)} title="Menu" side="left" width="sm">
-        <nav aria-label="Mobile" className="flex flex-col gap-1">
+      <Drawer open={mobileOpen} onClose={() => setMobileOpen(false)} title={t('nav.menu')} side="left" width="sm">
+        <nav aria-label={t('common.aria.mobileNavigation')} className="flex flex-col gap-1">
           {NAV.map((item) => (
             <NavLink
               key={item.to}
@@ -229,13 +245,18 @@ export function Header() {
                 )
               }
             >
-              {item.label}
+              {t(`nav.${item.key}`)}
             </NavLink>
           ))}
         </nav>
 
+        <div className="mt-5 border-t border-ink-200 pt-4">
+          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-ink-400">{t('language.menuLabel')}</p>
+          <LanguageSwitcher align="left" />
+        </div>
+
         <div className="mt-6 border-t border-ink-200 pt-5">
-          <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-ink-400">Shop by category</p>
+          <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-ink-400">{t('nav.shopByCategory')}</p>
           <div className="flex flex-col gap-1">
             {categories.map((category) => (
               <Link
@@ -252,12 +273,12 @@ export function Header() {
         <div className="mt-6 space-y-2 border-t border-ink-200 pt-5">
           <Button to="/sell" fullWidth>
             <Store className="h-4 w-4" />
-            Sell Now
+            {t('nav.sell')}
           </Button>
           {authenticated ? (
             <>
               <Button to={homeRouteForRole(role)} variant="outline" fullWidth>
-                My account
+                {t('nav.myAccount')}
               </Button>
               <Button
                 variant="ghost"
@@ -267,16 +288,16 @@ export function Header() {
                   setMobileOpen(false)
                 }}
               >
-                Sign out
+                {t('nav.signOut')}
               </Button>
             </>
           ) : (
             <div className="grid grid-cols-2 gap-2">
               <Button to="/login" variant="outline" fullWidth>
-                Sign in
+                {t('nav.signIn')}
               </Button>
               <Button to="/register" variant="secondary" fullWidth>
-                Register
+                {t('nav.register')}
               </Button>
             </div>
           )}
@@ -288,11 +309,15 @@ export function Header() {
 
 function CountBadge({ count }: { count: number }) {
   return (
-    <span
+    <motion.span
       aria-hidden="true"
       className="absolute -right-0.5 -top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-ink px-1 text-[11px] font-semibold text-white"
+      key={count}
+      initial={{ scale: 0.7, opacity: 0 }}
+      animate={{ scale: 1, opacity: 1 }}
+      transition={{ type: 'spring', stiffness: 440, damping: 26 }}
     >
       {count > 99 ? '99+' : count}
-    </span>
+    </motion.span>
   )
 }

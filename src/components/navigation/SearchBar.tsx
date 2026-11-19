@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 import { Search, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -20,6 +21,7 @@ interface SearchBarProps {
  * navigation with the arrow keys and Escape to dismiss.
  */
 export function SearchBar({ className, inputClassName, autoFocus, onSubmitted, size = 'md' }: SearchBarProps) {
+  const { t } = useTranslation()
   const [term, setTerm] = useState('')
   const [suggestions, setSuggestions] = useState<SearchSuggestion[]>([])
   const [open, setOpen] = useState(false)
@@ -77,7 +79,7 @@ export function SearchBar({ className, inputClassName, autoFocus, onSubmitted, s
 
   const items: SearchSuggestion[] = suggestions.length
     ? suggestions
-    : recentSearches.map((s) => ({ type: 'term' as const, label: s, sublabel: 'Recent search', href: `/search?q=${encodeURIComponent(s)}` }))
+    : recentSearches.map((s) => ({ type: 'term' as const, label: s, sublabel: t('search.recentSearch'), href: `/search?q=${encodeURIComponent(s)}` }))
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
     if (event.key === 'Enter') {
@@ -108,7 +110,7 @@ export function SearchBar({ className, inputClassName, autoFocus, onSubmitted, s
         }}
       >
         <label htmlFor={`search-${listId}`} className="sr-only">
-          Search products and stores
+          {t('search.label')}
         </label>
         <div className="relative">
           <Search
@@ -123,7 +125,7 @@ export function SearchBar({ className, inputClassName, autoFocus, onSubmitted, s
             type="search"
             value={term}
             autoFocus={autoFocus}
-            placeholder="Search products, brands, or stores…"
+            placeholder={t('search.placeholder')}
             autoComplete="off"
             role="combobox"
             aria-expanded={open && items.length > 0}
@@ -149,7 +151,7 @@ export function SearchBar({ className, inputClassName, autoFocus, onSubmitted, s
                 setTerm('')
                 setSuggestions([])
               }}
-              aria-label="Clear search"
+              aria-label={t('search.clear')}
               className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-ink-400 transition hover:bg-ink-100 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/70"
             >
               <X className="h-3.5 w-3.5" />
@@ -162,11 +164,11 @@ export function SearchBar({ className, inputClassName, autoFocus, onSubmitted, s
         <ul
           id={listId}
           role="listbox"
-          aria-label="Search suggestions"
+          aria-label={t('search.suggestions')}
           className="absolute z-50 mt-2 max-h-96 w-full overflow-y-auto rounded-card border border-ink-200 bg-white py-1 shadow-lift animate-fade-in"
         >
           {suggestions.length === 0 && (
-            <li className="px-3 py-1.5 text-xs font-medium uppercase tracking-wide text-ink-400">Recent searches</li>
+            <li className="px-3 py-1.5 text-xs font-medium uppercase tracking-wide text-ink-400">{t('search.recentSearches')}</li>
           )}
           {items.map((item, index) => (
             <li key={`${item.label}-${index}`} role="presentation">

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import { Trans, useTranslation } from 'react-i18next'
 import { ArrowRight, Tag, Trash2, Truck, X } from 'lucide-react'
 import { Breadcrumbs } from '@/components/ui/Breadcrumbs'
 import { Button } from '@/components/ui/Button'
@@ -13,15 +14,21 @@ import { computeTotals, FREE_SHIPPING_THRESHOLD, useCartStore } from '@/context/
 import { useIsAuthenticated } from '@/context/authStore'
 import { toast } from '@/context/uiStore'
 import { ShoppingCart } from 'lucide-react'
+import { CartSkeleton } from '@/components/ui/Skeleton'
+import { LoadError } from '@/components/ui/LoadError'
 
 /** Shopping cart: line editing, coupon entry and the order summary. */
 export default function CartPage() {
   const navigate = useNavigate()
+  const { t } = useTranslation()
   const items = useCartStore((s) => s.items)
   const couponCode = useCartStore((s) => s.couponCode)
   const discount = useCartStore((s) => s.discount)
   const removeCoupon = useCartStore((s) => s.removeCoupon)
   const authenticated = useIsAuthenticated()
+  const hydration = useCartStore((s) => s.hydration)
+  const hydrationError = useCartStore((s) => s.hydrationError)
+  const setHydration = useCartStore((s) => s.setHydration)
 
   const [code, setCode] = useState('')
   const [codeError, setCodeError] = useState<string | undefined>()
@@ -40,7 +47,13 @@ export default function CartPage() {
     }
     setCodeError(undefined)
     setCode('')
-    toast.success('Coupon applied', `${result.coupon?.code ?? code} — you saved ${formatCurrency(result.discount)}.`)
+    toast.success(
+      t('toast.couponApplied.title'),
+      t('toast.couponApplied.description', {
+        code: result.coupon?.code ?? code,
+        amount: formatCurrency(result.discount),
+      }),
+    )
   }
 
   const handleCheckout = () => {
@@ -51,28 +64,62 @@ export default function CartPage() {
     navigate('/checkout')
   }
 
+  const retryCart = () => {
+    setHydration('pending')
+    void cartService.fetchCart().then(
+      () => setHydration('ready'),
+      (error: unknown) =>
+      setHydration('error', error instanceof Error ? error.message : t('cart.loadError')),
+    )
+  }
+
+  if (authenticated && hydration === 'pending' && items.length === 0) {
+    return <CartSkeleton />
+  }
+
   if (items.length === 0) {
+    if (authenticated && hydration === 'error') {
+      return (
+        <div className="container-page py-16">
+          <LoadError
+            title={t('cart.loadError')}
+            message={hydrationError ?? t('errors.networkRetry')}
+            onRetry={retryCart}
+          />
+        </div>
+      )
+    }
+
     return (
       <div className="container-page py-16">
         <EmptyState
           icon={<ShoppingCart className="h-5 w-5" />}
-          title="Your cart is empty"
-          description="Browse the marketplace and add products to your cart to check out."
-          action={{ label: 'Start shopping', to: '/shop' }}
-          secondaryAction={{ label: 'View categories', to: '/categories' }}
+          title={t('cart.emptyTitle')}
+          description={t('cart.emptyDescription')}
+          action={{ label: t('cart.startShopping'), to: '/shop' }}
+          secondaryAction={{ label: t('cart.viewCategories'), to: '/categories' }}
         />
       </div>
     )
   }
 
   return (
-    <div>
+    <div aria-busy={authenticated && hydration === 'pending'}>
+      {authenticated && hydration === 'error' && (
+        <div className="container-page pt-6">
+          <LoadError
+            title={t('cart.refreshError')}
+            message={hydrationError ?? t('cart.staleMessage')}
+            onRetry={retryCart}
+          />
+        </div>
+      )}
       <div className="border-b border-ink-200 bg-sand-50">
         <div className="container-page py-8 sm:py-10">
-          <Breadcrumbs items={[{ label: 'Cart' }]} />
-          <h1 className="mt-4 text-2xl font-bold tracking-tight sm:text-3xl">Your cart</h1>
+          <Breadcrumbs items={[{ label: t('nav.cart') }]} />
+          <h1 className="mt-4 text-2xl font-bold tracking-tight sm:text-3xl">{t('cart.title')}</h1>
           <p className="mt-2 text-sm text-ink-600">
-            {items.length} line item{items.length === 1 ? '' : 's'} · prices in Tanzanian Shillings
+            {t('cart.lineItems', { count: items.length })}
           </p>
         </div>
       </div>
@@ -85,12 +132,13 @@ export default function CartPage() {
             <p className="flex items-center gap-2 text-sm text-ink-600">
               <Truck className="h-4 w-4 text-ink-400" aria-hidden="true" />
               {remainingForFreeShipping > 0 ? (
-                <>
-                  Spend <span className="font-semibold text-ink">{formatCurrency(remainingForFreeShipping)}</span> more for
-                  free countrywide delivery.
-                </>
+                <Trans
+                  i18nKey="cart.freeShippingRemaining"
+                  values={{ amount: formatCurrency(remainingForFreeShipping) }}
+                  components={{ amount: <span className="font-semibold text-ink" /> }}
+                />
               ) : (
-                <span className="font-medium text-success-700">You have unlocked free delivery.</span>
+                <span className="font-medium text-success-700">{t('cart.freeShippingUnlocked')}</span>
               )}
             </p>
             <span className="mt-3 block h-2 overflow-hidden rounded-full bg-ink-100">
@@ -122,19 +170,24 @@ export default function CartPage() {
                         {item.variantName}
                         {item.sellerName && <> · {item.sellerName}</>}
                       </p>
-                      <p className="mt-0.5 text-xs text-ink-400">SKU {item.sku}</p>
+                      <p className="mt-0.5 text-xs text-ink-400">
+                        {t('common.labels.sku')} {item.sku}
+                      </p>
                     </div>
                     <button
                       type="button"
                       onClick={() => {
                         void cartService
                           .removeCartItem(item.variantId)
-                          .then(() => toast.success('Removed from cart', item.name))
+                          .then(() => toast.success(t('toast.removedFromCart'), item.name))
                           .catch((error) =>
-                            toast.error('Could not remove item', error instanceof Error ? error.message : 'Please try again.'),
+                            toast.error(
+                              t('toast.couldNotRemove'),
+                              error instanceof Error ? error.message : t('common.actions.tryAgain'),
+                            ),
                           )
                       }}
-                      aria-label={`Remove ${item.name} from cart`}
+                      aria-label={t('cart.removeNamed', { name: item.name })}
                       className="shrink-0 rounded-lg p-2 text-ink-400 transition hover:bg-danger-50 hover:text-danger-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/70"
                     >
                       <Trash2 className="h-4 w-4" />
@@ -148,7 +201,10 @@ export default function CartPage() {
                       max={Math.max(1, item.stock)}
                       onChange={(value) => {
                         void cartService.updateCartItem(item.variantId, value).catch((error) =>
-                          toast.error('Could not update cart', error instanceof Error ? error.message : 'Please try again.'),
+                          toast.error(
+                            t('toast.couldNotUpdateCart'),
+                            error instanceof Error ? error.message : t('common.actions.tryAgain'),
+                          ),
                         )
                       }}
                     />
@@ -156,12 +212,16 @@ export default function CartPage() {
                       <p className="text-sm font-semibold text-ink">
                         {formatCurrency(item.unitPrice * item.quantity)}
                       </p>
-                      <p className="text-xs text-ink-400">{formatCurrency(item.unitPrice)} each</p>
+                      <p className="text-xs text-ink-400">
+                        {t('cart.each', { amount: formatCurrency(item.unitPrice) })}
+                      </p>
                     </div>
                   </div>
 
                   {item.quantity >= item.stock && (
-                    <p className="mt-2 text-xs text-gold-600">Only {item.stock} in stock.</p>
+                    <p className="mt-2 text-xs text-gold-600">
+                      {t('cart.onlyInStock', { count: item.stock })}
+                    </p>
                   )}
                 </div>
               </li>
@@ -170,22 +230,25 @@ export default function CartPage() {
 
           <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
             <Button variant="outline" to="/shop">
-              Continue shopping
+              {t('common.actions.continueShopping')}
             </Button>
             <Button
               variant="ghost"
               onClick={() => {
                 void cartService
                   .clearCart()
-                  .then(() => toast.success('Cart cleared'))
+                  .then(() => toast.success(t('toast.cartCleared')))
                   .catch((error) =>
-                    toast.error('Could not clear cart', error instanceof Error ? error.message : 'Please try again.'),
+                    toast.error(
+                      t('toast.couldNotClearCart'),
+                      error instanceof Error ? error.message : t('common.actions.tryAgain'),
+                    ),
                   )
               }}
               className="text-danger-600 hover:bg-danger-50"
             >
               <Trash2 className="h-4 w-4" />
-              Clear cart
+              {t('cart.clearCart')}
             </Button>
           </div>
         </div>
@@ -193,7 +256,7 @@ export default function CartPage() {
         {/* Summary */}
         <aside className="lg:sticky lg:top-24 lg:self-start">
           <div className="rounded-card border border-ink-200 bg-white p-5 shadow-card">
-            <h2 className="text-base font-semibold text-ink">Order summary</h2>
+            <h2 className="text-base font-semibold text-ink">{t('cart.summary')}</h2>
 
             {/* Coupon */}
             <form onSubmit={handleApply} className="mt-4">
@@ -207,9 +270,9 @@ export default function CartPage() {
                     type="button"
                     onClick={() => {
                       removeCoupon()
-                      toast.info('Coupon removed')
+                      toast.info(t('toast.couponRemoved'))
                     }}
-                    aria-label="Remove coupon"
+                    aria-label={t('cart.removeCoupon')}
                     className="rounded p-1 text-success-700 transition hover:bg-success-100"
                   >
                     <X className="h-3.5 w-3.5" />
@@ -218,12 +281,12 @@ export default function CartPage() {
               ) : (
                 <>
                   <label htmlFor="coupon" className="mb-1.5 block text-sm font-medium text-ink">
-                    Promo code
+                    {t('cart.promoCode')}
                   </label>
                   <div className="flex gap-2">
                     <Input
                       id="coupon"
-                      placeholder="e.g. SHOPIO10"
+                      placeholder={t('cart.promoPlaceholder')}
                       value={code}
                       error={codeError}
                       onChange={(e) => {
@@ -233,7 +296,7 @@ export default function CartPage() {
                       className="flex-1"
                     />
                     <Button type="submit" variant="secondary" className="shrink-0">
-                      Apply
+                      {t('cart.apply')}
                     </Button>
                   </div>
                 </>
@@ -242,27 +305,27 @@ export default function CartPage() {
 
             <dl className="mt-5 space-y-2.5 border-t border-ink-200 pt-5 text-sm">
               <div className="flex justify-between">
-                <dt className="text-ink-500">Subtotal</dt>
+                <dt className="text-ink-500">{t('cart.subtotal')}</dt>
                 <dd className="font-medium text-ink">{formatCurrency(totals.subtotal)}</dd>
               </div>
               {totals.discount > 0 && (
                 <div className="flex justify-between">
-                  <dt className="text-ink-500">Discount</dt>
+                  <dt className="text-ink-500">{t('cart.discount')}</dt>
                   <dd className="font-medium text-success-700">−{formatCurrency(totals.discount)}</dd>
                 </div>
               )}
               <div className="flex justify-between">
-                <dt className="text-ink-500">Delivery</dt>
+                <dt className="text-ink-500">{t('cart.delivery')}</dt>
                 <dd className="font-medium text-ink">
-                  {totals.shipping === 0 ? 'Free' : formatCurrency(totals.shipping)}
+                  {totals.shipping === 0 ? t('cart.free') : formatCurrency(totals.shipping)}
                 </dd>
               </div>
               <div className="flex justify-between">
-                <dt className="text-ink-500">VAT (18%)</dt>
+                <dt className="text-ink-500">{t('cart.tax')}</dt>
                 <dd className="font-medium text-ink">{formatCurrency(totals.tax)}</dd>
               </div>
               <div className="flex justify-between border-t border-ink-200 pt-3 text-base">
-                <dt className="font-semibold text-ink">Total</dt>
+                <dt className="font-semibold text-ink">{t('cart.total')}</dt>
                 <dd className="font-bold text-ink">{formatCurrency(totals.total)}</dd>
               </div>
             </dl>
@@ -273,7 +336,7 @@ export default function CartPage() {
               className="mt-5"
               onClick={handleCheckout}
             >
-              {authenticated ? 'Proceed to checkout' : 'Sign in to checkout'}
+              {authenticated ? t('cart.proceed') : t('cart.signInToCheckout')}
               <ArrowRight className="h-4 w-4" />
             </Button>
 

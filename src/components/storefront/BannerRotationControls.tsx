@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { ChevronLeft, ChevronRight, Pause, Play } from 'lucide-react'
 
 interface BannerRotationControlsProps {
@@ -17,11 +18,12 @@ export function BannerRotationControls({
   onTogglePause,
   className = '',
 }: BannerRotationControlsProps) {
+  const { t } = useTranslation()
   if (count < 2) return null
 
   return (
     <nav
-      aria-label="Promotional banners"
+      aria-label={t('home.bannerControls.label')}
       className={`inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-ink/80 p-1.5 text-white shadow-lg shadow-black/15 backdrop-blur-md ${className}`}
     >
       <span className="flex items-center gap-1 px-2 font-mono text-[11px] tabular-nums" aria-live="polite">
@@ -37,7 +39,7 @@ export function BannerRotationControls({
       </span>
       <button
         type="button"
-        aria-label={paused ? 'Resume banner rotation' : 'Pause banner rotation'}
+        aria-label={paused ? t('home.bannerControls.resume') : t('home.bannerControls.pause')}
         aria-pressed={paused}
         onClick={onTogglePause}
         className="inline-flex h-8 w-8 items-center justify-center rounded-full transition hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
@@ -48,7 +50,7 @@ export function BannerRotationControls({
       </button>
       <button
         type="button"
-        aria-label="Previous banner"
+        aria-label={t('home.bannerControls.previous')}
         onClick={() => onSelect(index === 0 ? count - 1 : index - 1)}
         className="inline-flex h-8 w-8 items-center justify-center rounded-full transition hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
       >
@@ -56,14 +58,14 @@ export function BannerRotationControls({
       </button>
       <button
         type="button"
-        aria-label="Next banner"
+        aria-label={t('home.bannerControls.next')}
         onClick={() => onSelect((index + 1) % count)}
         className="inline-flex h-8 w-8 items-center justify-center rounded-full transition hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
       >
         <ChevronRight className="h-4 w-4" aria-hidden="true" />
       </button>
       <span className="sr-only">
-        Banner {index + 1} of {count}
+        {t('home.bannerControls.position', { index: index + 1, count })}
       </span>
     </nav>
   )

@@ -1,0 +1,16 @@
+{
+  "home": {
+    "newsletterEmailPlaceholder": "Enter your email address",
+    "newsletterEmailAria": "Email address for the newsletter",
+    "newsletterSubscribe": "Subscribe",
+    "bannerNav": "Promotional banners",
+    "previousBanner": "Previous banner",
+    "nextBanner": "Next banner",
+    "pauseBanner": "Pause banner rotation",
+    "resumeBanner": "Resume banner rotation",
+    "bannerPosition": "Banner {{index}} of {{total}}"
+  },
+  "product": {
+    "savePercent": "Save {{percent}}%"
+  }
+}

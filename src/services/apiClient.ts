@@ -16,6 +16,7 @@
  */
 
 import { LOCAL_DEMO, localRequest } from './localDemo'
+import i18n from '@/i18n'
 
 export const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? '/api/v1').replace(/\/$/, '')
 
@@ -194,10 +195,10 @@ async function request<T>(
   } catch (error) {
     clearTimeout(timer)
     if (error instanceof DOMException && error.name === 'AbortError') {
-      throw new ApiError('The request timed out. Please try again.', 0)
+      throw new ApiError(i18n.t('errors.timeout'), 0)
     }
     throw new ApiError(
-      'We could not reach RAGIZE. Check your connection and try again.',
+      i18n.t('errors.unreachable'),
       0,
       {},
       null,
@@ -252,24 +253,10 @@ async function request<T>(
 }
 
 function defaultMessage(status: number): string {
-  switch (status) {
-    case 400:
-      return 'The request could not be processed.'
-    case 401:
-      return 'Please sign in to continue.'
-    case 403:
-      return 'You do not have permission to do that.'
-    case 404:
-      return 'The requested resource was not found.'
-    case 409:
-      return 'That action conflicts with the current state.'
-    case 422:
-      return 'Please check the highlighted fields.'
-    case 429:
-      return 'Too many requests. Please slow down and try again.'
-    default:
-      return 'Something went wrong. Please try again.'
-  }
+  const key = [`errors.http.${status}`, 'errors.http.generic']
+  return i18n.t(key[0] === 'errors.http.generic' ? key[1] : key[0], {
+    defaultValue: i18n.t('errors.http.generic'),
+  })
 }
 
 /* -------------------------------------------------------------------------- */

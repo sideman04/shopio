@@ -1,5 +1,7 @@
 import { Link } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import { Heart, ShoppingCart } from 'lucide-react'
+import { motion } from 'motion/react'
 import type { Product } from '@/types'
 import { cn, discountPercent, formatCurrency } from '@/lib/utils'
 import { SmartImage } from '@/components/ui/SmartImage'
@@ -25,6 +27,7 @@ export function ProductCard({
   showSeller = false,
   imageLoading = 'lazy',
 }: ProductCardProps) {
+  const { t } = useTranslation()
   const wishlisted = useWishlistStore((s) => s.entries.some((e) => e.productId === product.id))
 
   const primary = product.images.find((i) => i.isPrimary) ?? product.images[0]
@@ -47,21 +50,28 @@ export function ProductCard({
       const full =
         product.variants.length > 0 ? product : await productService.getProductBySlug(product.slug)
       if (!full) {
-        toast.error('Product unavailable', 'This product could not be loaded.')
+        toast.error(t('toast.productUnavailable.title'), t('toast.productUnavailable.description'))
         return
       }
       const variant = full.variants.find((v) => v.isDefault) ?? full.variants[0]
       if (!variant || variant.stock <= 0) {
-        toast.error('Out of stock', 'This product is currently unavailable.')
+        toast.error(t('toast.outOfStock.title'), t('toast.outOfStock.description'))
         return
       }
       await cartService.addToCart(full, variant, 1)
-      toast.success('Added to cart', `${full.name} — ${formatCurrency(variant.price)}`, {
-        label: 'View cart',
-        href: '/cart',
-      })
+      toast.success(
+        t('toast.addedToCart.title'),
+        t('toast.addedToCart.description', { name: full.name, price: formatCurrency(variant.price) }),
+        {
+          label: t('toast.addedToCart.viewCart'),
+          href: '/cart',
+        },
+      )
     } catch (error) {
-      toast.error('Could not add to cart', error instanceof Error ? error.message : 'Please try again.')
+      toast.error(
+        t('toast.couldNotAddToCart'),
+        error instanceof Error ? error.message : t('common.actions.tryAgain'),
+      )
     }
   }
 
@@ -69,16 +79,26 @@ export function ProductCard({
     event.preventDefault()
     try {
       await cartService.toggleWishlist(product.id)
-      toast.success(wishlisted ? 'Removed from wishlist' : 'Saved to wishlist', product.name)
+      toast.success(
+        wishlisted ? t('toast.removedFromWishlist') : t('toast.savedToWishlist'),
+        product.name,
+      )
     } catch (error) {
-      toast.error('Wishlist not updated', error instanceof Error ? error.message : 'Please try again.')
+      toast.error(
+        t('toast.wishlistNotUpdated'),
+        error instanceof Error ? error.message : t('common.actions.tryAgain'),
+      )
     }
   }
 
   /* ------------------------------- List layout ------------------------------ */
   if (layout === 'list') {
     return (
-      <article className={cn('group flex gap-4 rounded-card border border-ink-200 bg-white p-3', className)}>
+      <motion.article
+        whileHover={{ y: -3, boxShadow: '0 10px 24px -16px rgba(17, 17, 17, 0.35)' }}
+        transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+        className={cn('group flex gap-4 rounded-card border border-ink-200 bg-white p-3', className)}
+      >
         <Link to={href} className="w-28 shrink-0 sm:w-36">
           <SmartImage
             src={primary?.imageUrl ?? product.primaryImage ?? undefined}
@@ -105,33 +125,45 @@ export function ProductCard({
             )}
           </div>
           <div className="mt-auto flex items-center gap-2 pt-3">
-            <button
+            <motion.button
               type="button"
               onClick={handleAddToCart}
               disabled={stock <= 0}
+              whileTap={stock > 0 ? { scale: 0.97 } : undefined}
               className="inline-flex h-9 flex-1 items-center justify-center gap-2 rounded-lg bg-ink px-3 text-xs font-medium text-white transition hover:bg-ink-800 disabled:cursor-not-allowed disabled:bg-ink-300"
             >
               <ShoppingCart className="h-3.5 w-3.5" />
-              {stock <= 0 ? 'Out of stock' : 'Add to cart'}
-            </button>
-            <button
+              {stock <= 0 ? t('product.outOfStock') : t('product.addToCart')}
+            </motion.button>
+            <motion.button
               type="button"
               onClick={handleWishlist}
-              aria-label={wishlisted ? 'Remove from wishlist' : 'Save to wishlist'}
+              aria-label={
+                wishlisted
+                  ? t('product.removeNamedFromWishlist', { name: product.name })
+                  : t('product.saveNamedToWishlist', { name: product.name })
+              }
               aria-pressed={wishlisted}
+              whileTap={{ scale: 0.88 }}
               className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-ink-200 text-ink transition hover:border-ink-400"
             >
-              <Heart className={cn('h-4 w-4', wishlisted && 'fill-ink text-ink')} />
-            </button>
+              <motion.span animate={{ scale: wishlisted ? [1, 1.18, 1] : 1 }} transition={{ duration: 0.24 }}>
+                <Heart className={cn('h-4 w-4', wishlisted && 'fill-ink text-ink')} />
+              </motion.span>
+            </motion.button>
           </div>
         </div>
-      </article>
+      </motion.article>
     )
   }
 
   /* ------------------------------ Grid / compact ---------------------------- */
   return (
-    <article className={cn('product-card group flex flex-col', className)}>
+    <motion.article
+      whileHover={{ y: -4, boxShadow: '0 12px 26px -18px rgba(17, 17, 17, 0.38)' }}
+      transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+      className={cn('product-card group flex flex-col rounded-card', className)}
+    >
       <div className="relative overflow-hidden rounded-lg bg-sand-50">
         <Link to={href} aria-label={product.name} className="block">
           <SmartImage
@@ -161,19 +193,26 @@ export function ProductCard({
               −{discount}%
             </Badge>
           )}
-          {product.tags?.includes('new-arrival') && <Badge tone="gold" size="sm">New</Badge>}
-          {stock <= 0 && <Badge tone="warning" size="sm">Out of stock</Badge>}
+          {product.tags?.includes('new-arrival') && <Badge tone="gold" size="sm">{t('product.new')}</Badge>}
+          {stock <= 0 && <Badge tone="warning" size="sm">{t('product.outOfStock')}</Badge>}
         </div>
 
-        <button
+        <motion.button
           type="button"
           onClick={handleWishlist}
-          aria-label={wishlisted ? `Remove ${product.name} from wishlist` : `Save ${product.name} to wishlist`}
+          aria-label={
+            wishlisted
+              ? t('product.removeNamedFromWishlist', { name: product.name })
+              : t('product.saveNamedToWishlist', { name: product.name })
+          }
           aria-pressed={wishlisted}
+          whileTap={{ scale: 0.88 }}
           className="absolute right-2.5 top-2.5 inline-flex h-9 w-9 items-center justify-center rounded-full bg-white/95 text-ink shadow-card transition hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/70"
         >
-          <Heart className={cn('h-4 w-4', wishlisted && 'fill-ink text-ink')} />
-        </button>
+          <motion.span animate={{ scale: wishlisted ? [1, 1.18, 1] : 1 }} transition={{ duration: 0.24 }}>
+            <Heart className={cn('h-4 w-4', wishlisted && 'fill-ink text-ink')} />
+          </motion.span>
+        </motion.button>
       </div>
 
       <div className="mt-3 flex flex-1 flex-col">
@@ -200,10 +239,11 @@ export function ProductCard({
           )}
         </div>
 
-        <button
+        <motion.button
           type="button"
           onClick={handleAddToCart}
           disabled={stock <= 0}
+          whileTap={stock > 0 ? { scale: 0.98 } : undefined}
           className={cn(
             'mt-3 inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg text-sm font-medium transition-colors',
             'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/70 focus-visible:ring-offset-2',
@@ -213,9 +253,9 @@ export function ProductCard({
           )}
         >
           <ShoppingCart className="h-4 w-4" aria-hidden="true" />
-          {stock <= 0 ? 'Out of stock' : 'Add to cart'}
-        </button>
+          {stock <= 0 ? t('product.outOfStock') : t('product.addToCart')}
+        </motion.button>
       </div>
-    </article>
+    </motion.article>
   )
 }

@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
@@ -42,6 +43,7 @@ export function Pagination({
   totalItems,
   pageSize,
 }: PaginationProps) {
+  const { t } = useTranslation()
   if (totalPages <= 1) return null
 
   const pages = buildPages(page, totalPages, siblingCount)
@@ -49,12 +51,10 @@ export function Pagination({
   const to = pageSize && totalItems ? Math.min(page * pageSize, totalItems) : undefined
 
   return (
-    <nav className={cn('flex flex-wrap items-center justify-between gap-4', className)} aria-label="Pagination">
+    <nav className={cn('flex flex-wrap items-center justify-between gap-4', className)} aria-label={t('common.pagination.pagination')}>
       {totalItems != null && (
         <p className="text-sm text-ink-500">
-          Showing <span className="font-medium text-ink">{from}</span>–
-          <span className="font-medium text-ink">{to}</span> of{' '}
-          <span className="font-medium text-ink">{totalItems}</span>
+          {t('common.pagination.showing', { from, to, total: totalItems })}
         </p>
       )}
 
@@ -63,7 +63,7 @@ export function Pagination({
           type="button"
           onClick={() => onPageChange(page - 1)}
           disabled={page <= 1}
-          aria-label="Previous page"
+          aria-label={t('common.pagination.previousPage')}
           className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-ink-200 text-ink transition hover:border-ink-400 hover:bg-ink-50 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-ink-200 disabled:hover:bg-transparent"
         >
           <ChevronLeft className="h-4 w-4" />
@@ -79,7 +79,7 @@ export function Pagination({
                   type="button"
                   onClick={() => onPageChange(item)}
                   aria-current={item === page ? 'page' : undefined}
-                  aria-label={`Page ${item}`}
+                  aria-label={t('common.pagination.page', { page: item })}
                   className={cn(
                     'inline-flex h-9 min-w-9 items-center justify-center rounded-lg px-2 text-sm font-medium transition',
                     item === page
@@ -98,7 +98,7 @@ export function Pagination({
           type="button"
           onClick={() => onPageChange(page + 1)}
           disabled={page >= totalPages}
-          aria-label="Next page"
+          aria-label={t('common.pagination.nextPage')}
           className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-ink-200 text-ink transition hover:border-ink-400 hover:bg-ink-50 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-ink-200 disabled:hover:bg-transparent"
         >
           <ChevronRight className="h-4 w-4" />

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useLocation } from 'react-router-dom'
 import {
   BarChart3,
@@ -24,42 +25,43 @@ import { sellerService } from '@/services'
 import type { Seller } from '@/types'
 import SellerApplicationPendingPage from '@/pages/seller/SellerApplicationPendingPage'
 
-const NAV: NavGroup[] = [
+const NAV = [
   {
-    label: 'Overview',
+    labelKey: 'overview',
     items: [
-      { label: 'Dashboard', to: '/seller/dashboard', icon: LayoutDashboard, end: true },
-      { label: 'Analytics', to: '/seller/analytics', icon: BarChart3 },
+      { labelKey: 'dashboard', to: '/seller/dashboard', icon: LayoutDashboard, end: true },
+      { labelKey: 'analytics', to: '/seller/analytics', icon: BarChart3 },
     ],
   },
   {
-    label: 'Catalog',
+    labelKey: 'catalog',
     items: [
-      { label: 'Products', to: '/seller/products', icon: ShoppingBag },
-      { label: 'Add product', to: '/seller/products/new', icon: PlusCircle },
-      { label: 'Inventory', to: '/seller/inventory', icon: Boxes },
+      { labelKey: 'products', to: '/seller/products', icon: ShoppingBag },
+      { labelKey: 'addProduct', to: '/seller/products/new', icon: PlusCircle },
+      { labelKey: 'inventory', to: '/seller/inventory', icon: Boxes },
     ],
   },
   {
-    label: 'Sales',
+    labelKey: 'sales',
     items: [
-      { label: 'Orders', to: '/seller/orders', icon: Package },
-      { label: 'Payouts', to: '/seller/payouts', icon: Wallet },
-      { label: 'Reviews', to: '/seller/reviews', icon: Star },
+      { labelKey: 'orders', to: '/seller/orders', icon: Package },
+      { labelKey: 'payouts', to: '/seller/payouts', icon: Wallet },
+      { labelKey: 'reviews', to: '/seller/reviews', icon: Star },
     ],
   },
   {
-    label: 'Store',
+    labelKey: 'store',
     items: [
-      { label: 'Store profile', to: '/seller/store', icon: Store },
-      { label: 'Settings', to: '/seller/settings', icon: Settings },
-      { label: 'Messages', to: '/seller/reviews', icon: MessageSquare },
+      { labelKey: 'storeProfile', to: '/seller/store', icon: Store },
+      { labelKey: 'settings', to: '/seller/settings', icon: Settings },
+      { labelKey: 'messages', to: '/seller/reviews', icon: MessageSquare },
     ],
   },
-]
+] as const
 
 /** Seller centre shell — wraps every `/seller/*` route except onboarding/registration. */
 export function SellerLayout() {
+  const { t } = useTranslation()
   const location = useLocation()
   const user = useAuthStore((s) => s.session?.user ?? null)
   const [seller, setSeller] = useState<Seller | null>(null)
@@ -101,26 +103,27 @@ export function SellerLayout() {
   }, [user?.sellerId])
 
   const groups: NavGroup[] = NAV.map((group) => ({
-    ...group,
+    label: t(`seller.nav.${group.labelKey}`),
     items: group.items.map((item) => {
-      if (item.to === '/seller/products') return { ...item, count: products.length }
-      if (item.to === '/seller/orders') return { ...item, count: pendingOrders }
-      if (item.to === '/seller/inventory') return { ...item, count: lowStock }
+      const translated = { ...item, label: t(`seller.nav.${item.labelKey}`) }
+      if (item.to === '/seller/products') return { ...translated, count: products.length }
+      if (item.to === '/seller/orders') return { ...translated, count: pendingOrders }
+      if (item.to === '/seller/inventory') return { ...translated, count: lowStock }
       if (item.to === '/seller/reviews') {
-        return { ...item, count: catalog.reviews.filter((r) => r.reported).length }
+        return { ...translated, count: catalog.reviews.filter((r) => r.reported).length }
       }
-      return item
+      return translated
     }),
   }))
 
   return (
     <ProtectedRoute role="seller">
       {sellerLoading ? (
-        <div className="mx-auto max-w-3xl px-4 py-20 text-center text-sm text-ink-500">Loading your seller application…</div>
+        <div className="mx-auto max-w-3xl px-4 py-20 text-center text-sm text-ink-500">{t('seller.applicationLoading')}</div>
       ) : seller?.verificationStatus !== 'approved' && location.pathname !== '/seller/settings' ? (
         <SellerApplicationPendingPage seller={seller} />
       ) : (
-        <DashboardShell roleLabel="Seller centre" navGroups={groups} notificationUserId={user?.id ?? 0} />
+        <DashboardShell roleLabel={t('seller.role')} navGroups={groups} notificationUserId={user?.id ?? 0} />
       )}
     </ProtectedRoute>
   )

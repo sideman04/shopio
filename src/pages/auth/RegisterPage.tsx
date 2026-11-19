@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { Link, useNavigate } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import { Eye, EyeOff } from 'lucide-react'
 import { Alert, Button, Card, CardBody, Checkbox, Input } from '@/components/ui'
 import { authService, cartService } from '@/services'
@@ -22,6 +23,7 @@ interface RegisterForm {
  * so this form always creates a customer account.
  */
 export default function RegisterPage() {
+  const { t } = useTranslation()
   const navigate = useNavigate()
   const loading = useAuthStore((s) => s.loading)
   const clearError = useAuthStore((s) => s.clearError)
@@ -61,14 +63,14 @@ export default function RegisterPage() {
       const session = useAuthStore.getState().session
       if (session) {
         await cartService.mergeGuestCart()
-        toast.success('Account created', 'Welcome to RAGIZE.')
+        toast.success(t('auth.accountCreated'), t('auth.accountCreatedWelcome'))
         navigate('/account', { replace: true })
       } else {
-        toast.success('Account created', 'Check your email to verify your address, then sign in.')
+        toast.success(t('auth.accountCreated'), t('auth.accountCreatedVerify'))
         navigate('/login', { replace: true })
       }
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : 'We could not create your account.')
+      setFormError(err instanceof Error ? err.message : t('auth.registerError'))
     }
   })
 
@@ -77,16 +79,16 @@ export default function RegisterPage() {
       <Card>
         <CardBody className="space-y-6">
           <div className="space-y-1.5">
-            <h1 className="text-xl font-bold tracking-tight">Create your account</h1>
+            <h1 className="text-xl font-bold tracking-tight">{t('auth.registerTitle')}</h1>
             <p className="text-sm text-ink-500">
-              Join RAGIZE to track orders, save favourites and check out faster.
+              {t('auth.registerDescription')}
             </p>
           </div>
 
           {formError && (
             <Alert
               tone="danger"
-              title="We couldn't create your account"
+              title={t('auth.registerErrorTitle')}
               onDismiss={() => setFormError(null)}
             >
               {formError}
@@ -95,32 +97,32 @@ export default function RegisterPage() {
 
           <form className="space-y-4" onSubmit={onSubmit} noValidate>
             <Input
-              label="Full name"
+              label={t('auth.fullNameLabel')}
               type="text"
               autoComplete="name"
-              placeholder="e.g. Grace Mollel"
+              placeholder={t('auth.fullNamePlaceholder')}
               error={errors.fullName?.message}
               {...register('fullName', {
-                required: 'Your name is required',
-                minLength: { value: 2, message: 'Please enter your full name' },
+                required: t('validation.nameRequired'),
+                minLength: { value: 2, message: t('validation.fullNameRequired') },
               })}
             />
 
             <Input
-              label="Email address"
+              label={t('auth.emailLabel')}
               type="email"
               autoComplete="email"
-              placeholder="you@example.com"
+              placeholder={t('auth.emailPlaceholder')}
               error={errors.email?.message}
               {...register('email', {
-                required: 'Email is required',
-                validate: (value) => isEmail(value) || 'Enter a valid email address',
+                required: t('validation.emailRequired'),
+                validate: (value) => isEmail(value) || t('validation.invalidEmail'),
               })}
             />
 
             <Input
-              label="Phone number"
-              hint="Optional — used for delivery updates only."
+              label={t('auth.phoneLabel')}
+              hint={t('auth.phoneHint')}
               type="tel"
               inputMode="tel"
               autoComplete="tel"
@@ -130,22 +132,22 @@ export default function RegisterPage() {
                 validate: (value) =>
                   !value ||
                   value.replace(/\D/g, '').length >= 9 ||
-                  'Enter a valid phone number',
+                  t('validation.phoneInvalid'),
               })}
             />
 
             <Input
-              label="Password"
-              hint="At least 10 characters, including a letter and a number."
+              label={t('auth.passwordLabel')}
+              hint={t('auth.passwordHint')}
               type={showPassword ? 'text' : 'password'}
               autoComplete="new-password"
-              placeholder="Create a password"
+              placeholder={t('auth.passwordCreatePlaceholder')}
               error={errors.password?.message}
               trailingAddon={
                 <button
                   type="button"
                   onClick={() => setShowPassword((v) => !v)}
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  aria-label={showPassword ? t('auth.hidePassword') : t('auth.showPassword')}
                   aria-pressed={showPassword}
                   className="rounded-md p-1 text-ink-500 transition hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/70"
                 >
@@ -157,25 +159,25 @@ export default function RegisterPage() {
                 </button>
               }
               {...register('password', {
-                required: 'Password is required',
-                minLength: { value: 10, message: 'Password must be at least 10 characters' },
+                required: t('validation.passwordRequired'),
+                minLength: { value: 10, message: t('validation.passwordMin') },
                 validate: (value) =>
                   (/[A-Za-z]/.test(value) && /\d/.test(value)) ||
-                  'Use at least one letter and one number',
+                  t('validation.passwordComplexity'),
               })}
             />
 
             <Input
-              label="Confirm password"
+              label={t('auth.confirmPasswordLabel')}
               type={showConfirm ? 'text' : 'password'}
               autoComplete="new-password"
-              placeholder="Re-enter your password"
+              placeholder={t('auth.confirmPasswordPlaceholder')}
               error={errors.confirmPassword?.message}
               trailingAddon={
                 <button
                   type="button"
                   onClick={() => setShowConfirm((v) => !v)}
-                  aria-label={showConfirm ? 'Hide password' : 'Show password'}
+                  aria-label={showConfirm ? t('auth.hidePassword') : t('auth.showPassword')}
                   aria-pressed={showConfirm}
                   className="rounded-md p-1 text-ink-500 transition hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/70"
                 >
@@ -187,42 +189,42 @@ export default function RegisterPage() {
                 </button>
               }
               {...register('confirmPassword', {
-                required: 'Please confirm your password',
+                required: t('validation.confirmPasswordRequired'),
                 validate: (value) =>
-                  value === getValues('password') || 'Passwords do not match',
+                  value === getValues('password') || t('validation.passwordsDoNotMatch'),
               })}
             />
 
             <div className="space-y-2">
               <Checkbox
-                label="I agree to RAGIZE's terms and privacy policy."
+                label={t('auth.agreeLabel')}
                 error={errors.agree?.message}
                 {...register('agree', {
-                  validate: (value) => value || 'Please accept the terms to continue',
+                  validate: (value) => value || t('validation.acceptTerms'),
                 })}
               />
               <p className="text-xs text-ink-500">
-                Read the{' '}
+                {t('auth.readTerms')}{' '}
                 <Link to="/terms" className="link-underline">
-                  Terms of Service
+                  {t('auth.termsOfService')}
                 </Link>{' '}
-                and{' '}
+                {t('auth.and')}{' '}
                 <Link to="/privacy-policy" className="link-underline">
-                  Privacy Policy
+                  {t('auth.privacyPolicy')}
                 </Link>
                 .
               </p>
             </div>
 
             <Button type="submit" fullWidth loading={loading}>
-              Create account
+              {t('auth.createAccountButton')}
             </Button>
           </form>
 
           <p className="text-sm text-ink-600">
-            Want to sell on RAGIZE?{' '}
+            {t('auth.wantToSell')}{' '}
             <Link to="/seller/register" className="font-medium text-ink link-underline">
-              Register as a seller
+              {t('auth.registerAsSeller')}
             </Link>
             .
           </p>
@@ -230,9 +232,9 @@ export default function RegisterPage() {
       </Card>
 
       <p className="text-center text-sm text-ink-600">
-        Already have an account?{' '}
+        {t('auth.alreadyHaveAccount')}{' '}
         <Link to="/login" className="font-medium text-ink link-underline">
-          Sign in
+          {t('auth.signIn')}
         </Link>
       </p>
     </div>

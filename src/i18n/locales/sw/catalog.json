@@ -1,0 +1,16 @@
+{
+  "home": {
+    "newsletterEmailPlaceholder": "Weka barua pepe yako",
+    "newsletterEmailAria": "Barua pepe ya jarida",
+    "newsletterSubscribe": "Jisajili",
+    "bannerNav": "Mabango ya matangazo",
+    "previousBanner": "Bango lililopita",
+    "nextBanner": "Bango linalofuata",
+    "pauseBanner": "Simamisha mzunguko wa mabango",
+    "resumeBanner": "Endeleza mzunguko wa mabango",
+    "bannerPosition": "Bango {{index}} kati ya {{total}}"
+  },
+  "product": {
+    "savePercent": "Okoa {{percent}}%"
+  }
+}

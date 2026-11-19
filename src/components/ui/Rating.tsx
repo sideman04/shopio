@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Star } from 'lucide-react'
 import { cn, formatNumber } from '@/lib/utils'
 
@@ -19,6 +20,7 @@ const SIZES = { sm: 'h-3.5 w-3.5', md: 'h-4 w-4', lg: 'h-5 w-5' } as const
  * assistive tech as a single accessible label.
  */
 export function Stars({ rating, size = 'md', className, showValue = false, reviewCount }: StarsProps) {
+  const { t } = useTranslation()
   const clamped = Math.max(0, Math.min(5, rating))
   const percent = (clamped / 5) * 100
 
@@ -27,7 +29,11 @@ export function Stars({ rating, size = 'md', className, showValue = false, revie
       <span
         className="relative inline-flex"
         role="img"
-        aria-label={`Rated ${clamped.toFixed(1)} out of 5${reviewCount != null ? ` from ${reviewCount} reviews` : ''}`}
+        aria-label={
+          reviewCount != null
+            ? t('product.ratingAriaReviews', { rating: clamped.toFixed(1), count: reviewCount })
+            : t('product.ratingAria', { rating: clamped.toFixed(1) })
+        }
       >
         <span className="inline-flex gap-0.5 text-ink-200" aria-hidden="true">
           {Array.from({ length: 5 }).map((_, i) => (
@@ -66,18 +72,19 @@ interface RatingInputProps {
 
 /** Interactive 1–5 star picker used by the review form. */
 export function RatingInput({ value, onChange, disabled }: RatingInputProps) {
+  const { t } = useTranslation()
   const [hover, setHover] = useState<number | undefined>(undefined)
   const shown = hover ?? value
 
   return (
-    <div className="inline-flex items-center gap-1" role="radiogroup" aria-label="Rating">
+    <div className="inline-flex items-center gap-1" role="radiogroup" aria-label={t('product.yourRating')}>
       {[1, 2, 3, 4, 5].map((star) => (
         <button
           key={star}
           type="button"
           role="radio"
           aria-checked={value === star}
-          aria-label={`${star} star${star > 1 ? 's' : ''}`}
+          aria-label={t('product.stars', { count: star, defaultValue: `${star} stars` })}
           disabled={disabled}
           onClick={() => onChange(star)}
           onMouseEnter={() => setHover(star)}

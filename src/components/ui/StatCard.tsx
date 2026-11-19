@@ -1,4 +1,5 @@
 import { ArrowDownRight, ArrowUpRight } from 'lucide-react'
+import { motion, useReducedMotion } from 'motion/react'
 import { cn, formatPercent } from '@/lib/utils'
 
 interface StatCardProps {
@@ -30,9 +31,16 @@ export function StatCard({
 }: StatCardProps) {
   const positive = change != null && change >= 0
   const good = invertTrend ? !positive : positive
+  const shouldReduceMotion = useReducedMotion()
 
   return (
-    <div className={cn('rounded-card border border-ink-200 bg-white p-5 shadow-card', className)}>
+    <motion.div
+      className={cn('rounded-card border border-ink-200 bg-white p-5 shadow-card', className)}
+      initial={shouldReduceMotion ? false : { opacity: 0, y: 10 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, amount: 0.25 }}
+      transition={{ duration: 0.38, ease: [0.22, 1, 0.36, 1] }}
+    >
       <div className="flex items-start justify-between gap-3">
         <p className="text-sm font-medium text-ink-500">{label}</p>
         {icon && (
@@ -62,6 +70,6 @@ export function StatCard({
         )}
         {hint && <span className="text-ink-500">{hint}</span>}
       </div>
-    </div>
+    </motion.div>
   )
 }

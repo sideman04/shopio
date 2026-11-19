@@ -18,6 +18,7 @@ import {
   Select,
   StatCard,
   Table,
+  TableSkeleton,
   TBody,
   TD,
   TH,
@@ -29,6 +30,7 @@ import { useAuthStore, useCategories, useSellerProducts } from '@/context'
 import { toast } from '@/context/uiStore'
 import { sellerService } from '@/services'
 import { formatCurrency, formatNumber } from '@/lib/utils'
+import { LoadError } from '@/components/ui/LoadError'
 
 const PAGE_SIZE = 10
 
@@ -56,11 +58,31 @@ export default function SellerInventoryPage() {
   const user = useAuthStore((s) => s.session?.user)
   const sellerId = user?.sellerId ?? null
   const products = useSellerProducts(sellerId)
+  const [loadingProducts, setLoadingProducts] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [retry, setRetry] = useState(0)
 
   useEffect(() => {
-    if (!sellerId) return
-    void sellerService.fetchSellerProducts({ pageSize: 100 }).catch(() => undefined)
-  }, [sellerId])
+    if (!sellerId) {
+      setLoadingProducts(false)
+      return
+    }
+
+    let active = true
+    setLoadingProducts(true)
+    setLoadError(null)
+    void sellerService
+      .fetchSellerProducts({ pageSize: 100 })
+      .catch((error: unknown) => {
+        if (active) setLoadError(error instanceof Error ? error.message : 'Inventory could not be loaded.')
+      })
+      .finally(() => {
+        if (active) setLoadingProducts(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [sellerId, retry])
   const categories = useCategories()
 
   const [search, setSearch] = useState('')
@@ -166,10 +188,10 @@ export default function SellerInventoryPage() {
       />
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Total SKUs" value={formatNumber(totalSkus)} icon={<Boxes className="h-4 w-4" aria-hidden="true" />} />
-        <StatCard label="Units on hand" value={formatNumber(unitsOnHand)} icon={<CheckCircle2 className="h-4 w-4" aria-hidden="true" />} />
-        <StatCard label="Low stock" value={formatNumber(lowCount)} icon={<AlertTriangle className="h-4 w-4" aria-hidden="true" />} />
-        <StatCard label="Out of stock" value={formatNumber(outCount)} icon={<PackageX className="h-4 w-4" aria-hidden="true" />} />
+        <StatCard label="Total SKUs" value={formatNumber(totalSkus)} loading={loadingProducts} icon={<Boxes className="h-4 w-4" aria-hidden="true" />} />
+        <StatCard label="Units on hand" value={formatNumber(unitsOnHand)} loading={loadingProducts} icon={<CheckCircle2 className="h-4 w-4" aria-hidden="true" />} />
+        <StatCard label="Low stock" value={formatNumber(lowCount)} loading={loadingProducts} icon={<AlertTriangle className="h-4 w-4" aria-hidden="true" />} />
+        <StatCard label="Out of stock" value={formatNumber(outCount)} loading={loadingProducts} icon={<PackageX className="h-4 w-4" aria-hidden="true" />} />
       </div>
 
       <Card>
@@ -201,7 +223,19 @@ export default function SellerInventoryPage() {
           />
         </DataToolbar>
 
-        {pageItems.length === 0 ? (
+        {loadError && products.length === 0 ? (
+          <div className="p-5">
+            <LoadError
+              title="Could not load inventory"
+              message={loadError}
+              onRetry={() => setRetry((value) => value + 1)}
+            />
+          </div>
+        ) : loadingProducts && products.length === 0 ? (
+          <div className="p-5" role="status" aria-label="Loading inventory" aria-busy="true">
+            <TableSkeleton rows={6} columns={7} />
+          </div>
+        ) : pageItems.length === 0 ? (
           <div className="p-5">
             <EmptyState
               icon={<Boxes className="h-5 w-5" />}
@@ -216,6 +250,14 @@ export default function SellerInventoryPage() {
           </div>
         ) : (
           <>
+            {loadError && (
+              <LoadError
+                className="m-5"
+                title="Could not refresh inventory"
+                message={loadError}
+                onRetry={() => setRetry((value) => value + 1)}
+              />
+            )}
             <Table>
               <THead>
                 <TR>

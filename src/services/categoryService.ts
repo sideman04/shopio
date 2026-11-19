@@ -21,26 +21,34 @@ function remember(categories: Category[]) {
 
 export async function listCategories(query: CategoryQuery = {}): Promise<Paginated<Category>> {
   const { page = 1, pageSize = 50, status, q } = query
-  const response = await api.get<Record<string, unknown>[]>('/categories', { anonymous: true })
-  let items = (response.data ?? []).map(mapCategory)
+  const state = useCatalogStore.getState()
+  state.setCategoryLoadState('loading')
+  try {
+    const response = await api.get<Record<string, unknown>[]>('/categories', { anonymous: true })
+    let items = (response.data ?? []).map(mapCategory)
 
-  remember(items)
+    remember(items)
 
-  if (status) items = items.filter((category) => category.status === status)
-  if (q) {
-    const needle = q.toLowerCase()
-    items = items.filter((category) => category.name.toLowerCase().includes(needle))
-  }
+    if (status) items = items.filter((category) => category.status === status)
+    if (q) {
+      const needle = q.toLowerCase()
+      items = items.filter((category) => category.name.toLowerCase().includes(needle))
+    }
 
-  items = items.sort((a, b) => a.sortOrder - b.sortOrder)
-  const total = items.length
-  const start = (page - 1) * pageSize
-  return {
-    items: items.slice(start, start + pageSize),
-    total,
-    page,
-    pageSize,
-    totalPages: Math.max(1, Math.ceil(total / pageSize)),
+    items = items.sort((a, b) => a.sortOrder - b.sortOrder)
+    const total = items.length
+    const start = (page - 1) * pageSize
+    state.setCategoryLoadState('ready')
+    return {
+      items: items.slice(start, start + pageSize),
+      total,
+      page,
+      pageSize,
+      totalPages: Math.max(1, Math.ceil(total / pageSize)),
+    }
+  } catch (error) {
+    state.setCategoryLoadState('error', error instanceof Error ? error.message : 'Categories could not be loaded.')
+    throw error
   }
 }
 

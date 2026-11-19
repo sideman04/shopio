@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router-dom'
 import { SlidersHorizontal, X } from 'lucide-react'
 import type { Product, SortKey } from '@/types'
@@ -16,8 +17,10 @@ import { Button } from '@/components/ui/Button'
 import { Drawer } from '@/components/ui/Drawer'
 import { Pagination } from '@/components/ui/Pagination'
 import { Badge } from '@/components/ui/Badge'
+import { LoadError } from '@/components/ui/LoadError'
 import { useCategories } from '@/context/catalogStore'
 import { productService } from '@/services'
+import { formatNumber } from '@/lib/utils'
 
 const PAGE_SIZE = 12
 
@@ -55,6 +58,7 @@ function buildParams(filters: ProductFilters, sort: SortKey, q: string, page: nu
  * exactly as the future `/api/products` endpoint will support.
  */
 export default function ShopPage() {
+  const { t } = useTranslation()
   const categories = useCategories()
   const [searchParams, setSearchParams] = useSearchParams()
 
@@ -83,6 +87,8 @@ export default function ShopPage() {
   const [total, setTotal] = useState(0)
   const [totalPages, setTotalPages] = useState(1)
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [retry, setRetry] = useState(0)
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [draft, setDraft] = useState<ProductFilters>(filters)
 
@@ -114,15 +120,14 @@ export default function ShopPage() {
       })
       .then((result) => {
         if (cancelled) return
+        setLoadError(null)
         setItems(result.items)
         setTotal(result.total)
         setTotalPages(result.totalPages)
       })
-      .catch(() => {
+      .catch((error: unknown) => {
         if (cancelled) return
-        setItems([])
-        setTotal(0)
-        setTotalPages(1)
+        setLoadError(error instanceof Error ? error.message : t('errors.productsLoad'))
       })
       .finally(() => {
         if (!cancelled) setLoading(false)
@@ -131,7 +136,7 @@ export default function ShopPage() {
       cancelled = true
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchKey])
+  }, [searchKey, retry])
 
   const count = activeFilterCount(filters)
 
@@ -140,14 +145,16 @@ export default function ShopPage() {
       {/* Header band */}
       <div className="border-b border-ink-200 bg-sand-50">
         <div className="container-page py-6 sm:py-8">
-          <Breadcrumbs items={[{ label: 'Shop' }]} />
+          <Breadcrumbs items={[{ label: t('nav.shop') }]} />
           <div className="mt-4 flex flex-wrap items-end justify-between gap-4">
             <div>
               <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
-                {q ? `Results for “${q}”` : 'All products'}
+                {q ? t('shop.resultsFor', { query: q }) : t('shop.title')}
               </h1>
               <p className="mt-2 text-sm text-ink-600">
-                {loading ? 'Loading products…' : `${total} product${total === 1 ? '' : 's'} available`}
+                {loading
+                  ? t('shop.loading')
+                  : t('shop.available', { count: total, formattedCount: formatNumber(total) })}
               </p>
             </div>
             <SortDropdown value={sort} onChange={setSort} hideLabel />
@@ -158,7 +165,7 @@ export default function ShopPage() {
       <div className="container-page py-8">
         <div className="grid gap-8 lg:grid-cols-[260px_1fr]">
           {/* Desktop filters */}
-          <aside className="hidden lg:block" aria-label="Product filters">
+          <aside className="hidden lg:block" aria-label={t('shop.productFilters')}>
             <div className="sticky top-24">
               <FilterSidebar
                 filters={filters}
@@ -184,7 +191,7 @@ export default function ShopPage() {
                 className="lg:hidden"
               >
                 <SlidersHorizontal className="h-4 w-4" />
-                Filters
+                {t('shop.filters')}
                 {count > 0 && <Badge tone="dark" size="sm">{count}</Badge>}
               </Button>
               {filters.categories.map((slug) => (
@@ -204,20 +211,38 @@ export default function ShopPage() {
                   onClick={() => applyFilters(EMPTY_FILTERS)}
                   className="text-xs font-medium text-ink-500 underline-offset-2 hover:text-ink hover:underline"
                 >
-                  Clear all filters
+                  {t('shop.clearAllFilters')}
                 </button>
               )}
             </div>
 
-            <ProductGrid
-              products={items}
-              loading={loading}
-              emptyTitle="No products match your filters"
-              emptyDescription="Try removing a filter or broadening your price range."
-              emptyAction={{ label: 'Clear all filters', onClick: () => applyFilters(EMPTY_FILTERS) }}
-            />
+            {loadError && items.length === 0 ? (
+              <LoadError
+                title={t('errors.productsLoadTitle')}
+                message={loadError}
+                onRetry={() => setRetry((value) => value + 1)}
+              />
+            ) : (
+              <>
+                {loadError && (
+                  <LoadError
+                    className="mb-5"
+                    title={t('errors.productsRefreshTitle')}
+                    message={loadError}
+                    onRetry={() => setRetry((value) => value + 1)}
+                  />
+                )}
+                <ProductGrid
+                  products={items}
+                  loading={loading}
+                  emptyTitle={t('shop.noMatchTitle')}
+                  emptyDescription={t('shop.noMatchDescription')}
+                  emptyAction={{ label: t('shop.clearAllFilters'), onClick: () => applyFilters(EMPTY_FILTERS) }}
+                />
+              </>
+            )}
 
-            {!loading && totalPages > 1 && (
+            {totalPages > 1 && (
               <Pagination
                 className="mt-10"
                 page={page}
@@ -238,7 +263,7 @@ export default function ShopPage() {
       <Drawer
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
-        title="Filters"
+        title={t('filter.title')}
         side="bottom"
         footer={
           <FilterDrawerFooter

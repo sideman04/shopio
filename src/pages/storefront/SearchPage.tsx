@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Search, Sparkles, Store } from 'lucide-react'
 import type { Product, SortKey } from '@/types'
@@ -11,11 +12,13 @@ import { useCategories } from '@/context/catalogStore'
 import { useBrowseStore } from '@/context/uiStore'
 import { productService } from '@/services'
 import { formatNumber } from '@/lib/utils'
+import { LoadError } from '@/components/ui/LoadError'
 
 const PAGE_SIZE = 12
 
 /** Search results page — driven entirely by the `q` query parameter. */
 export default function SearchPage() {
+  const { t } = useTranslation()
   const [searchParams, setSearchParams] = useSearchParams()
   const q = searchParams.get('q')?.trim() ?? ''
   const sort = (searchParams.get('sort') as SortKey) ?? 'popularity'
@@ -29,6 +32,8 @@ export default function SearchPage() {
   const [total, setTotal] = useState(0)
   const [totalPages, setTotalPages] = useState(1)
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [retry, setRetry] = useState(0)
   const matchingStores = Array.from(
     new Map(
       items
@@ -47,15 +52,14 @@ export default function SearchPage() {
       .queryProducts({ q: q || undefined, sort, page, pageSize: PAGE_SIZE })
       .then((result) => {
         if (cancelled) return
+        setLoadError(null)
         setItems(result.items)
         setTotal(result.total)
         setTotalPages(result.totalPages)
       })
       .catch(() => {
         if (cancelled) return
-        setItems([])
-        setTotal(0)
-        setTotalPages(1)
+        setLoadError(t('search.loadError'))
       })
       .finally(() => {
         if (!cancelled) setLoading(false)
@@ -63,7 +67,7 @@ export default function SearchPage() {
     return () => {
       cancelled = true
     }
-  }, [q, sort, page])
+  }, [q, sort, page, retry])
 
   const setParam = (patch: Record<string, string | null>) =>
     setSearchParams((prev) => {
@@ -76,12 +80,14 @@ export default function SearchPage() {
     <div>
       <div className="border-b border-ink-200 bg-sand-50">
         <div className="container-page py-8 sm:py-10">
-          <Breadcrumbs items={[{ label: 'Search' }]} />
+          <Breadcrumbs items={[{ label: t('search.label') }]} />
           <h1 className="mt-4 text-2xl font-bold tracking-tight sm:text-3xl">
-            {q ? `Search results for “${q}”` : 'Search RAGIZE'}
+            {q ? t('search.resultsFor', { query: q }) : t('search.title')}
           </h1>
           <p className="mt-2 text-sm text-ink-600">
-            {loading ? 'Searching…' : `${formatNumber(total)} matching product${total === 1 ? '' : 's'}`}
+            {loading
+              ? t('search.loading')
+              : t('search.matchingProducts', { count: total, formattedCount: formatNumber(total) })}
           </p>
         </div>
       </div>
@@ -91,7 +97,7 @@ export default function SearchPage() {
           <div className="mb-8 space-y-6">
             {recentSearches.length > 0 && (
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-sm font-medium text-ink-500">Recent:</span>
+                <span className="text-sm font-medium text-ink-500">{t('search.recent')}</span>
                 {recentSearches.map((term) => (
                   <Link
                     key={term}
@@ -106,7 +112,7 @@ export default function SearchPage() {
                   onClick={clearSearches}
                   className="text-xs font-medium text-ink-400 underline-offset-2 hover:text-ink hover:underline"
                 >
-                  Clear
+                  {t('search.clearRecent')}
                 </button>
               </div>
             )}
@@ -114,7 +120,7 @@ export default function SearchPage() {
             <div>
               <p className="mb-3 inline-flex items-center gap-2 text-sm font-semibold text-ink">
                 <Sparkles className="h-4 w-4 text-gold-500" aria-hidden="true" />
-                Popular categories
+                {t('search.popularCategories')}
               </p>
               <div className="flex flex-wrap gap-2">
                 {categories.map((category) => (
@@ -142,7 +148,7 @@ export default function SearchPage() {
             {!loading && matchingStores.length > 0 && (
               <section className="mb-8" aria-labelledby="matching-stores-heading">
                 <h2 id="matching-stores-heading" className="mb-3 text-lg font-semibold text-ink">
-                  Stores matching “{q}”
+                  {t('search.storesMatching', { query: q })}
                 </h2>
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   {matchingStores.map((store) => (
@@ -156,21 +162,39 @@ export default function SearchPage() {
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="block truncate font-semibold text-ink">{store.name}</span>
-                        <span className="text-sm text-ink-500">Visit store</span>
+                        <span className="text-sm text-ink-500">{t('search.visitStore')}</span>
                       </span>
                     </Link>
                   ))}
                 </div>
               </section>
             )}
-            <ProductGrid
-              products={items}
-              loading={loading}
-              emptyTitle={`No results for “${q}”`}
-              emptyDescription="Check your spelling, try a broader term, or browse a category instead."
-              emptyAction={{ label: 'Browse all products', to: '/shop' }}
-            />
-            {!loading && totalPages > 1 && (
+            {loadError && items.length === 0 ? (
+              <LoadError
+                title={t('search.loadError')}
+                message={loadError}
+                onRetry={() => setRetry((value) => value + 1)}
+              />
+            ) : (
+              <>
+                {loadError && (
+                  <LoadError
+                    className="mb-5"
+                    title={t('search.refreshError')}
+                    message={loadError}
+                    onRetry={() => setRetry((value) => value + 1)}
+                  />
+                )}
+                <ProductGrid
+                  products={items}
+                  loading={loading}
+                  emptyTitle={t('search.noResults', { query: q })}
+                  emptyDescription={t('search.noResultsDescription')}
+                  emptyAction={{ label: t('search.browseAll'), to: '/shop' }}
+                />
+              </>
+            )}
+            {totalPages > 1 && (
               <Pagination
                 className="mt-10"
                 page={page}
@@ -187,9 +211,9 @@ export default function SearchPage() {
         ) : (
           <EmptyState
             icon={<Search className="h-5 w-5" />}
-            title="Start typing to search"
-            description="Search across every product, brand and seller on the marketplace."
-            action={{ label: 'Shop all products', to: '/shop' }}
+            title={t('search.startTyping')}
+            description={t('search.startTypingDescription')}
+            action={{ label: t('search.browseAll'), to: '/shop' }}
           />
         )}
       </div>

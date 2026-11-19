@@ -9,7 +9,10 @@ import type { Product } from '@/types'
 
 interface WishlistState {
   entries: Array<{ productId: number; addedAt: string }>
+  hydration: 'pending' | 'ready' | 'error'
+  hydrationError: string | null
   setEntries: (entries: Array<{ productId: number; addedAt: string }>) => void
+  setHydration: (state: 'pending' | 'ready' | 'error', error?: string | null) => void
   toggle: (product: Product | number) => void
   add: (productId: number) => void
   remove: (productId: number) => void
@@ -22,9 +25,15 @@ export const useWishlistStore = create<WishlistState>()(
   persist(
     (set, get) => ({
       entries: [],
+      hydration: 'pending',
+      hydrationError: null,
 
       setEntries(entries) {
-        set({ entries })
+        set({ entries, hydration: 'ready', hydrationError: null })
+      },
+
+      setHydration(hydration, hydrationError = null) {
+        set({ hydration, hydrationError })
       },
 
       toggle(product) {
@@ -47,7 +56,7 @@ export const useWishlistStore = create<WishlistState>()(
       },
 
       clear() {
-        set({ entries: [] })
+        set({ entries: [], hydration: 'ready', hydrationError: null })
       },
 
       has(productId) {
@@ -58,7 +67,10 @@ export const useWishlistStore = create<WishlistState>()(
         return get().entries.map((e) => e.productId)
       },
     }),
-    { name: 'shopio.wishlist' },
+    {
+      name: 'shopio.wishlist',
+      partialize: (state) => ({ entries: state.entries }),
+    },
   ),
 )
 

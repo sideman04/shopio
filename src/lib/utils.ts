@@ -1,5 +1,6 @@
 import { clsx, type ClassValue } from 'clsx'
 import { twMerge } from 'tailwind-merge'
+import { currentLocale } from '@/i18n'
 
 /** Merge conditional class names with Tailwind conflict resolution. */
 export function cn(...inputs: ClassValue[]) {
@@ -24,14 +25,14 @@ export function formatCurrency(value: number, opts: { compact?: boolean } = {}) 
   const { compact = false } = opts
   if (!Number.isFinite(value)) return `${CURRENCY.symbol} 0`
   const amount = compact
-    ? new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 }).format(value)
-    : new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }).format(value)
+    ? new Intl.NumberFormat(currentLocale(), { notation: 'compact', maximumFractionDigits: 1 }).format(value)
+    : new Intl.NumberFormat(currentLocale(), { maximumFractionDigits: 0 }).format(value)
   return `${CURRENCY.symbol} ${amount}`
 }
 
 export function formatNumber(value: number, compact = false) {
   if (!Number.isFinite(value)) return '0'
-  return new Intl.NumberFormat('en-US', {
+  return new Intl.NumberFormat(currentLocale(), {
     notation: compact ? 'compact' : 'standard',
     maximumFractionDigits: compact ? 1 : 0,
   }).format(value)
@@ -55,9 +56,9 @@ export function formatDate(input: string | number | Date, style: 'short' | 'long
   const date = input instanceof Date ? input : new Date(input)
   if (Number.isNaN(date.getTime())) return '—'
   if (style === 'time') {
-    return new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' }).format(date)
+    return new Intl.DateTimeFormat(currentLocale(), { dateStyle: 'medium', timeStyle: 'short' }).format(date)
   }
-  return new Intl.DateTimeFormat('en-GB', {
+  return new Intl.DateTimeFormat(currentLocale(), {
     dateStyle: style === 'long' ? 'long' : 'medium',
   }).format(date)
 }
@@ -67,7 +68,7 @@ export function relativeTime(input: string | number | Date) {
   if (Number.isNaN(date.getTime())) return '—'
   const diff = Date.now() - date.getTime()
   const minutes = Math.round(diff / 60000)
-  const rtf = new Intl.RelativeTimeFormat('en', { numeric: 'auto' })
+  const rtf = new Intl.RelativeTimeFormat(currentLocale(), { numeric: 'auto' })
   if (Math.abs(minutes) < 60) return rtf.format(-minutes, 'minute')
   const hours = Math.round(minutes / 60)
   if (Math.abs(hours) < 24) return rtf.format(-hours, 'hour')

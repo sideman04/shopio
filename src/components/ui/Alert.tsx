@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { AlertCircle, CheckCircle2, Info, TriangleAlert, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
@@ -28,6 +29,7 @@ export interface AlertProps {
 }
 
 export function Alert({ tone = 'info', title, children, onDismiss, className }: AlertProps) {
+  const { t } = useTranslation()
   const config = TONES[tone]
   return (
     <div
@@ -43,7 +45,7 @@ export function Alert({ tone = 'info', title, children, onDismiss, className }: 
         <button
           type="button"
           onClick={onDismiss}
-          aria-label="Dismiss message"
+          aria-label={t('common.actions.dismiss', { defaultValue: 'Dismiss message' })}
           className="shrink-0 rounded p-0.5 opacity-70 transition hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current"
         >
           <X className="h-4 w-4" />

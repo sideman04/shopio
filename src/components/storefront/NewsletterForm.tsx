@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Mail } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
@@ -12,6 +13,7 @@ import { isEmail } from '@/lib/utils'
  * they reach the team's inbox rather than being dropped on the client.
  */
 export function NewsletterForm({ className }: { className?: string }) {
+  const { t } = useTranslation()
   const [email, setEmail] = useState('')
   const [error, setError] = useState<string | undefined>()
   const [loading, setLoading] = useState(false)
@@ -19,7 +21,7 @@ export function NewsletterForm({ className }: { className?: string }) {
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
     if (!isEmail(email)) {
-      setError('Enter a valid email address.')
+      setError(t('validation.invalidEmail'))
       return
     }
     setError(undefined)
@@ -32,9 +34,9 @@ export function NewsletterForm({ className }: { className?: string }) {
         message: 'Please add this address to the RAGIZE newsletter.',
       })
       setEmail('')
-      toast.success('Subscribed', 'You will receive our latest offers and updates by email.')
+      toast.success(t('toast.subscribed.title'), t('toast.subscribed.description'))
     } catch (err) {
-      toast.error('Could not subscribe', errorMessage(err))
+      toast.error(t('toast.couldNotSubscribe'), errorMessage(err))
     } finally {
       setLoading(false)
     }
@@ -47,8 +49,8 @@ export function NewsletterForm({ className }: { className?: string }) {
           type="email"
           name="newsletter-email"
           autoComplete="email"
-          placeholder="Enter your email address"
-          aria-label="Email address for the newsletter"
+          placeholder={t('home.newsletterEmailPlaceholder')}
+          aria-label={t('home.newsletterEmailLabel')}
           value={email}
           error={error}
           leadingIcon={<Mail className="h-4 w-4" />}
@@ -59,7 +61,7 @@ export function NewsletterForm({ className }: { className?: string }) {
           className="sm:max-w-sm"
         />
         <Button type="submit" loading={loading} className="sm:mt-0">
-          Subscribe
+          {t('home.newsletterSubscribe')}
         </Button>
       </div>
     </form>

@@ -1,6 +1,8 @@
 import { useEffect, useRef } from 'react'
+import { useTranslation } from 'react-i18next'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
+import { AnimatePresence, motion } from 'motion/react'
 import { cn } from '@/lib/utils'
 
 /**
@@ -104,54 +106,64 @@ export function Modal({
   size = 'md',
   className,
 }: ModalProps) {
+  const { t } = useTranslation()
   const panelRef = useOverlay(open, onClose)
-  if (!open) return null
 
   return createPortal(
-    <div className="fixed inset-0 z-[70] flex items-end justify-center p-0 sm:items-center sm:p-4">
-      <div
-        className="absolute inset-0 bg-ink/50 animate-fade-in"
-        onClick={onClose}
-        aria-hidden="true"
-      />
-      <div
-        ref={panelRef}
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        tabIndex={-1}
-        className={cn(
-          'relative z-10 flex max-h-[92vh] w-full flex-col overflow-hidden rounded-t-2xl bg-white shadow-lift animate-slide-up sm:rounded-card',
-          MODAL_SIZES[size],
-          className,
-        )}
-      >
-        {(title || description) && (
-          <div className="flex items-start justify-between gap-4 border-b border-ink-200 px-5 py-4">
-            <div>
-              {title && <h2 className="text-base font-semibold text-ink">{title}</h2>}
-              {description && <p className="mt-0.5 text-sm text-ink-500">{description}</p>}
-            </div>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Close dialog"
-              className="-mr-1 rounded-lg p-1.5 text-ink-500 transition hover:bg-ink-100 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/70"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-        )}
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          className="fixed inset-0 z-[70] flex items-end justify-center p-0 sm:items-center sm:p-4"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.18 }}
+        >
+          <div className="absolute inset-0 bg-ink/50" onClick={onClose} aria-hidden="true" />
+          <motion.div
+            ref={panelRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label={title}
+            tabIndex={-1}
+            initial={{ opacity: 0, y: 12, scale: 0.99 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 8, scale: 0.99 }}
+            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+            className={cn(
+              'relative z-10 flex max-h-[92vh] w-full flex-col overflow-hidden rounded-t-2xl bg-white shadow-lift sm:rounded-card',
+              MODAL_SIZES[size],
+              className,
+            )}
+          >
+            {(title || description) && (
+              <div className="flex items-start justify-between gap-4 border-b border-ink-200 px-5 py-4">
+                <div>
+                  {title && <h2 className="text-base font-semibold text-ink">{title}</h2>}
+                  {description && <p className="mt-0.5 text-sm text-ink-500">{description}</p>}
+                </div>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  aria-label={t('common.aria.closeDialog')}
+                  className="-mr-1 rounded-lg p-1.5 text-ink-500 transition hover:bg-ink-100 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/70"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            )}
 
-        <div className="flex-1 overflow-y-auto px-5 py-4">{children}</div>
+            <div className="flex-1 overflow-y-auto px-5 py-4">{children}</div>
 
-        {footer && (
-          <div className="flex flex-wrap items-center justify-end gap-3 border-t border-ink-200 bg-ink-50/50 px-5 py-4">
-            {footer}
-          </div>
-        )}
-      </div>
-    </div>,
+            {footer && (
+              <div className="flex flex-wrap items-center justify-end gap-3 border-t border-ink-200 bg-ink-50/50 px-5 py-4">
+                {footer}
+              </div>
+            )}
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>,
     document.body,
   )
 }

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { Link, useSearchParams } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import { Eye, EyeOff, KeyRound } from 'lucide-react'
 import { Alert, Button, Card, CardBody, Input } from '@/components/ui'
 import { authService } from '@/services'
@@ -37,6 +38,7 @@ function evaluateStrength(password: string): Strength {
  * `/auth/forgot-password` flow and verified when the reset is submitted.
  */
 export default function ResetPasswordPage() {
+  const { t } = useTranslation()
   const [searchParams] = useSearchParams()
   const token = searchParams.get('token')
 
@@ -59,7 +61,7 @@ export default function ResetPasswordPage() {
 
   const onSubmit = handleSubmit(async (values) => {
     if (!token) {
-      setError('This reset link is missing its token. Request a new email and try again.')
+      setError(t('auth.missingToken'))
       return
     }
     setError(null)
@@ -68,7 +70,7 @@ export default function ResetPasswordPage() {
       await authService.resetPassword(token, values.password, values.confirmPassword)
       setDone(true)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'We could not reset your password.')
+      setError(err instanceof Error ? err.message : t('auth.resetError'))
     } finally {
       setSubmitting(false)
     }
@@ -79,48 +81,48 @@ export default function ResetPasswordPage() {
       <Card>
         <CardBody className="space-y-6">
           <div className="space-y-1.5">
-            <h1 className="text-xl font-bold tracking-tight">Choose a new password</h1>
+            <h1 className="text-xl font-bold tracking-tight">{t('auth.resetTitle')}</h1>
             <p className="text-sm text-ink-500">
-              Pick a strong password you haven't used before. You'll use it to sign in next time.
+              {t('auth.resetDescription')}
             </p>
           </div>
 
           {!token && (
-            <Alert tone="warning" title="Reset link incomplete">
-              Open the link from your password reset email, or request a new one.
+            <Alert tone="warning" title={t('auth.resetLinkIncomplete')}>
+              {t('auth.resetLinkIncompleteDescription')}
             </Alert>
           )}
 
           {error && (
-            <Alert tone="danger" title="We couldn't reset your password" onDismiss={() => setError(null)}>
+            <Alert tone="danger" title={t('auth.resetErrorTitle')} onDismiss={() => setError(null)}>
               {error}
             </Alert>
           )}
 
           {done ? (
             <div className="space-y-5">
-              <Alert tone="success" title="Password updated">
-                Your password has been changed. You can now sign in with your new password.
+              <Alert tone="success" title={t('auth.passwordUpdated')}>
+                {t('auth.passwordUpdatedDescription')}
               </Alert>
               <Button to="/login" fullWidth>
-                Sign in with your new password
+                {t('auth.signInNewPassword')}
               </Button>
             </div>
           ) : (
             <form className="space-y-4" onSubmit={onSubmit} noValidate>
               <div>
                 <Input
-                  label="New password"
+                  label={t('auth.newPassword')}
                   type={showPassword ? 'text' : 'password'}
                   autoComplete="new-password"
-                  placeholder="At least 10 characters"
+                  placeholder={t('auth.newPasswordPlaceholder')}
                   leadingIcon={<KeyRound className="h-4 w-4" aria-hidden="true" />}
                   error={errors.password?.message}
                   trailingAddon={
                     <button
                       type="button"
                       onClick={() => setShowPassword((v) => !v)}
-                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      aria-label={showPassword ? t('auth.hidePassword') : t('auth.showPassword')}
                       aria-pressed={showPassword}
                       className="rounded-md p-1 text-ink-500 transition hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/70"
                     >
@@ -132,11 +134,11 @@ export default function ResetPasswordPage() {
                     </button>
                   }
                   {...register('password', {
-                    required: 'Password is required',
-                    minLength: { value: 10, message: 'Password must be at least 10 characters' },
+                    required: t('validation.passwordRequired'),
+                    minLength: { value: 10, message: t('validation.passwordMin') },
                     validate: (value) =>
                       (/[A-Za-z]/.test(value) && /\d/.test(value)) ||
-                      'Use at least one letter and one number',
+                      t('validation.passwordComplexity'),
                   })}
                 />
 
@@ -154,23 +156,23 @@ export default function ResetPasswordPage() {
                       ))}
                     </div>
                     <p role="status" className={cn('mt-1 text-xs font-medium', strength.text)}>
-                      Password strength: {strength.label}
+                      {t('auth.strength', { label: t(`auth.${strength.label.toLowerCase()}`) })}
                     </p>
                   </div>
                 )}
               </div>
 
               <Input
-                label="Confirm new password"
+                label={t('auth.confirmNewPassword')}
                 type={showConfirm ? 'text' : 'password'}
                 autoComplete="new-password"
-                placeholder="Re-enter your new password"
+                placeholder={t('auth.confirmNewPasswordPlaceholder')}
                 error={errors.confirmPassword?.message}
                 trailingAddon={
                   <button
                     type="button"
                     onClick={() => setShowConfirm((v) => !v)}
-                    aria-label={showConfirm ? 'Hide password' : 'Show password'}
+                    aria-label={showConfirm ? t('auth.hidePassword') : t('auth.showPassword')}
                     aria-pressed={showConfirm}
                     className="rounded-md p-1 text-ink-500 transition hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/70"
                   >
@@ -182,20 +184,20 @@ export default function ResetPasswordPage() {
                   </button>
                 }
                 {...register('confirmPassword', {
-                  required: 'Please confirm your password',
+                  required: t('validation.confirmPasswordRequired'),
                   validate: (value) =>
-                    value === getValues('password') || 'Passwords do not match',
+                    value === getValues('password') || t('validation.passwordsDoNotMatch'),
                 })}
               />
 
               <Button type="submit" fullWidth loading={submitting}>
-                Reset password
+                {t('auth.resetPassword')}
               </Button>
 
               <p className="text-center text-sm text-ink-600">
-                Changed your mind?{' '}
+                {t('auth.changedMind')}{' '}
                 <Link to="/login" className="font-medium text-ink link-underline">
-                  Back to sign in
+                  {t('common.actions.backToSignIn')}
                 </Link>
               </p>
             </form>

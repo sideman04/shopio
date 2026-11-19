@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
+import { useTranslation } from 'react-i18next'
 import { CreditCard, Lock, MapPin, ShoppingBag, Smartphone, User } from 'lucide-react'
 import type { Address, City, Region } from '@/types'
 import { Breadcrumbs } from '@/components/ui/Breadcrumbs'
@@ -32,16 +33,17 @@ interface CheckoutForm {
 }
 
 const PAYMENT_METHODS = [
-  { id: 'M-Pesa', label: 'M-Pesa', description: 'Vodacom mobile money', icon: Smartphone },
-  { id: 'Tigo Pesa', label: 'Tigo Pesa', description: 'Tigo mobile money', icon: Smartphone },
-  { id: 'Airtel Money', label: 'Airtel Money', description: 'Airtel mobile money', icon: Smartphone },
-  { id: 'Card', label: 'Debit / credit card', description: 'Visa or Mastercard', icon: CreditCard },
-  { id: 'Bank transfer', label: 'Bank transfer', description: 'Pay from your bank account', icon: Lock },
-]
+  { id: 'M-Pesa', labelKey: 'methodMpesa', descriptionKey: 'methodMpesaDescription', icon: Smartphone },
+  { id: 'Tigo Pesa', labelKey: 'methodTigo', descriptionKey: 'methodTigoDescription', icon: Smartphone },
+  { id: 'Airtel Money', labelKey: 'methodAirtel', descriptionKey: 'methodAirtelDescription', icon: Smartphone },
+  { id: 'Card', labelKey: 'methodCard', descriptionKey: 'methodCardDescription', icon: CreditCard },
+  { id: 'Bank transfer', labelKey: 'methodBank', descriptionKey: 'methodBankDescription', icon: Lock },
+] as const
 
 /** Checkout: contact, delivery, payment and order review. */
 export default function CheckoutPage() {
   const navigate = useNavigate()
+  const { t } = useTranslation()
   const items = useCartStore((s) => s.items)
   const discount = useCartStore((s) => s.discount)
   const couponCode = useCartStore((s) => s.couponCode)
@@ -119,9 +121,9 @@ export default function CheckoutPage() {
       <div className="container-page py-16">
         <EmptyState
           icon={<ShoppingBag className="h-5 w-5" />}
-          title="Nothing to check out"
-          description="Your cart is empty. Add a product before proceeding to checkout."
-          action={{ label: 'Start shopping', to: '/shop' }}
+          title={t('checkout.emptyTitle')}
+          description={t('checkout.emptyDescription')}
+          action={{ label: t('cart.startShopping'), to: '/shop' }}
         />
       </div>
     )
@@ -138,7 +140,10 @@ export default function CheckoutPage() {
     setValue('cityId', String(address.cityId))
     setValue('postalCode', address.postalCode ?? '')
     setValue('instructions', address.deliveryInstructions ?? '')
-    toast.info('Address applied', `${address.label ?? 'Saved address'} copied into the form.`)
+    toast.info(
+      t('checkout.addressApplied'),
+      t('checkout.addressAppliedDescription', { label: address.label ?? t('checkout.savedAddress') }),
+    )
   }
 
   const onSubmit = handleSubmit(async (values) => {
@@ -174,7 +179,10 @@ export default function CheckoutPage() {
         customerNote: values.customerNote.trim() || undefined,
       })
 
-      toast.success('Order placed', `Order ${result.order.orderNumber} has been created.`)
+      toast.success(
+        t('checkout.orderPlaced'),
+        t('checkout.orderPlacedDescription', { number: result.order.orderNumber }),
+      )
       navigate(`/order-confirmation/${result.order.id}`)
     } catch (error) {
       // The session can expire while the checkout page is open. Send the
@@ -182,14 +190,17 @@ export default function CheckoutPage() {
       // "unauthenticated" error. The server cart is retained.
       if (error instanceof ApiError && error.status === 401) {
         toast.info(
-          'Please sign in again',
-          'Your session expired, but your cart is saved. Sign in to finish placing the order.',
+          t('checkout.signInAgain'),
+          t('checkout.sessionExpired'),
         )
         navigate('/login', { state: { from: '/checkout' } })
         return
       }
 
-      toast.error('Order not placed', error instanceof Error ? error.message : 'Please review your details and try again.')
+      toast.error(
+        t('checkout.orderNotPlaced'),
+        error instanceof Error ? error.message : t('checkout.reviewDetails'),
+      )
     } finally {
       setSubmitting(false)
     }
@@ -199,11 +210,10 @@ export default function CheckoutPage() {
     <div>
       <div className="border-b border-ink-200 bg-sand-50">
         <div className="container-page py-8 sm:py-10">
-          <Breadcrumbs items={[{ label: 'Cart', to: '/cart' }, { label: 'Checkout' }]} />
-          <h1 className="mt-4 text-2xl font-bold tracking-tight sm:text-3xl">Checkout</h1>
+          <Breadcrumbs items={[{ label: t('nav.cart'), to: '/cart' }, { label: t('checkout.title') }]} />
+          <h1 className="mt-4 text-2xl font-bold tracking-tight sm:text-3xl">{t('checkout.title')}</h1>
           <p className="mt-2 text-sm text-ink-600">
-            Confirm your delivery details and payment method. Totals are verified by the server when the order
-            is placed.
+            {t('checkout.description')}
           </p>
         </div>
       </div>
@@ -214,7 +224,7 @@ export default function CheckoutPage() {
             <section className="rounded-card border border-ink-200 bg-white p-5 shadow-card">
               <h2 className="flex items-center gap-2 text-base font-semibold text-ink">
                 <MapPin className="h-4 w-4 text-ink-400" aria-hidden="true" />
-                Saved addresses
+                {t('checkout.savedAddresses')}
               </h2>
               <div className="mt-3 grid gap-3 sm:grid-cols-2">
                 {savedAddresses.map((address) => (
@@ -231,8 +241,8 @@ export default function CheckoutPage() {
                     )}
                   >
                     <span className="flex items-center justify-between gap-2">
-                      <span className="font-medium text-ink">{address.label ?? 'Address'}</span>
-                      {address.isDefault && <span className="text-xs text-ink-400">Default</span>}
+                      <span className="font-medium text-ink">{address.label ?? t('checkout.address')}</span>
+                      {address.isDefault && <span className="text-xs text-ink-400">{t('checkout.default')}</span>}
                     </span>
                     <span className="mt-1 block text-ink-600">{address.streetAddress}</span>
                     <span className="block text-ink-500">
@@ -247,32 +257,32 @@ export default function CheckoutPage() {
           <section className="rounded-card border border-ink-200 bg-white p-5 shadow-card">
             <h2 className="flex items-center gap-2 text-base font-semibold text-ink">
               <User className="h-4 w-4 text-ink-400" aria-hidden="true" />
-              Contact details
+              {t('checkout.contactDetails')}
             </h2>
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
               <Input
-                label="Full name"
+                label={t('checkout.fullName')}
                 autoComplete="name"
                 error={errors.fullName?.message}
-                {...register('fullName', { required: 'Enter the recipient name.' })}
+                {...register('fullName', { required: t('validation.recipientNameRequired') })}
               />
               <Input
-                label="Phone"
+                label={t('checkout.phone')}
                 type="tel"
                 autoComplete="tel"
                 placeholder="+255 7XX XXX XXX"
                 error={errors.phone?.message}
-                {...register('phone', { required: 'A delivery phone number is required.' })}
+                {...register('phone', { required: t('validation.phoneRequired') })}
               />
               <Input
-                label="Email"
+                label={t('checkout.email')}
                 type="email"
                 autoComplete="email"
                 className="sm:col-span-2"
                 error={errors.email?.message}
                 {...register('email', {
-                  required: 'An email address is required for your receipt.',
-                  pattern: { value: /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/, message: 'Enter a valid email address.' },
+                  required: t('validation.emailRequiredReceipt'),
+                  pattern: { value: /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/, message: t('validation.invalidEmail') },
                 })}
               />
             </div>
@@ -281,40 +291,40 @@ export default function CheckoutPage() {
           <section className="rounded-card border border-ink-200 bg-white p-5 shadow-card">
             <h2 className="flex items-center gap-2 text-base font-semibold text-ink">
               <MapPin className="h-4 w-4 text-ink-400" aria-hidden="true" />
-              Delivery address
+              {t('checkout.deliveryAddress')}
             </h2>
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
               <Input
-                label="Street address"
+                label={t('checkout.streetAddress')}
                 autoComplete="street-address"
                 className="sm:col-span-2"
                 error={errors.addressLine?.message}
-                {...register('addressLine', { required: 'Enter the street address.' })}
+                {...register('addressLine', { required: t('validation.streetRequired') })}
               />
               <Input
-                label="District / ward"
+                label={t('checkout.district')}
                 error={errors.district?.message}
-                {...register('district', { required: 'Enter the district or ward.' })}
+                {...register('district', { required: t('validation.districtRequired') })}
               />
               <Select
-                label="Region"
-                placeholder="Select a region"
+                label={t('checkout.region')}
+                placeholder={t('checkout.selectRegion')}
                 options={regions.map((r) => ({ label: r.name, value: String(r.id) }))}
                 error={errors.regionId?.message}
-                {...register('regionId', { required: 'Choose a region.' })}
+                {...register('regionId', { required: t('validation.regionRequired') })}
               />
               <Select
-                label="City / district"
-                placeholder={regionId ? 'Select a city' : 'Choose a region first'}
+                label={t('checkout.city')}
+                placeholder={regionId ? t('checkout.selectCity') : t('checkout.chooseRegionFirst')}
                 options={cityOptions}
                 error={errors.cityId?.message}
-                {...register('cityId', { required: 'Choose a city.' })}
+                {...register('cityId', { required: t('validation.cityRequired') })}
               />
-              <Input label="Postal code" autoComplete="postal-code" {...register('postalCode')} />
+              <Input label={t('checkout.postalCode')} autoComplete="postal-code" {...register('postalCode')} />
               <Textarea
-                label="Delivery instructions"
+                label={t('checkout.deliveryInstructions')}
                 rows={2}
-                placeholder="Landmarks, gate colour, preferred delivery window…"
+                placeholder={t('checkout.instructionsPlaceholder')}
                 className="sm:col-span-2"
                 {...register('instructions')}
               />
@@ -324,10 +334,10 @@ export default function CheckoutPage() {
           <section className="rounded-card border border-ink-200 bg-white p-5 shadow-card">
             <h2 className="flex items-center gap-2 text-base font-semibold text-ink">
               <CreditCard className="h-4 w-4 text-ink-400" aria-hidden="true" />
-              Payment method
+              {t('checkout.paymentMethod')}
             </h2>
             <p className="mt-1 text-sm text-ink-500">
-              Select how you would like to pay. The payment provider confirms the charge separately.
+              {t('checkout.paymentDescription')}
             </p>
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
               {PAYMENT_METHODS.map((method) => {
@@ -351,8 +361,8 @@ export default function CheckoutPage() {
                       <Icon className="h-4 w-4" aria-hidden="true" />
                     </span>
                     <span>
-                      <span className="block text-sm font-medium text-ink">{method.label}</span>
-                      <span className="block text-xs text-ink-500">{method.description}</span>
+                      <span className="block text-sm font-medium text-ink">{t(`checkout.${method.labelKey}`)}</span>
+                      <span className="block text-xs text-ink-500">{t(`checkout.${method.descriptionKey}`)}</span>
                     </span>
                   </label>
                 )
@@ -361,12 +371,12 @@ export default function CheckoutPage() {
           </section>
 
           <section className="rounded-card border border-ink-200 bg-white p-5 shadow-card">
-            <h2 className="text-base font-semibold text-ink">Order notes</h2>
+            <h2 className="text-base font-semibold text-ink">{t('checkout.orderNotes')}</h2>
             <Textarea
               className="mt-3"
               rows={3}
-              label="Anything the seller should know?"
-              placeholder="Optional — e.g. preferred delivery day, gift wrapping."
+              label={t('checkout.orderNotesLabel')}
+              placeholder={t('checkout.orderNotesPlaceholder')}
               {...register('customerNote')}
             />
           </section>
@@ -374,7 +384,7 @@ export default function CheckoutPage() {
 
         <aside className="lg:sticky lg:top-24 lg:self-start">
           <div className="rounded-card border border-ink-200 bg-white p-5 shadow-card">
-            <h2 className="text-base font-semibold text-ink">Order review</h2>
+            <h2 className="text-base font-semibold text-ink">{t('checkout.orderReview')}</h2>
 
             <ul className="mt-4 space-y-3">
               {items.map((item) => (
@@ -400,39 +410,38 @@ export default function CheckoutPage() {
 
             <dl className="mt-5 space-y-2.5 border-t border-ink-200 pt-5 text-sm">
               <div className="flex justify-between">
-                <dt className="text-ink-500">Subtotal</dt>
+                <dt className="text-ink-500">{t('common.labels.subtotal')}</dt>
                 <dd className="font-medium text-ink">{formatCurrency(totals.subtotal)}</dd>
               </div>
               {totals.discount > 0 && (
                 <div className="flex justify-between">
-                  <dt className="text-ink-500">Discount{couponCode ? ` (${couponCode})` : ''}</dt>
+                  <dt className="text-ink-500">{t('common.labels.discount')}{couponCode ? ` (${couponCode})` : ''}</dt>
                   <dd className="font-medium text-success-700">−{formatCurrency(totals.discount)}</dd>
                 </div>
               )}
               <div className="flex justify-between">
-                <dt className="text-ink-500">Delivery</dt>
+                <dt className="text-ink-500">{t('common.labels.delivery')}</dt>
                 <dd className="font-medium text-ink">
-                  {totals.shipping === 0 ? 'Free' : formatCurrency(totals.shipping)}
+                  {totals.shipping === 0 ? t('common.labels.free') : formatCurrency(totals.shipping)}
                 </dd>
               </div>
               <div className="flex justify-between">
-                <dt className="text-ink-500">VAT (18%)</dt>
+                <dt className="text-ink-500">{t('common.labels.tax')}</dt>
                 <dd className="font-medium text-ink">{formatCurrency(totals.tax)}</dd>
               </div>
               <div className="flex justify-between border-t border-ink-200 pt-3 text-base">
-                <dt className="font-semibold text-ink">Estimated total</dt>
+                <dt className="font-semibold text-ink">{t('checkout.estimatedTotal')}</dt>
                 <dd className="font-bold text-ink">{formatCurrency(totals.total)}</dd>
               </div>
             </dl>
 
             <Button type="submit" size="lg" fullWidth className="mt-5" loading={submitting}>
               <Lock className="h-4 w-4" />
-              Place order
+              {t('checkout.placeOrder')}
             </Button>
 
             <Alert tone="info" className="mt-4">
-              The final total, stock availability and coupon eligibility are confirmed by the server when your
-              order is placed.
+              {t('checkout.serverNotice')}
             </Alert>
           </div>
         </aside>

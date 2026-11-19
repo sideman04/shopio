@@ -3,6 +3,8 @@ import { ArrowUpRight } from 'lucide-react'
 import type { Category } from '@/types'
 import { cn } from '@/lib/utils'
 import { SmartImage } from '@/components/ui/SmartImage'
+import { motion, useReducedMotion } from 'motion/react'
+import { staggerItemVariants, staggerVariants } from '@/components/motion/Motion'
 
 interface CategoryTilesProps {
   categories: Category[]
@@ -14,15 +16,25 @@ interface CategoryTilesProps {
  * all tiles share a consistent 4:5 image container with a hover lift.
  */
 export function CategoryTiles({ categories, className }: CategoryTilesProps) {
+  const shouldReduceMotion = useReducedMotion()
+
   return (
-    <ul
+    <motion.ul
       className={cn(
-        'motion-stagger grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-5 lg:gap-5',
+        'grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-5 lg:gap-5',
         className,
       )}
+      variants={shouldReduceMotion ? undefined : staggerVariants}
+      initial={shouldReduceMotion ? false : 'hidden'}
+      whileInView="visible"
+      viewport={{ once: true, amount: 0.1 }}
     >
       {categories.map((category) => (
-        <li key={category.id}>
+        <motion.li
+          key={category.id}
+          variants={shouldReduceMotion ? undefined : staggerItemVariants}
+          transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
+        >
           <Link
             to={`/categories/${category.slug}`}
             className="group block rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/70 focus-visible:ring-offset-2"
@@ -46,8 +58,8 @@ export function CategoryTiles({ categories, className }: CategoryTilesProps) {
               )}
             </div>
           </Link>
-        </li>
+        </motion.li>
       ))}
-    </ul>
+    </motion.ul>
   )
 }

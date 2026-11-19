@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { Minus, Plus } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
@@ -21,8 +22,10 @@ export function QuantitySelector({
   size = 'md',
   disabled,
   className,
-  label = 'Quantity',
+  label,
 }: QuantitySelectorProps) {
+  const { t } = useTranslation()
+  const resolvedLabel = label ?? t('common.labels.quantity')
   const clamp = (next: number) => Math.max(min, Math.min(max, next))
   const atMax = value >= max
 
@@ -39,7 +42,7 @@ export function QuantitySelector({
         type="button"
         onClick={() => onChange(clamp(value - 1))}
         disabled={disabled || value <= min}
-        aria-label={`Decrease ${label.toLowerCase()}`}
+        aria-label={t('common.actions.decrease', { label: resolvedLabel, defaultValue: `Decrease ${resolvedLabel}` })}
         className={cn(
           'inline-flex items-center justify-center text-ink transition hover:bg-ink-50 disabled:cursor-not-allowed disabled:text-ink-300',
           size === 'sm' ? 'h-8 w-8' : 'h-10 w-10',
@@ -54,7 +57,7 @@ export function QuantitySelector({
         min={min}
         max={max}
         disabled={disabled}
-        aria-label={label}
+        aria-label={resolvedLabel}
         onChange={(e) => {
           const next = Number(e.target.value)
           if (Number.isNaN(next)) return
@@ -69,7 +72,7 @@ export function QuantitySelector({
         type="button"
         onClick={() => onChange(clamp(value + 1))}
         disabled={disabled || atMax}
-        aria-label={`Increase ${label.toLowerCase()}`}
+        aria-label={t('common.actions.increase', { label: resolvedLabel, defaultValue: `Increase ${resolvedLabel}` })}
         className={cn(
           'inline-flex items-center justify-center text-ink transition hover:bg-ink-50 disabled:cursor-not-allowed disabled:text-ink-300',
           size === 'sm' ? 'h-8 w-8' : 'h-10 w-10',

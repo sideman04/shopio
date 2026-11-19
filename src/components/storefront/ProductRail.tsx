@@ -1,3 +1,5 @@
+import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import { ArrowRight } from 'lucide-react'
 import type { Product } from '@/types'
@@ -5,6 +7,8 @@ import { cn } from '@/lib/utils'
 import { ProductCard } from '@/components/products/ProductCard'
 import { SectionHeading } from '@/components/common/SectionHeading'
 import { ProductCardSkeleton } from '@/components/ui/Skeleton'
+import { motion, useReducedMotion } from 'motion/react'
+import { staggerItemVariants, staggerVariants } from '@/components/motion/Motion'
 
 interface ProductRailProps {
   title: string
@@ -31,6 +35,22 @@ export function ProductRail({
   className,
   imageLoading = 'lazy',
 }: ProductRailProps) {
+  const { t } = useTranslation()
+  const shouldReduceMotion = useReducedMotion()
+  const [showSkeleton, setShowSkeleton] = useState(false)
+
+  useEffect(() => {
+    if (!loading) {
+      setShowSkeleton(false)
+      return
+    }
+
+    const timer = window.setTimeout(() => setShowSkeleton(true), 120)
+    return () => window.clearTimeout(timer)
+  }, [loading])
+
+  if (!loading && products.length === 0) return null
+
   return (
     <section className={cn('container-page', className)} aria-labelledby={`rail-${title.replace(/\s+/g, '-').toLowerCase()}`}>
       <div className="flex items-end justify-between gap-4">
@@ -51,17 +71,47 @@ export function ProductRail({
         )}
       </div>
 
-      {loading ? (
-        <div className="motion-stagger grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
-          {Array.from({ length: 4 }).map((_, i) => (
-            <ProductCardSkeleton key={i} />
-          ))}
+      {loading && products.length === 0 ? (
+        <div
+          className="grid grid-cols-2 gap-x-3 gap-y-7 sm:grid-cols-3 sm:gap-x-5 lg:grid-cols-4"
+          role="group"
+          aria-busy="true"
+          aria-label={t('common.labels.loadingProducts')}
+        >
+          {showSkeleton && (
+            <>
+              {Array.from({ length: 4 }).map((_, i) => (
+                <ProductCardSkeleton key={i} />
+              ))}
+            </>
+          )}
+          <span className="sr-only" role="status">{t('common.labels.loadingProducts')}</span>
         </div>
       ) : (
-        <div className="motion-stagger grid grid-cols-2 gap-x-3 gap-y-7 sm:gap-x-5 sm:grid-cols-3 lg:grid-cols-4">
-          {products.map((product) => (
-            <ProductCard key={product.id} product={product} imageLoading={imageLoading} />
-          ))}
+        <div aria-busy={loading}>
+          {loading && showSkeleton && products.length > 0 && (
+            <span className="sr-only" role="status">{t('common.labels.loadingProducts')}</span>
+          )}
+          <motion.div
+            className={cn(
+              'grid grid-cols-2 gap-x-3 gap-y-7 sm:grid-cols-3 sm:gap-x-5 lg:grid-cols-4 transition-opacity duration-200',
+              loading && showSkeleton && 'opacity-65',
+            )}
+            variants={shouldReduceMotion ? undefined : staggerVariants}
+            initial={shouldReduceMotion ? false : 'hidden'}
+            whileInView="visible"
+            viewport={{ once: true, amount: 0.08 }}
+          >
+            {products.map((product) => (
+              <motion.div
+                key={product.id}
+                variants={shouldReduceMotion ? undefined : staggerItemVariants}
+                transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
+              >
+                <ProductCard key={product.id} product={product} imageLoading={imageLoading} />
+              </motion.div>
+            ))}
+          </motion.div>
         </div>
       )}
     </section>

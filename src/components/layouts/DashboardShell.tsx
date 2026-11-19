@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { Bell, ChevronDown, ExternalLink, LogOut, Menu, Settings, type LucideIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -13,6 +14,7 @@ import { CookieSettingsButton } from '@/components/privacy/CookieSettingsButton'
 import { homeRouteForRole, useActiveRole, useAuthStore } from '@/context/authStore'
 import { useUnreadCount, useNotificationsFor } from '@/context/systemStore'
 import { toast } from '@/context/uiStore'
+import { LanguageSwitcher } from '@/components/i18n/LanguageSwitcher'
 import { PageTransition } from './PageTransition'
 
 export interface NavItem {
@@ -46,6 +48,7 @@ interface DashboardShellProps {
  * role switcher so all three dashboards behave identically.
  */
 export function DashboardShell({ roleLabel, navGroups, notificationUserId, children }: DashboardShellProps) {
+  const { t } = useTranslation()
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const { pathname } = useLocation()
   const navigate = useNavigate()
@@ -67,12 +70,12 @@ export function DashboardShell({ roleLabel, navGroups, notificationUserId, child
 
   const handleLogout = () => {
     void logout()
-    toast.success('Signed out', 'You have been signed out.')
+    toast.success(t('common.toasts.signedOutTitle'), t('common.toasts.signedOutDescription'))
     navigate('/')
   }
 
   const navList = (
-    <nav aria-label={`${roleLabel} navigation`} className="space-y-6">
+    <nav aria-label={t('dashboard.navigationLabel', { role: roleLabel })} className="space-y-6">
       {visibleNav.map((group, index) => (
         <div key={group.label ?? index}>
           {group.label && (
@@ -117,7 +120,7 @@ export function DashboardShell({ roleLabel, navGroups, notificationUserId, child
         href="#dashboard-main"
         className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-[100] focus:rounded-lg focus:bg-ink focus:px-4 focus:py-2 focus:text-sm focus:text-white"
       >
-        Skip to content
+        {t('dashboard.skipToContent')}
       </a>
 
       {/* Desktop sidebar */}
@@ -137,7 +140,7 @@ export function DashboardShell({ roleLabel, navGroups, notificationUserId, child
             className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-ink-600 transition-colors hover:bg-ink-100 hover:text-ink"
           >
             <ExternalLink className="h-4 w-4" aria-hidden="true" />
-            View storefront
+            {t('dashboard.viewStorefront')}
           </Link>
         </div>
       </aside>
@@ -149,7 +152,7 @@ export function DashboardShell({ roleLabel, navGroups, notificationUserId, child
             <button
               type="button"
               onClick={() => setMobileNavOpen(true)}
-              aria-label="Open navigation"
+              aria-label={t('dashboard.openNavigation')}
               className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-ink transition hover:bg-ink-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/70 lg:hidden"
             >
               <Menu className="h-5 w-5" />
@@ -167,12 +170,14 @@ export function DashboardShell({ roleLabel, navGroups, notificationUserId, child
                 className="hidden items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-ink-600 transition hover:bg-ink-100 hover:text-ink lg:inline-flex"
               >
                 <ExternalLink className="h-4 w-4" aria-hidden="true" />
-                Storefront
+                {t('dashboard.storefront')}
               </Link>
+
+              <LanguageSwitcher variant="compact" />
 
               {/* Notifications */}
               <Dropdown
-                label="Notifications"
+                label={t('dashboard.notifications')}
                 align="right"
                 trigger={
                   <span className="relative inline-flex h-10 w-10 items-center justify-center rounded-lg text-ink transition hover:bg-ink-100">
@@ -190,31 +195,31 @@ export function DashboardShell({ roleLabel, navGroups, notificationUserId, child
                     label: n.title,
                     to: notificationsHref,
                   })),
-                  { label: 'View all notifications', to: notificationsHref, divider: true },
+                  { label: t('dashboard.viewAllNotifications'), to: notificationsHref, divider: true },
                 ]}
               />
 
               {/* Account */}
               <Dropdown
-                label="Account menu"
+                label={t('dashboard.accountMenu')}
                 align="right"
                 menuClassName="w-64"
                 trigger={
                   <span className="inline-flex h-10 items-center gap-2 rounded-lg px-1.5 text-ink transition hover:bg-ink-100">
-                    <Avatar name={user?.fullName ?? 'Guest'} src={user?.avatarUrl} size="sm" />
+                    <Avatar name={user?.fullName ?? t('dashboard.guest')} src={user?.avatarUrl} size="sm" />
                     <ChevronDown className="h-3.5 w-3.5 text-ink-400" />
                   </span>
                 }
                 items={[
-                  { label: 'My account', to: homeRouteForRole(role) },
-                  { label: 'Storefront home', to: '/' },
+                  { label: t('nav.myAccount'), to: homeRouteForRole(role) },
+                  { label: t('dashboard.storefront'), to: '/' },
                   ...(role === 'seller'
-                    ? [{ label: 'Store settings', to: '/seller/settings', icon: <Settings className="h-4 w-4" /> }]
+                    ? [{ label: t('dashboard.storeSettings'), to: '/seller/settings', icon: <Settings className="h-4 w-4" /> }]
                     : []),
                   ...(role === 'admin'
-                    ? [{ label: 'Platform settings', to: '/admin/settings', icon: <Settings className="h-4 w-4" /> }]
+                    ? [{ label: t('dashboard.platformSettings'), to: '/admin/settings', icon: <Settings className="h-4 w-4" /> }]
                     : []),
-                  { label: 'Sign out', onClick: handleLogout, icon: <LogOut className="h-4 w-4" />, tone: 'danger' as const, divider: true },
+                  { label: t('dashboard.signOut'), onClick: handleLogout, icon: <LogOut className="h-4 w-4" />, tone: 'danger' as const, divider: true },
                 ]}
               />
             </div>
@@ -247,11 +252,11 @@ export function DashboardShell({ roleLabel, navGroups, notificationUserId, child
             className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-ink-600 transition-colors hover:bg-ink-100 hover:text-ink"
           >
             <ExternalLink className="h-4 w-4" aria-hidden="true" />
-            View storefront
+            {t('dashboard.viewStorefront')}
           </Link>
         </div>
         <div className="mt-4">
-          <Badge tone="neutral">Signed in</Badge>
+          <Badge tone="neutral">{t('dashboard.signedIn')}</Badge>
         </div>
       </Drawer>
 

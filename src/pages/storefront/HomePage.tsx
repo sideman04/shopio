@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { ArrowRight, Boxes, PackageCheck, Store } from 'lucide-react'
 import type { Product } from '@/types'
 import { HeroSection } from '@/components/storefront/HeroSection'
@@ -15,6 +16,8 @@ import { productService } from '@/services'
 import { isBannerLive, sortBanners } from '@/lib/banners'
 import { PROMO_IMAGE } from '@/content/images'
 import { useBannerRotation } from '@/components/storefront/useBannerRotation'
+import { Reveal } from '@/components/motion/Motion'
+import { LoadError } from '@/components/ui/LoadError'
 
 /**
  * Storefront homepage.
@@ -23,6 +26,7 @@ import { useBannerRotation } from '@/components/storefront/useBannerRotation'
  * categories, active admin promotions and recently listed products.
  */
 export default function HomePage() {
+  const { t } = useTranslation()
   const categories = useCategories()
   const counts = useCategoryCounts()
   const banners = useCatalogStore((s) => s.banners)
@@ -30,6 +34,8 @@ export default function HomePage() {
   const [popular, setPopular] = useState<Product[]>([])
   const [newArrivals, setNewArrivals] = useState<Product[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [retry, setRetry] = useState(0)
 
   useEffect(() => {
     let cancelled = false
@@ -37,17 +43,15 @@ export default function HomePage() {
     Promise.all([productService.getFeaturedProducts(8), productService.getNewArrivals(8)])
       .then(([featured, fresh]) => {
         if (cancelled) return
+        setLoadError(null)
         // Unreviewed products do not meet the featured rating threshold; keep
         // the section useful by showing some current listings instead.
         setPopular(featured.length > 0 ? featured : fresh.slice(0, 4))
         setNewArrivals(fresh)
       })
-      .catch(() => {
-        // Products may be unavailable on a first-ever offline visit. The
-        // product grid renders its empty state instead of an unhandled error.
+      .catch((error: unknown) => {
         if (cancelled) return
-        setPopular([])
-        setNewArrivals([])
+        setLoadError(error instanceof Error ? error.message : t('errors.productsLoad'))
       })
       .finally(() => {
         if (!cancelled) setLoading(false)
@@ -55,7 +59,7 @@ export default function HomePage() {
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [retry])
 
   const tiles = useMemo(
     () => categories.map((category) => ({ ...category, productCount: counts[category.slug] ?? 0 })),
@@ -88,43 +92,67 @@ export default function HomePage() {
         }}
       />
 
-      <TrustFeatures className="border-b border-ink-200 py-6 sm:py-7" />
+      <Reveal>
+        <TrustFeatures className="border-b border-ink-200 py-6 sm:py-7" />
+      </Reveal>
 
       {/* ------------------------------ Categories ---------------------------- */}
-      <section className="container-page pt-10 sm:pt-12" aria-labelledby="top-categories">
-        <SectionHeading
-          eyebrow="Explore RAGIZE"
-          title="Shop by category"
-          action={{ label: 'All categories', to: '/categories' }}
-        />
-        <CategoryTiles categories={tiles} />
-      </section>
+      <Reveal className="container-page pt-10 sm:pt-12">
+        <section aria-labelledby="top-categories">
+          <SectionHeading
+              eyebrow={t('home.categoriesEyebrow')}
+              title={t('home.categoriesTitle')}
+              action={{ label: t('home.allCategories'), to: '/categories' }}
+          />
+          <CategoryTiles categories={tiles} />
+        </section>
+      </Reveal>
 
       {/* ------------------------------- Popular ------------------------------ */}
-      <section className="container-page pt-12 sm:pt-14" aria-labelledby="popular-products">
-        <SectionHeading
-          eyebrow="Selected from the marketplace"
-          title="Featured products"
-          description="Browse current listings from sellers on RAGIZE."
-          action={{ label: 'Shop all', to: '/shop' }}
-        />
-        <ProductGrid
-          products={popular}
-          loading={loading}
-          imageLoading="eager"
-          emptyTitle="No products to show yet"
-          emptyDescription="Once sellers list products they will appear here."
-        />
-      </section>
+      <Reveal className="container-page pt-12 sm:pt-14">
+        <section aria-labelledby="popular-products">
+          <SectionHeading
+            eyebrow={t('home.featuredEyebrow')}
+            title={t('home.featuredTitle')}
+            description={t('home.featuredDescription')}
+            action={{ label: t('home.shopAll'), to: '/shop' }}
+          />
+          {loadError && popular.length === 0 ? (
+            <LoadError
+              title={t('home.featuredLoadError')}
+              message={loadError}
+              onRetry={() => setRetry((value) => value + 1)}
+            />
+          ) : (
+            <>
+              {loadError && (
+                <LoadError
+                  className="mb-5"
+                  title={t('home.featuredRefreshError')}
+                  message={loadError}
+                  onRetry={() => setRetry((value) => value + 1)}
+                />
+              )}
+              <ProductGrid
+                products={popular}
+                loading={loading}
+                imageLoading="eager"
+                emptyTitle={t('home.noProductsTitle')}
+                emptyDescription={t('home.noProductsDescription')}
+              />
+            </>
+          )}
+        </section>
+      </Reveal>
 
       {/* ----------------------------- Promotion ----------------------------- */}
       {promoRotation.banner && (
-        <div className="pt-12 sm:pt-14">
+        <Reveal className="pt-12 sm:pt-14">
           <PromoBanner
-            eyebrow="Limited time"
+            eyebrow={t('home.promoEyebrow')}
             title={promoRotation.banner.title}
             subtitle={promoRotation.banner.subtitle ?? ''}
-            buttonLabel={promoRotation.banner.buttonText ?? 'Shop Now'}
+            buttonLabel={promoRotation.banner.buttonText ?? t('home.hero.shopNow')}
             buttonHref={promoRotation.banner.targetUrl ?? '/shop'}
             imageUrl={promoRotation.banner.imageUrl ?? PROMO_IMAGE}
             rotation={{
@@ -135,15 +163,15 @@ export default function HomePage() {
               onTogglePause: promoRotation.togglePaused,
             }}
           />
-        </div>
+        </Reveal>
       )}
 
       {/* ---------------------------- New arrivals ---------------------------- */}
       {!loading && distinctNewArrivals.length > 0 && (
         <ProductRail
-          eyebrow="Just landed"
-          title="New Arrivals"
-          description="Recently listed products from across the marketplace."
+          eyebrow={t('home.newArrivalsEyebrow')}
+          title={t('home.newArrivalsTitle')}
+          description={t('home.newArrivalsDescription')}
           products={distinctNewArrivals}
           imageLoading="eager"
           viewAllHref="/shop?sort=newest"
@@ -152,50 +180,54 @@ export default function HomePage() {
       )}
 
       {/* --------------------------- Sell on RAGIZE --------------------------- */}
-      <section className="container-page pt-12 sm:pt-14">
-        <div className="grid items-center gap-6 border-y border-ink-200 py-7 sm:py-9 lg:grid-cols-[1.4fr_1fr]">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-ink-500">For sellers</p>
-            <h2 className="mt-2 text-2xl font-bold tracking-tight sm:text-[28px]">
-              Bring your products to RAGIZE
-            </h2>
-            <p className="mt-3 max-w-xl text-sm leading-relaxed text-ink-600">
-              Create a seller account, publish your catalogue, and manage inventory and orders from one place.
-            </p>
-            <div className="mt-5 flex flex-wrap gap-3">
-              <Button to="/sell" size="lg">
-                Start selling
-                <ArrowRight className="h-4 w-4" aria-hidden="true" />
-              </Button>
-              <Button to="/sell#payouts" variant="outline" size="lg">
-                Payouts &amp; fees
-              </Button>
+      <Reveal className="container-page pt-12 sm:pt-14">
+        <section>
+          <div className="grid items-center gap-6 border-y border-ink-200 py-7 sm:py-9 lg:grid-cols-[1.4fr_1fr]">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-ink-500">{t('home.sellerEyebrow')}</p>
+              <h2 className="mt-2 text-2xl font-bold tracking-tight sm:text-[28px]">
+                {t('home.sellerTitle')}
+              </h2>
+              <p className="mt-3 max-w-xl text-sm leading-relaxed text-ink-600">
+                {t('home.sellerDescription')}
+              </p>
+              <div className="mt-5 flex flex-wrap gap-3">
+                <Button to="/sell" size="lg">
+                  {t('home.startSelling')}
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </Button>
+                <Button to="/sell#payouts" variant="outline" size="lg">
+                  {t('home.payoutsAndFees')}
+                </Button>
+              </div>
             </div>
+            <ul className="grid gap-4 border-t border-ink-200 pt-5 sm:grid-cols-3 lg:border-l lg:border-t-0 lg:pl-7 lg:pt-0">
+              <li className="flex items-center gap-3 text-sm font-medium text-ink-700"><Store className="h-4 w-4 text-ink-500" />{t('home.storeProfile')}</li>
+              <li className="flex items-center gap-3 text-sm font-medium text-ink-700"><Boxes className="h-4 w-4 text-ink-500" />{t('home.inventoryTools')}</li>
+              <li className="flex items-center gap-3 text-sm font-medium text-ink-700"><PackageCheck className="h-4 w-4 text-ink-500" />{t('home.orderManagement')}</li>
+            </ul>
           </div>
-          <ul className="grid gap-4 border-t border-ink-200 pt-5 sm:grid-cols-3 lg:border-l lg:border-t-0 lg:pl-7 lg:pt-0">
-            <li className="flex items-center gap-3 text-sm font-medium text-ink-700"><Store className="h-4 w-4 text-ink-500" />Store profile</li>
-            <li className="flex items-center gap-3 text-sm font-medium text-ink-700"><Boxes className="h-4 w-4 text-ink-500" />Inventory tools</li>
-            <li className="flex items-center gap-3 text-sm font-medium text-ink-700"><PackageCheck className="h-4 w-4 text-ink-500" />Order management</li>
-          </ul>
-        </div>
-      </section>
+        </section>
+      </Reveal>
 
       {/* ------------------------------ Newsletter ---------------------------- */}
-      <section className="container-page pt-12 sm:pt-14">
-        <div className="border-t border-ink-200 py-7 sm:py-9">
-          <div className="grid items-center gap-6 lg:grid-cols-[1.2fr_1fr]">
-            <div>
-              <h2 className="text-xl font-bold tracking-tight sm:text-2xl">
-                Get new arrivals and offers first
-              </h2>
-              <p className="mt-2 text-sm text-ink-500">
-                Get occasional updates about new products and marketplace offers.
-              </p>
+      <Reveal className="container-page pt-12 sm:pt-14">
+        <section>
+          <div className="border-t border-ink-200 py-7 sm:py-9">
+            <div className="grid items-center gap-6 lg:grid-cols-[1.2fr_1fr]">
+              <div>
+                <h2 className="text-xl font-bold tracking-tight sm:text-2xl">
+                  {t('home.newsletterTitle')}
+                </h2>
+                <p className="mt-2 text-sm text-ink-500">
+                  {t('home.newsletterDescription')}
+                </p>
+              </div>
+              <NewsletterForm />
             </div>
-            <NewsletterForm />
           </div>
-        </div>
-      </section>
+        </section>
+      </Reveal>
     </div>
   )
 }

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { ChevronLeft, ChevronRight, ZoomIn } from 'lucide-react'
 import type { ProductImage } from '@/types'
 import { cn } from '@/lib/utils'
@@ -17,6 +18,7 @@ interface ProductGalleryProps {
  * on mobile, with arrow-key navigation and click-to-zoom on the main image.
  */
 export function ProductGallery({ images, productName, overlay, className }: ProductGalleryProps) {
+  const { t } = useTranslation()
   const [active, setActive] = useState(0)
   const [zoomed, setZoomed] = useState(false)
 
@@ -48,7 +50,7 @@ export function ProductGallery({ images, productName, overlay, className }: Prod
       <div className="relative flex-1">
         <div
           role="group"
-          aria-label={`${productName} images`}
+          aria-label={t('product.imagesOf', { name: productName })}
           tabIndex={0}
           onKeyDown={(event) => {
             if (event.key === 'ArrowRight') go(1)
@@ -70,7 +72,7 @@ export function ProductGallery({ images, productName, overlay, className }: Prod
           <button
             type="button"
             onClick={() => setZoomed((z) => !z)}
-            aria-label={zoomed ? 'Zoom out' : 'Zoom in'}
+            aria-label={zoomed ? t('product.zoomOut') : t('product.zoomIn')}
             className="absolute bottom-3 right-3 inline-flex h-9 w-9 items-center justify-center rounded-full bg-white/95 text-ink shadow-card transition hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/70"
           >
             <ZoomIn className="h-4 w-4" />
@@ -83,7 +85,7 @@ export function ProductGallery({ images, productName, overlay, className }: Prod
             <button
               type="button"
               onClick={() => go(-1)}
-              aria-label="Previous image"
+              aria-label={t('product.previousImage')}
               className="absolute left-2 top-1/2 inline-flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-white/95 text-ink shadow-card transition hover:bg-white sm:hidden"
             >
               <ChevronLeft className="h-4 w-4" />
@@ -91,7 +93,7 @@ export function ProductGallery({ images, productName, overlay, className }: Prod
             <button
               type="button"
               onClick={() => go(1)}
-              aria-label="Next image"
+              aria-label={t('product.nextImage')}
               className="absolute right-2 top-1/2 inline-flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-white/95 text-ink shadow-card transition hover:bg-white sm:hidden"
             >
               <ChevronRight className="h-4 w-4" />
@@ -103,7 +105,7 @@ export function ProductGallery({ images, productName, overlay, className }: Prod
       {list.length > 1 && (
         <ul
           className="flex gap-3 overflow-x-auto no-scrollbar sm:flex-col sm:overflow-visible"
-          aria-label="Product image thumbnails"
+          aria-label={t('product.thumbnails')}
         >
           {list.map((image, index) => (
             <li key={image.id}>
@@ -113,7 +115,7 @@ export function ProductGallery({ images, productName, overlay, className }: Prod
                   setActive(index)
                   setZoomed(false)
                 }}
-                aria-label={`Show image ${index + 1} of ${list.length}`}
+                aria-label={t('product.viewImage', { index: index + 1, total: list.length })}
                 aria-current={index === active}
                 className={cn(
                   'h-16 w-16 overflow-hidden rounded-lg border-2 transition-colors sm:h-20 sm:w-20',

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { SlidersHorizontal } from 'lucide-react'
 import type { Product, SortKey } from '@/types'
@@ -21,9 +22,12 @@ import { SmartImage } from '@/components/ui/SmartImage'
 import { PackageSearch } from 'lucide-react'
 import { PromoBanner } from '@/components/storefront/PromoBanner'
 import { useCatalogStore, useCategories } from '@/context/catalogStore'
-import { productService } from '@/services'
+import { categoryService, productService } from '@/services'
+import { formatNumber } from '@/lib/utils'
 import { isBannerLive, sortBanners } from '@/lib/banners'
 import { useBannerRotation } from '@/components/storefront/useBannerRotation'
+import { LoadError } from '@/components/ui/LoadError'
+import { CategoryGridSkeleton, ProductGridSkeleton } from '@/components/ui/Skeleton'
 
 const PAGE_SIZE = 12
 
@@ -40,9 +44,12 @@ function countActive(filters: ProductFilters) {
 
 /** Category listing: scoped filters, sorting and pagination for one category. */
 export default function CategoryDetailPage() {
+  const { t } = useTranslation()
   const { slug = '' } = useParams()
   const categories = useCategories()
   const banners = useCatalogStore((s) => s.banners)
+  const categoryLoadState = useCatalogStore((s) => s.categoryLoadState)
+  const categoryLoadError = useCatalogStore((s) => s.categoryLoadError)
   const category = categories.find((c) => c.slug === slug)
   const categoryBanners = useMemo(
     () => sortBanners(banners.filter((banner) => banner.placement === 'category' && isBannerLive(banner))),
@@ -59,6 +66,8 @@ export default function CategoryDetailPage() {
   const [total, setTotal] = useState(0)
   const [totalPages, setTotalPages] = useState(1)
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [retry, setRetry] = useState(0)
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [draft, setDraft] = useState<ProductFilters>(EMPTY_FILTERS)
 
@@ -82,15 +91,14 @@ export default function CategoryDetailPage() {
       })
       .then((result) => {
         if (cancelled) return
+        setLoadError(null)
         setItems(result.items)
         setTotal(result.total)
         setTotalPages(result.totalPages)
       })
-      .catch(() => {
+      .catch((error: unknown) => {
         if (cancelled) return
-        setItems([])
-        setTotal(0)
-        setTotalPages(1)
+        setLoadError(error instanceof Error ? error.message : 'Products could not be loaded. Please try again.')
       })
       .finally(() => {
         if (!cancelled) setLoading(false)
@@ -98,17 +106,40 @@ export default function CategoryDetailPage() {
     return () => {
       cancelled = true
     }
-  }, [slug, sort, page, filters])
+  }, [slug, sort, page, filters, retry])
 
   if (!category) {
+    if (categoryLoadState !== 'ready' && categoryLoadState !== 'error') {
+      return (
+        <div className="container-page py-8">
+          <CategoryGridSkeleton count={1} />
+          <div className="mt-8">
+            <ProductGridSkeleton count={8} />
+          </div>
+        </div>
+      )
+    }
+
+    if (categoryLoadState === 'error') {
+      return (
+        <div className="container-page py-16">
+          <LoadError
+            title={t('categories.loadError')}
+            message={categoryLoadError ?? t('errors.networkRetry')}
+            onRetry={() => void categoryService.listCategories({ status: 'active' }).catch(() => undefined)}
+          />
+        </div>
+      )
+    }
+
     return (
       <div className="container-page py-20">
         <EmptyState
           icon={<PackageSearch className="h-5 w-5" />}
-          title="Category not found"
-          description="We could not find that category. It may have been renamed or removed."
-          action={{ label: 'Browse all categories', to: '/categories' }}
-          secondaryAction={{ label: 'Shop everything', to: '/shop' }}
+          title={t('categories.notFound')}
+          description={t('categories.notFoundDescription')}
+          action={{ label: t('categories.browseAll'), to: '/categories' }}
+          secondaryAction={{ label: t('categories.shopEverything'), to: '/shop' }}
         />
       </div>
     )
@@ -127,7 +158,7 @@ export default function CategoryDetailPage() {
       {/* Category banner */}
       <div className="border-b border-ink-200 bg-sand-50">
         <div className="container-page py-8 sm:py-10">
-          <Breadcrumbs items={[{ label: 'Categories', to: '/categories' }, { label: category.name }]} />
+          <Breadcrumbs items={[{ label: t('categories.breadcrumb'), to: '/categories' }, { label: category.name }]} />
           <div className="mt-5 grid items-center gap-6 sm:grid-cols-[1fr_auto]">
             <div>
               <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{category.name}</h1>
@@ -135,7 +166,9 @@ export default function CategoryDetailPage() {
                 <p className="mt-2 max-w-2xl text-sm leading-relaxed text-ink-600">{category.description}</p>
               )}
               <p className="mt-3 text-sm text-ink-500">
-                {loading ? 'Loading products…' : `${total} product${total === 1 ? '' : 's'}`}
+                {loading
+                  ? t('categories.loading')
+                  : t('categories.count', { count: total, formattedCount: formatNumber(total) })}
               </p>
             </div>
             {category.imageUrl && (
@@ -152,10 +185,10 @@ export default function CategoryDetailPage() {
 
       {promoRotation.banner && (
         <PromoBanner
-          eyebrow="Featured"
+          eyebrow={t('categories.featured')}
           title={promoRotation.banner.title}
           subtitle={promoRotation.banner.subtitle ?? undefined}
-          buttonLabel={promoRotation.banner.buttonText ?? 'Shop Now'}
+          buttonLabel={promoRotation.banner.buttonText ?? t('home.hero.shopNow')}
           buttonHref={promoRotation.banner.targetUrl ?? '/shop'}
           imageUrl={promoRotation.banner.imageUrl ?? undefined}
           rotation={{
@@ -171,7 +204,7 @@ export default function CategoryDetailPage() {
 
       <div className="container-page py-8">
         <div className="grid gap-8 lg:grid-cols-[260px_1fr]">
-          <aside className="hidden lg:block" aria-label="Product filters">
+          <aside className="hidden lg:block" aria-label={t('shop.productFilters')}>
             <div className="sticky top-24">
               <FilterSidebar
                 filters={filters}
@@ -200,7 +233,7 @@ export default function CategoryDetailPage() {
                 className="lg:hidden"
               >
                 <SlidersHorizontal className="h-4 w-4" />
-                Filters
+                {t('shop.filters')}
                 {count > 0 && <Badge tone="dark" size="sm">{count}</Badge>}
               </Button>
               <div className="ml-auto">
@@ -208,15 +241,33 @@ export default function CategoryDetailPage() {
               </div>
             </div>
 
-            <ProductGrid
-              products={items}
-              loading={loading}
-              emptyTitle={`No ${category.name.toLowerCase()} match your filters`}
-              emptyDescription="Try widening your price range or clearing a filter."
-              emptyAction={{ label: 'Clear filters', onClick: () => setFilters(EMPTY_FILTERS) }}
-            />
+            {loadError && items.length === 0 ? (
+              <LoadError
+                title={t('errors.productsLoadTitle')}
+                message={loadError}
+                onRetry={() => setRetry((value) => value + 1)}
+              />
+            ) : (
+              <>
+                {loadError && (
+                  <LoadError
+                    className="mb-5"
+                    title={t('errors.productsRefreshTitle')}
+                    message={loadError}
+                    onRetry={() => setRetry((value) => value + 1)}
+                  />
+                )}
+                <ProductGrid
+                  products={items}
+                  loading={loading}
+                  emptyTitle={t('categories.noMatchTitle')}
+                  emptyDescription={t('categories.noMatchDescription')}
+                  emptyAction={{ label: t('categories.clearFilters'), onClick: () => setFilters(EMPTY_FILTERS) }}
+                />
+              </>
+            )}
 
-            {!loading && totalPages > 1 && (
+            {totalPages > 1 && (
               <Pagination
                 className="mt-10"
                 page={page}
@@ -231,9 +282,9 @@ export default function CategoryDetailPage() {
             )}
 
             <p className="mt-10 text-sm text-ink-500">
-              Looking for something else?{' '}
+              {t('categories.lookingForMore')}{' '}
               <Link to="/shop" className="font-medium text-ink underline-offset-2 hover:underline">
-                Browse the full catalogue
+                {t('categories.browseCatalogue')}
               </Link>
               .
             </p>
@@ -244,7 +295,7 @@ export default function CategoryDetailPage() {
       <Drawer
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
-        title={`Filter ${category.name}`}
+        title={t('categories.filterCategory', { category: category.name })}
         side="bottom"
         footer={
           <FilterDrawerFooter

@@ -1,5 +1,6 @@
 import { Outlet, useLocation } from 'react-router-dom'
 import { useEffect } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Header } from '@/components/navigation/Header'
 import { Footer } from '@/components/navigation/Footer'
 import { Toaster } from '@/components/ui/Toaster'
@@ -11,6 +12,7 @@ import { categoryService, catalogService } from '@/services'
  * Every shopper-facing route renders inside this layout.
  */
 export function StorefrontLayout() {
+  const { t } = useTranslation()
   const { pathname, hash } = useLocation()
 
   useEffect(() => {
@@ -41,7 +43,7 @@ export function StorefrontLayout() {
         href="#main"
         className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-[100] focus:rounded-lg focus:bg-ink focus:px-4 focus:py-2 focus:text-sm focus:text-white"
       >
-        Skip to content
+        {t('common.aria.skipToContent')}
       </a>
 
       <Header />

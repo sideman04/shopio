@@ -41,6 +41,8 @@ export interface ProductFormValues {
 interface CatalogState {
   products: Product[]
   categories: Category[]
+  categoryLoadState: 'idle' | 'loading' | 'ready' | 'error'
+  categoryLoadError: string | null
   coupons: Coupon[]
   banners: Banner[]
   reviews: Review[]
@@ -50,6 +52,7 @@ interface CatalogState {
   removeProduct: (id: number) => void
 
   setCategories: (categories: Category[]) => void
+  setCategoryLoadState: (state: 'idle' | 'loading' | 'ready' | 'error', error?: string | null) => void
   upsertCategory: (category: Category) => void
   removeCategory: (id: number) => void
 
@@ -81,6 +84,8 @@ function replaceById<T extends { id: number }>(items: T[], next: T): T[] {
 export const useCatalogStore = create<CatalogState>((set, get) => ({
   products: [],
   categories: [],
+  categoryLoadState: 'idle',
+  categoryLoadError: null,
   coupons: [],
   banners: [],
   reviews: [],
@@ -99,6 +104,10 @@ export const useCatalogStore = create<CatalogState>((set, get) => ({
 
   setCategories(categories) {
     set({ categories })
+  },
+
+  setCategoryLoadState(categoryLoadState, categoryLoadError = null) {
+    set({ categoryLoadState, categoryLoadError })
   },
 
   upsertCategory(category) {

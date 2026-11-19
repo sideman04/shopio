@@ -1,11 +1,14 @@
 import { useEffect } from 'react'
 import { BrowserRouter } from 'react-router-dom'
+import { MotionConfig } from 'motion/react'
 import { AppRoutes } from '@/app/router'
 import { bootstrap } from '@/app/bootstrap'
 import { InstallPrompt } from '@/components/pwa/InstallPrompt'
 import { NetworkStatus } from '@/components/pwa/NetworkStatus'
 import { CookieConsentManager } from '@/components/privacy/CookieConsentManager'
 import { CookieConsentProvider } from '@/context/CookieConsentContext'
+import { LanguageGate } from '@/components/i18n/LanguageGate'
+import { LanguageAnnouncer } from '@/components/i18n/LanguageAnnouncer'
 
 /**
  * Application root. Routes render immediately; session restoration and
@@ -18,12 +21,16 @@ export default function App() {
 
   return (
     <BrowserRouter>
-      <CookieConsentProvider>
-        <NetworkStatus />
-        <AppRoutes />
-        <InstallPrompt />
-        <CookieConsentManager />
-      </CookieConsentProvider>
+      <MotionConfig reducedMotion="user">
+        <CookieConsentProvider>
+          <NetworkStatus />
+          <AppRoutes />
+          <InstallPrompt />
+          <CookieConsentManager />
+          <LanguageGate />
+          <LanguageAnnouncer />
+        </CookieConsentProvider>
+      </MotionConfig>
     </BrowserRouter>
   )
 }

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import {
   AlertTriangle,
@@ -49,6 +50,7 @@ import { formatCurrency, formatDate, formatNumber } from '@/lib/utils'
  * figures stay in step with moderation performed elsewhere in the console.
  */
 export default function AdminOverviewPage() {
+  const { t } = useTranslation()
   const orders = useOrderStore((s) => s.orders)
   const products = useCatalogStore((s) => s.products)
   const reviews = useCatalogStore((s) => s.reviews)

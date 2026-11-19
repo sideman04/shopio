@@ -17,7 +17,7 @@
 const IS_DEV = new URL(self.location.href).searchParams.get('dev') === '1'
 // Bump this whenever the deployed demo data/adapter changes so installed PWAs
 // do not keep serving an older JavaScript bundle from the static cache.
-const VERSION = IS_DEV ? 'ragize-dev' : 'ragize-v6'
+const VERSION = IS_DEV ? 'ragize-dev' : 'ragize-v7'
 
 const STATIC_CACHE = `${VERSION}-static`
 const RUNTIME_CACHE = `${VERSION}-runtime`
@@ -353,7 +353,7 @@ function queueCacheWrite(cacheName, request, response, maxEntries, maxAge) {
 
       if (maxAge && clone.type !== 'opaque') {
         const headers = new Headers(clone.headers)
-        headers.set('X-Shopio-Cached-At', String(Date.now()))
+        headers.set('X-Ragize-Cached-At', String(Date.now()))
         cachedResponse = new Response(clone.body, {
           status: clone.status,
           statusText: clone.statusText,
@@ -378,7 +378,7 @@ async function freshApiResponse(cache, request) {
   const cached = await cache.match(request)
   if (!cached) return null
 
-  const cachedAt = Number(cached.headers.get('X-Shopio-Cached-At'))
+  const cachedAt = Number(cached.headers.get('X-Ragize-Cached-At'))
   if (!Number.isFinite(cachedAt) || Date.now() - cachedAt > API_MAX_AGE_MS) {
     await cache.delete(request)
     return null
@@ -402,7 +402,7 @@ function offlineApiResponse() {
       headers: {
         'Content-Type': 'application/json; charset=utf-8',
         'Cache-Control': 'no-store',
-        'X-Shopio-Offline': '1',
+        'X-Ragize-Offline': '1',
       },
     },
   )
