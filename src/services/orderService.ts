@@ -5,6 +5,7 @@ import { useCatalogStore } from '@/context/catalogStore'
 import { useOrderStore } from '@/context/orderStore'
 import { api } from './apiClient'
 import { mapOrder, mapRefund, paginate } from './mappers'
+import { trackBehavior } from './behaviorTrackingService'
 
 /**
  * Order service — customer `/orders`, seller `/sellers/orders` and admin
@@ -81,6 +82,11 @@ export async function getAdminOrder(id: number) {
   return getOrder(id, 'admin')
 }
 
+function productsCategoryId(productId: number | null): number | null {
+  if (productId === null) return null
+  return useCatalogStore.getState().products.find((product) => product.id === productId)?.categoryId ?? null
+}
+
 export interface CreateOrderPayload {
   addressId?: number
   customerName?: string
@@ -99,6 +105,7 @@ export interface CreateOrderPayload {
   paymentProvider?: string
   paymentMethod?: string
   customerNote?: string
+  rewardPoints?: number
 }
 
 export interface CreateOrderResult {
@@ -119,6 +126,7 @@ export async function createOrder(payload: CreateOrderPayload): Promise<CreateOr
     customer_phone: payload.customerPhone,
     coupon_code: payload.couponCode || null,
     customer_note: payload.customerNote || null,
+    reward_points: payload.rewardPoints ?? 0,
     payment_provider: payload.paymentProvider ?? 'sandbox',
     payment_method: payload.paymentMethod ?? null,
   }
@@ -144,6 +152,13 @@ export async function createOrder(payload: CreateOrderPayload): Promise<CreateOr
   const order = mapOrder(response.data.order)
   useOrderStore.getState().upsertOrder(order)
   useCartStore.getState().clear()
+  order.items.forEach((item) => {
+    trackBehavior({
+      event_type: 'purchase',
+      product_id: item.productId ?? undefined,
+      category_id: productsCategoryId(item.productId),
+    })
+  })
 
   // The server decremented inventory inside its transaction; refresh cached
   // stock lazily when the shopper next opens the product.

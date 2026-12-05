@@ -36,8 +36,7 @@ export interface User {
 
 export interface AuthSession {
   user: User
-  token: string
-  /** Unix ms. Tokens expire after a while. */
+  /** Unix ms. The server may extend the idle expiry while the user is active. */
   expiresAt: number
 }
 

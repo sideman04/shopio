@@ -28,6 +28,7 @@ import { homeRouteForRole, useActiveRole, useAuthStore, useIsAuthenticated } fro
 import { toast } from '@/context/uiStore'
 import { useCategories } from '@/context/catalogStore'
 import { LanguageSwitcher } from '@/components/i18n/LanguageSwitcher'
+import { errorMessage } from '@/services/apiClient'
 
 const NAV = [
   { key: 'home', to: '/' },
@@ -75,9 +76,13 @@ export function Header() {
     return () => window.removeEventListener('scroll', onScroll)
   }, [])
 
-  const handleLogout = () => {
-    void logout()
-    toast.success(t('common.toasts.signedOutTitle'), t('common.toasts.signedOutDescription'))
+  const handleLogout = async () => {
+    try {
+      await logout()
+      toast.success(t('common.toasts.signedOutTitle'), t('common.toasts.signedOutDescription'))
+    } catch (error) {
+      toast.error('Could not sign out', errorMessage(error))
+    }
   }
 
   return (

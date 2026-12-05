@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Heart, ShoppingCart, Trash2 } from 'lucide-react'
+import { Heart, Share2, ShoppingCart, Trash2 } from 'lucide-react'
 import { ProductGrid } from '@/components/products/ProductGrid'
 import { Breadcrumbs } from '@/components/ui/Breadcrumbs'
 import { Button } from '@/components/ui/Button'
@@ -105,6 +105,15 @@ export default function WishlistPage() {
                 <Button onClick={addAllToCart}>
                   <ShoppingCart className="h-4 w-4" />
                   {t('wishlist.addAll')}
+                </Button>
+                <Button variant="outline" onClick={async () => {
+                  const url = new URL('/wishlist', window.location.origin)
+                  entries.forEach((entry) => url.searchParams.append('product', String(entry.productId)))
+                  if (navigator.share) await navigator.share({ title: 'My RAGIZE wishlist', url: url.toString() })
+                  else await navigator.clipboard.writeText(url.toString())
+                  toast.success('Wishlist link ready', 'The share link is available for this wishlist.')
+                }}>
+                  <Share2 className="h-4 w-4" /> Share
                 </Button>
                 <Button variant="outline" onClick={() => setConfirmClear(true)}>
                   <Trash2 className="h-4 w-4" />

@@ -42,6 +42,22 @@ export async function submitReview(input: ReviewInput): Promise<Review> {
   return review
 }
 
+export async function updateReview(reviewId: number, input: Omit<ReviewInput, 'productId' | 'orderItemId'>): Promise<Review> {
+  const response = await api.patch<Record<string, unknown>>(`/reviews/${reviewId}`, {
+    rating: input.rating,
+    title: input.title || null,
+    review_text: input.reviewText || null,
+  })
+  const review = mapReview(response.data)
+  useCatalogStore.getState().upsertReview(review)
+  return review
+}
+
+export async function deleteReview(reviewId: number): Promise<void> {
+  await api.delete<null>(`/reviews/${reviewId}`)
+  useCatalogStore.getState().removeReview(reviewId)
+}
+
 export async function replyToReview(reviewId: number, reply: string): Promise<Review> {
   const response = await api.post<Record<string, unknown>>(`/sellers/reviews/${reviewId}/reply`, { reply })
   const review = mapReview(response.data)

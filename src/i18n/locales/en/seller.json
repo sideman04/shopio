@@ -381,7 +381,6 @@
     "productNameMin": "Use at least 3 characters",
     "categoryRequired": "Choose a category",
     "conditionRequired": "Select a condition",
-    "skuRequired": "A SKU is required",
     "shortDescriptionRequired": "A short description is required",
     "shortDescriptionMax": "Keep it under {{max}} characters",
     "descriptionRequired": "A full description is required",

@@ -21,8 +21,8 @@ const categories = [
   },
   {
     key: 'marketing',
-    title: 'Marketing',
-    description: 'Allows advertising personalisation and measurement of our marketing campaigns.',
+    title: 'Personalization',
+    description: 'Remembers shopping interests and provides relevant product recommendations. Marketing networks are not used.',
   },
 ] as const
 

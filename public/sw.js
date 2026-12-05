@@ -15,9 +15,8 @@
  */
 
 const IS_DEV = new URL(self.location.href).searchParams.get('dev') === '1'
-// Bump this whenever the deployed demo data/adapter changes so installed PWAs
-// do not keep serving an older JavaScript bundle from the static cache.
-const VERSION = IS_DEV ? 'ragize-dev' : 'ragize-v7'
+// Bump this when shipping changes that must invalidate installed PWA caches.
+const VERSION = IS_DEV ? 'ragize-dev' : 'ragize-v9'
 
 const STATIC_CACHE = `${VERSION}-static`
 const RUNTIME_CACHE = `${VERSION}-runtime`
@@ -32,11 +31,12 @@ const PRECACHE_URLS = [
   '/',
   '/index.html',
   '/manifest.json',
-  '/favicon.svg',
-  '/icons/icon-192x192.png',
-  '/icons/icon-512x512.png',
-  '/icons/icon-maskable-512x512.png',
-  '/icons/apple-touch-icon.png',
+  '/precache-manifest.json',
+  '/logo.png?v=20261122',
+  '/icons/icon-192x192.png?v=20261122',
+  '/icons/icon-512x512.png?v=20261122',
+  '/icons/icon-maskable-512x512.png?v=20261122',
+  '/icons/apple-touch-icon.png?v=20261122',
 ]
 
 const STATIC_DESTINATIONS = new Set(['style', 'script', 'font', 'manifest'])
@@ -46,48 +46,31 @@ const STATIC_DESTINATIONS = new Set(['style', 'script', 'font', 'manifest'])
 /* -------------------------------------------------------------------------- */
 
 /**
- * Cache the shell plus the hashed JS/CSS bundles referenced by index.html.
- * Vite fingerprints those filenames, so they are discovered at install time
- * instead of being hard-coded here.
+ * Cache the app shell and every built JS/CSS chunk, including lazy routes.
  */
 async function precacheAppShell() {
   const cache = await caches.open(STATIC_CACHE)
 
-  await Promise.all(
-    PRECACHE_URLS.map(async (url) => {
-      try {
-        await cache.add(url)
-      } catch (error) {
-        console.warn('[RAGIZE SW] Could not precache:', url, error)
-      }
-    }),
-  )
+  await Promise.all(PRECACHE_URLS.map((url) => cache.add(url)))
 
-  const response = await fetch('/index.html', { cache: 'reload' })
-  if (!response.ok) return
-
-  const html = await response.clone().text()
-  await cache.put('/index.html', response.clone())
-
-  await Promise.all(
-    extractBuildAssets(html).map(async (assetUrl) => {
-      try {
-        await cache.add(assetUrl)
-      } catch (error) {
-        console.warn('[RAGIZE SW] Could not precache asset:', assetUrl, error)
-      }
-    }),
-  )
-}
-
-function extractBuildAssets(html) {
-  const assets = new Set()
-  const pattern = /(?:src|href)="(\/assets\/[^"]+\.(?:js|css))"/g
-  let match
-  while ((match = pattern.exec(html)) !== null) {
-    assets.add(match[1])
+  const response = await fetch('/precache-manifest.json', { cache: 'reload' })
+  if (!response.ok) {
+    throw new Error(`PWA precache manifest request failed with HTTP ${response.status}.`)
   }
-  return [...assets]
+
+  const manifest = await response.json()
+  if (!manifest || !Array.isArray(manifest.assets) || manifest.assets.length === 0) {
+    throw new Error('PWA precache manifest did not contain any assets.')
+  }
+
+  const assets = manifest.assets.filter(
+    (asset) => typeof asset === 'string' && /^\/assets\/[A-Za-z0-9._/-]+\.(?:js|css)$/.test(asset),
+  )
+  if (assets.length !== manifest.assets.length) {
+    throw new Error('PWA precache manifest contained an invalid asset path.')
+  }
+
+  await Promise.all(assets.map((asset) => cache.add(asset)))
 }
 
 /* -------------------------------------------------------------------------- */
@@ -100,13 +83,7 @@ self.addEventListener('install', (event) => {
     return
   }
 
-  event.waitUntil(
-    precacheAppShell()
-      .catch((error) => {
-        console.warn('[RAGIZE SW] App-shell precache failed:', error)
-      })
-      .then(() => self.skipWaiting()),
-  )
+  event.waitUntil(precacheAppShell().then(() => self.skipWaiting()))
 })
 
 self.addEventListener('activate', (event) => {
@@ -165,10 +142,14 @@ self.addEventListener('fetch', (event) => {
     return
   }
 
-  // Same-origin build assets, styles, fonts and manifest.
+  // Keep the brand assets in the app-shell cache so the installed app can
+  // display its own logo while offline.
   if (
     isSameOrigin(url) &&
-    (STATIC_DESTINATIONS.has(request.destination) || url.pathname.startsWith('/assets/'))
+    (STATIC_DESTINATIONS.has(request.destination) ||
+      url.pathname === '/logo.png' ||
+      url.pathname.startsWith('/icons/') ||
+      url.pathname.startsWith('/assets/'))
   ) {
     event.respondWith(cacheFirst(event, request, STATIC_CACHE))
     return

@@ -1,0 +1,53 @@
+{
+  "id": "/",
+  "name": "RAGIZE — Modern Marketplace",
+  "short_name": "RAGIZE",
+  "description": "Shop furniture, electronics, fashion, decor and accessories from verified Tanzanian sellers.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "background_color": "#ffffff",
+  "theme_color": "#111111",
+  "lang": "en",
+  "dir": "ltr",
+  "categories": ["shopping", "business"],
+  "prefer_related_applications": false,
+  "icons": [
+    {
+      "src": "/icons/icon-192x192.png?v=20261122",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512x512.png?v=20261122",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable-512x512.png?v=20261122",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Browse RAGIZE products",
+      "short_name": "Shop",
+      "url": "/shop"
+    },
+    {
+      "name": "Track RAGIZE orders",
+      "short_name": "Orders",
+      "url": "/account/orders"
+    },
+    {
+      "name": "Sell on RAGIZE",
+      "short_name": "Sell",
+      "url": "/sell"
+    }
+  ]
+}

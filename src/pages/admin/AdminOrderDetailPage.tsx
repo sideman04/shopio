@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { DocumentPreview } from '@/components/common/DocumentPreview'
 import { Link, useParams } from 'react-router-dom'
 import { MoreHorizontal, Printer, StickyNote, Truck } from 'lucide-react'
 import {
@@ -72,6 +73,7 @@ export default function AdminOrderDetailPage() {
   const [noteOpen, setNoteOpen] = useState(false)
   const [noteText, setNoteText] = useState('')
   const [refundOpen, setRefundOpen] = useState(false)
+  const [documentOpen, setDocumentOpen] = useState(false)
   const [refundAmount, setRefundAmount] = useState('')
   const [refundReason, setRefundReason] = useState(REFUND_REASONS[0])
   const [busy, setBusy] = useState(false)
@@ -150,6 +152,13 @@ export default function AdminOrderDetailPage() {
 
   return (
     <div className="space-y-6">
+      <DocumentPreview
+        open={documentOpen}
+        title="Platform order invoice preview"
+        path={`/admin/orders/${order.id}/invoice`}
+        filename={`ragize-platform-invoice-${order.orderNumber}.pdf`}
+        onClose={() => setDocumentOpen(false)}
+      />
       <div>
         <Breadcrumbs
           items={[
@@ -179,6 +188,9 @@ export default function AdminOrderDetailPage() {
                     }))}
                   />
                 )}
+                <Button variant="outline" onClick={() => setDocumentOpen(true)}>
+                  <Printer className="h-4 w-4" /> Invoice
+                </Button>
                 {order.paymentStatus !== 'paid' && order.paymentStatus !== 'refunded' && (
                   <Button variant="outline" onClick={markPaid}>
                     Mark as paid

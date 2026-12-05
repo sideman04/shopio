@@ -1,6 +1,6 @@
 import type { AuthSession, User } from '@/types'
 import { useAuthStore, type RegisterInput } from '@/context/authStore'
-import { api, errorMessage, setAuthToken } from './apiClient'
+import { ApiError, api, errorMessage, setAuthToken } from './apiClient'
 import { mapUser } from './mappers'
 import { LOCAL_DEMO } from './localDemo'
 
@@ -9,16 +9,30 @@ import { LOCAL_DEMO } from './localDemo'
  *
  * Talks to the real `/auth` API. The server owns credentials, hashing, rate
  * limiting and session revocation; nothing here validates a password locally.
- * A successful sign-in sets an HttpOnly cookie *and* returns a short-lived
- * bearer token, which is kept in memory only.
+ * A successful production sign-in sets an HttpOnly cookie. Local demo mode
+ * uses an in-memory mock token.
  */
 
 interface AuthPayload {
   user: User
+  /** Present only in local demo mode; production sessions are cookie-only. */
   token?: string | null
-  csrfToken?: string | null
   expiresAt?: string | null
   verificationRequired?: boolean
+  verification_required?: boolean
+}
+
+export interface RegistrationResult {
+  user: User
+  session: AuthSession | null
+  verificationRequired: boolean
+}
+
+const PENDING_VERIFICATION_EMAIL_KEY = 'ragize.pending-verification-email'
+let sessionRestoreGeneration = 0
+
+function invalidateSessionRestore(): void {
+  sessionRestoreGeneration += 1
 }
 
 export interface LoginResult {
@@ -27,9 +41,11 @@ export interface LoginResult {
 }
 
 function applyAuthPayload(payload: AuthPayload): LoginResult {
+  invalidateSessionRestore()
   const user = mapUser(payload.user as unknown as Record<string, unknown>)
-  setAuthToken(payload.token ?? null)
-  useAuthStore.getState().setSession(user, payload.token ?? null, payload.expiresAt ?? null)
+  const demoToken = LOCAL_DEMO ? payload.token ?? null : null
+  setAuthToken(demoToken)
+  useAuthStore.getState().setSession(user, payload.expiresAt ?? null)
   const session = useAuthStore.getState().session
   if (!session) throw new Error('The server did not return a session.')
   return { session, user }
@@ -51,7 +67,8 @@ export async function login(email: string, password: string): Promise<LoginResul
   }
 }
 
-export async function register(input: RegisterInput) {
+
+export async function register(input: RegisterInput): Promise<RegistrationResult> {
   const store = useAuthStore.getState()
   store.setLoading(true)
   store.clearError()
@@ -65,72 +82,143 @@ export async function register(input: RegisterInput) {
       accept_terms: 1,
       phone: input.phone || null,
       store_name: input.storeName || null,
+      store_description: input.storeDescription || null,
       business_category: input.businessCategory || null,
+      contact_phone: input.storeName ? input.phone || null : null,
+      region_id: input.regionId ?? null,
+      city_id: input.cityId ?? null,
+      address: input.address || null,
     })
 
-    if (response.data?.user) {
-      return applyAuthPayload(response.data)
+    // Demo mode returns its mock token; production establishes a cookie session.
+    const sessionCreated = LOCAL_DEMO
+      ? Boolean(response.data?.token)
+      : Boolean(response.data?.expiresAt)
+    if (response.data?.user && sessionCreated) {
+      const { user, session } = applyAuthPayload(response.data)
+      return { user, session, verificationRequired: false }
     }
 
-    // Registration succeeded but the account may require verification before a
-    // session is issued. Return the user without pretending to be signed in.
-    useAuthStore.getState().setLoading(false)
-    return { user: mapUser(response.data?.user as unknown as Record<string, unknown>), session: null }
+    // Email verification is required; no authenticated session exists yet.
+    invalidateSessionRestore()
+    setAuthToken(null)
+    useAuthStore.getState().clearSession()
+
+    if (!response.data?.user) {
+      throw new Error('The server did not return the registered user.')
+    }
+
+    return {
+      user: mapUser(response.data.user as unknown as Record<string, unknown>),
+      session: null,
+      verificationRequired:
+        response.data.verificationRequired ?? response.data.verification_required ?? true,
+    }
   } catch (error) {
-    useAuthStore.getState().setLoading(false)
-    useAuthStore.getState().setError(errorMessage(error, 'We could not create your account.'))
+    useAuthStore.getState().setError(
+      errorMessage(error, 'We could not create your account.'),
+    )
     throw error
+  } finally {
+    useAuthStore.getState().setLoading(false)
+  }
+}
+
+export function rememberPendingVerificationEmail(email: string): void {
+  try {
+    window.sessionStorage.setItem(PENDING_VERIFICATION_EMAIL_KEY, email)
+  } catch {
+    // Navigation state still carries the address if session storage is unavailable.
+  }
+}
+
+export function pendingVerificationEmail(): string {
+  try {
+    return window.sessionStorage.getItem(PENDING_VERIFICATION_EMAIL_KEY) ?? ''
+  } catch {
+    return ''
+  }
+}
+
+export function clearPendingVerificationEmail(): void {
+  try {
+    window.sessionStorage.removeItem(PENDING_VERIFICATION_EMAIL_KEY)
+  } catch {
+    // The address is only a convenience for the current browser session.
   }
 }
 
 export async function logout() {
-  try {
-    await api.post<null>('/auth/logout')
-  } catch {
-    // The local session is cleared regardless: an expired cookie is already
-    // unusable, and a network failure must not trap the user in the app.
-  } finally {
-    setAuthToken(null)
-    useAuthStore.getState().clearSession()
-  }
-}
-
-/** The server sets a readable CSRF cookie alongside the HttpOnly session. */
-function hasSessionCookieHint(): boolean {
-  if (typeof document === 'undefined') return false
-  return document.cookie.split(';').some((part) => part.trim().startsWith('shopio_csrf='))
+  invalidateSessionRestore()
+  await useAuthStore.getState().logout()
 }
 
 /** Restore the cookie-backed session at application boot. */
 export async function me(): Promise<User | null> {
+  const restoreGeneration = sessionRestoreGeneration
+  useAuthStore.getState().beginRestore()
+
   if (LOCAL_DEMO) {
     try {
-      const response = await api.get<AuthPayload>('/auth/me')
-      if (!response.data) { useAuthStore.getState().clearSession(); useAuthStore.getState().markInitialized(); return null }
+      const response = await api.get<AuthPayload>('/auth/me', { anonymous: true })
+      if (restoreGeneration !== sessionRestoreGeneration) {
+        return currentUser()
+      }
+      if (!response.data) {
+        useAuthStore.getState().clearSession()
+        return null
+      }
       const user = mapUser(response.data as unknown as Record<string, unknown>)
-      useAuthStore.getState().setSession(user, 'local-demo-token', null)
+      useAuthStore.getState().setSession(user, null)
       return user
-    } catch { useAuthStore.getState().clearSession(); return null } finally { useAuthStore.getState().markInitialized() }
-  }
-  // Anonymous visitors have no session cookie. Skipping the probe avoids a
-  // needless 401 (and an offline request) on every first load.
-  if (!hasSessionCookieHint()) {
-    useAuthStore.getState().clearSession()
-    useAuthStore.getState().markInitialized()
-    return null
+    } catch (error) {
+      if (restoreGeneration !== sessionRestoreGeneration) {
+        return currentUser()
+      }
+      if (error instanceof ApiError && error.status === 401) {
+        useAuthStore.getState().clearSession()
+      } else {
+        useAuthStore.getState().setRestoreUnavailable(
+          errorMessage(error, 'We could not check your session. Check your connection and try again.'),
+        )
+      }
+      return null
+    } finally {
+      if (restoreGeneration === sessionRestoreGeneration) {
+        useAuthStore.getState().markInitialized()
+      }
+    }
   }
 
   try {
-    const response = await api.get<Record<string, unknown>>('/auth/me')
+    // The server-managed HttpOnly cookie is authoritative; the readable CSRF
+    // cookie is not an authentication credential and has a deployment-specific name.
+    const response = await api.get<Record<string, unknown>>('/auth/me', {
+      anonymous: true,
+      skipUnauthorizedHandler: true,
+    })
+    if (restoreGeneration !== sessionRestoreGeneration) {
+      return currentUser()
+    }
     const user = mapUser(response.data)
-    const current = useAuthStore.getState().session
-    useAuthStore.getState().setSession(user, current?.token ?? null, null)
+    useAuthStore.getState().setSession(user, null)
     return user
-  } catch {
-    useAuthStore.getState().clearSession()
+  } catch (error) {
+    if (restoreGeneration !== sessionRestoreGeneration) {
+      return currentUser()
+    }
+    if (error instanceof ApiError && error.status === 401) {
+      useAuthStore.getState().clearSession()
+    } else {
+      useAuthStore.getState().setRestoreUnavailable(
+        errorMessage(error, 'We could not check your session. Check your connection and try again.'),
+      )
+    }
     return null
   } finally {
-    useAuthStore.getState().markInitialized()
+    if (restoreGeneration === sessionRestoreGeneration) {
+      useAuthStore.getState().markInitialized()
+    }
   }
 }
 
@@ -150,6 +238,7 @@ export async function requestPasswordReset(email: string) {
 }
 
 export async function resetPassword(token: string, password: string, passwordConfirmation: string) {
+  invalidateSessionRestore()
   const response = await api.post<null>('/auth/reset-password', {
     token,
     password,
@@ -170,6 +259,16 @@ export async function changePassword(
     password,
     password_confirmation: passwordConfirmation,
   })
+  return { message: response.message }
+}
+
+export async function deleteAccount(password: string): Promise<{ message: string }> {
+  const response = await api.post<null>('/auth/delete-account', {
+    password,
+    confirmation: 'DELETE',
+  })
+  setAuthToken(null)
+  useAuthStore.getState().clearSession()
   return { message: response.message }
 }
 

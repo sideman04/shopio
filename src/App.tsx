@@ -9,6 +9,7 @@ import { CookieConsentManager } from '@/components/privacy/CookieConsentManager'
 import { CookieConsentProvider } from '@/context/CookieConsentContext'
 import { LanguageGate } from '@/components/i18n/LanguageGate'
 import { LanguageAnnouncer } from '@/components/i18n/LanguageAnnouncer'
+import { RouteSeo } from '@/components/seo/RouteSeo'
 
 /**
  * Application root. Routes render immediately; session restoration and
@@ -23,6 +24,7 @@ export default function App() {
     <BrowserRouter>
       <MotionConfig reducedMotion="user">
         <CookieConsentProvider>
+          <RouteSeo />
           <NetworkStatus />
           <AppRoutes />
           <InstallPrompt />

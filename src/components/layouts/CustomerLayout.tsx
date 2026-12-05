@@ -8,6 +8,7 @@ import {
   Package,
   ShieldCheck,
   Star,
+  Trophy,
 } from 'lucide-react'
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute'
 import { DashboardShell, type NavGroup } from './DashboardShell'
@@ -24,6 +25,7 @@ const NAV = [
       { labelKey: 'myOrders', to: '/account/orders', icon: Package },
       { labelKey: 'wishlist', to: '/account/wishlist', icon: Heart },
       { labelKey: 'myReviews', to: '/account/reviews', icon: Star },
+      { labelKey: 'rewards', to: '/account/rewards', icon: Trophy },
     ],
   },
   {

@@ -244,3 +244,4 @@ Product photography is loaded from Unsplash and the backend media directory; a b
 shown if an image fails. Payments use the local sandbox provider — no real charge is made. Email
 delivery is written to the backend log unless SMTP is configured.
 # RAGIZE
+

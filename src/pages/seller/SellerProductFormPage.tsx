@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
@@ -41,7 +41,9 @@ import {
 } from '@/context'
 import { toast } from '@/context/uiStore'
 import { sellerService } from '@/services'
+import { errorMessage } from '@/services/apiClient'
 import { uploadImage } from '@/services/uploadService'
+import { UniversalImagePicker } from '@/components/common/UniversalImagePicker'
 import { PHOTOS, imgCard } from '@/content/images'
 import type { ConditionType, Product, ProductStatus } from '@/types'
 import { cn, discountPercent, formatCurrency, slugify } from '@/lib/utils'
@@ -94,7 +96,9 @@ export default function SellerProductFormPage() {
   const [options, setOptions] = useState<OptionDraft[]>([])
   const [imageUrlInput, setImageUrlInput] = useState('')
   const [saving, setSaving] = useState(false)
+  const submittedRef = useRef(false)
   const [previewOpen, setPreviewOpen] = useState(false)
+  const [cameraOpen, setCameraOpen] = useState(false)
 
   const defaultValues = useMemo<FormValues>(
     () => ({
@@ -191,7 +195,6 @@ export default function SellerProductFormPage() {
       shortDescriptionValue.trim().length > 10,
       (watch('description') ?? '').trim().length > 20,
       priceValue > 0,
-      (watch('sku') ?? '').trim().length > 0,
       images.length > 0,
     ]
     return Math.round((checks.filter(Boolean).length / checks.length) * 100)
@@ -271,7 +274,7 @@ export default function SellerProductFormPage() {
     variants: variantPreview.map((variant, index) => ({
       id: index,
       productId: -1,
-      sku: `${watch('sku') || 'SKU'}-${index + 1}`,
+      sku: watch('sku')?.trim() ? `${watch('sku')}-${index + 1}` : 'Auto-generated',
       variantName: variant.name,
       price: variant.price,
       compareAtPrice: compareAtValue > priceValue ? compareAtValue : null,
@@ -292,6 +295,7 @@ export default function SellerProductFormPage() {
 
   const save = (status: ProductStatus) => {
     void handleSubmit(async (values) => {
+      if (submittedRef.current) return
       if (images.length === 0) {
         toast.error('At least one image is required', 'Add a product photo before saving.')
         return
@@ -320,6 +324,7 @@ export default function SellerProductFormPage() {
         sellerId: sellerId ?? 0,
       }
 
+      submittedRef.current = true
       setSaving(true)
       try {
         if (isEdit && product) {
@@ -330,7 +335,10 @@ export default function SellerProductFormPage() {
           toast.success('Product created', values.name.trim())
         }
         navigate('/seller/products')
+      } catch (error) {
+        toast.error('Could not save product', errorMessage(error))
       } finally {
+        submittedRef.current = false
         setSaving(false)
       }
     })()
@@ -352,16 +360,6 @@ export default function SellerProductFormPage() {
           <>
             <Button variant="outline" to="/seller/products">
               Cancel
-            </Button>
-            <Button variant="outline" onClick={() => setPreviewOpen(true)}>
-              <Eye className="h-4 w-4" aria-hidden="true" />
-              Preview
-            </Button>
-            <Button onClick={() => save('draft')} loading={saving} variant="secondary">
-              Save draft
-            </Button>
-            <Button onClick={() => save(statusValue === 'active' ? 'active' : statusValue)} loading={saving}>
-              {primaryLabel}
             </Button>
           </>
         }
@@ -408,10 +406,10 @@ export default function SellerProductFormPage() {
                 {...register('conditionType', { required: 'Select a condition' })}
               />
               <Input
-                label="SKU"
+                label="SKU (optional)"
                 placeholder="e.g. MAV-SOFA-3S"
                 error={errors.sku?.message}
-                {...register('sku', { required: 'A SKU is required' })}
+                {...register('sku')}
               />
               <div className="sm:col-span-2">
                 <Textarea
@@ -420,7 +418,6 @@ export default function SellerProductFormPage() {
                   placeholder="A one-line summary shown on product cards."
                   error={errors.shortDescription?.message}
                   {...register('shortDescription', {
-                    required: 'A short description is required',
                     maxLength: { value: SHORT_DESC_MAX, message: `Keep it under ${SHORT_DESC_MAX} characters` },
                   })}
                 />
@@ -439,10 +436,7 @@ export default function SellerProductFormPage() {
                 rows={5}
                 placeholder="Describe materials, dimensions and what is included."
                 error={errors.description?.message}
-                {...register('description', {
-                  required: 'A full description is required',
-                  minLength: { value: 20, message: 'Please write at least 20 characters' },
-                })}
+                {...register('description')}
               />
             </CardBody>
           </Card>
@@ -530,6 +524,20 @@ export default function SellerProductFormPage() {
                 onFiles={async (files) => {
                   const uploaded = await Promise.all(files.map((file) => uploadImage(file)))
                   setImages((prev) => [...prev, ...uploaded.map((image) => image.url)])
+                }}
+              />
+              <div className="flex justify-end">
+                <Button type="button" variant="outline" onClick={() => setCameraOpen(true)}>
+                  <ImagePlus className="h-4 w-4" /> Take photo
+                </Button>
+              </div>
+              <UniversalImagePicker
+                open={cameraOpen}
+                onClose={() => setCameraOpen(false)}
+                multiple
+                onFiles={async (files) => {
+                  const uploaded = await Promise.all(files.map((file) => uploadImage(file, 'camera')))
+                  setImages((previous) => [...previous, ...uploaded.map((image) => image.url)])
                 }}
               />
 
@@ -789,6 +797,19 @@ export default function SellerProductFormPage() {
           </Button>
         </aside>
       </form>
+
+      <div className="sticky bottom-3 z-20 ml-auto flex w-full flex-col-reverse gap-3 rounded-xl border border-ink-200 bg-white/95 p-3 shadow-lift backdrop-blur sm:w-auto sm:flex-row sm:items-center lg:max-w-md">
+        <Button variant="secondary" onClick={() => save('draft')} loading={saving} fullWidth>
+          Save draft
+        </Button>
+        <Button
+          onClick={() => save(statusValue === 'active' ? 'active' : statusValue)}
+          loading={saving}
+          fullWidth
+        >
+          {primaryLabel}
+        </Button>
+      </div>
 
       {/* Preview modal */}
       <Modal

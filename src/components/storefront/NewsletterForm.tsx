@@ -4,13 +4,11 @@ import { Mail } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
 import { toast } from '@/context/uiStore'
-import { accountService } from '@/services'
-import { errorMessage } from '@/services/apiClient'
+import { api, errorMessage } from '@/services/apiClient'
 import { isEmail } from '@/lib/utils'
 
 /**
- * Newsletter sign-up. Submissions are recorded through the support intake so
- * they reach the team's inbox rather than being dropped on the client.
+ * Newsletter sign-up. Campaign messages are sent only to opted-in subscribers.
  */
 export function NewsletterForm({ className }: { className?: string }) {
   const { t } = useTranslation()
@@ -27,12 +25,10 @@ export function NewsletterForm({ className }: { className?: string }) {
     setError(undefined)
     setLoading(true)
     try {
-      await accountService.submitSupport({
-        name: 'Newsletter subscriber',
-        email: email.trim(),
-        subject: 'Newsletter subscription',
-        message: 'Please add this address to the RAGIZE newsletter.',
-      })
+      await api.post<{ email: string; subscribed: boolean }>(
+        '/newsletter/subscribe',
+        { email: email.trim() },
+      )
       setEmail('')
       toast.success(t('toast.subscribed.title'), t('toast.subscribed.description'))
     } catch (err) {

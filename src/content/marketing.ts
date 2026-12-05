@@ -6,16 +6,6 @@
  * always fetched from the API.
  */
 
-/** Business categories offered when a seller describes their store. */
-export const businessCategories = [
-  'Furniture & Home',
-  'Electronics & Appliances',
-  'Fashion & Apparel',
-  'Home Decor & Lighting',
-  'Accessories & Lifestyle',
-  'Other',
-]
-
 /** Couriers a seller can nominate when fulfilling an order. */
 export const shippingCarriers = ['RAGIZE Express', 'Coastal Freight', 'Nationwide Couriers']
 

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { Download, LifeBuoy, Package, RotateCcw, Star, XCircle } from 'lucide-react'
+import { DocumentPreview } from '@/components/common/DocumentPreview'
 import type { Order } from '@/types'
 import {
   Alert,
@@ -45,6 +46,7 @@ export default function AccountOrderDetailPage() {
 
   const [cancelOpen, setCancelOpen] = useState(false)
   const [cancelling, setCancelling] = useState(false)
+  const [documentOpen, setDocumentOpen] = useState<'invoice' | 'packing' | null>(null)
 
   const notFound = (
     <EmptyState
@@ -135,16 +137,11 @@ export default function AccountOrderDetailPage() {
             <Button variant="secondary" onClick={handleBuyAgain}>
               <RotateCcw className="h-4 w-4" /> Buy again
             </Button>
-            <Button
-              variant="outline"
-              onClick={() =>
-                toast.info(
-                  'Request an invoice',
-                  'Contact support with your order number and we will email a VAT invoice.',
-                )
-              }
-            >
-              <Download className="h-4 w-4" /> Download invoice
+            <Button variant="outline" onClick={() => setDocumentOpen('invoice')}>
+              <Download className="h-4 w-4" /> Invoice
+            </Button>
+            <Button variant="outline" onClick={() => setDocumentOpen('packing')}>
+              <Package className="h-4 w-4" /> Packing slip
             </Button>
             {canCancel && (
               <Button variant="danger" onClick={() => setCancelOpen(true)}>
@@ -153,6 +150,14 @@ export default function AccountOrderDetailPage() {
             )}
           </>
         }
+      />
+
+      <DocumentPreview
+        open={documentOpen !== null}
+        title={documentOpen === 'packing' ? 'Packing slip preview' : 'Tax invoice preview'}
+        path={documentOpen === 'packing' ? `/orders/${order.id}/packing-slip` : `/orders/${order.id}/invoice`}
+        filename={`ragize-${documentOpen === 'packing' ? 'packing-slip' : 'invoice'}-${order.orderNumber}.pdf`}
+        onClose={() => setDocumentOpen(null)}
       />
 
       <Card>

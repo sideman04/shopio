@@ -333,6 +333,9 @@ async function handleLocalRequest<T>(
     ? Object.fromEntries(Array.from(formData.entries()).filter(([, value]) => typeof value === 'string'))
     : body ?? {}) as Row
   if (formData?.get('file') instanceof File) input.file = formData.get('file')
+  if (path === '/admin/announcements' || path.startsWith('/admin/announcements/')) {
+    throw new Error('Email announcements require the connected Ragize backend; local demo mode cannot queue or send email.')
+  }
   if (path === '/auth/login' || path === '/auth/register') {
     const email = String(input.email || 'demo@shopio.test').trim().toLowerCase()
     if (path === '/auth/login' && !String(input.password ?? '').trim()) {

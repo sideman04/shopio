@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import {
   AlertTriangle,
@@ -33,7 +34,8 @@ import {
 } from '@/components/ui'
 import { toast, useAuthStore } from '@/context'
 import { accountService, authService } from '@/services'
-import { errorMessage } from '@/services/apiClient'
+import { api, errorMessage } from '@/services/apiClient'
+import { CookieSettingsButton } from '@/components/privacy/CookieSettingsButton'
 import { cn, formatDate } from '@/lib/utils'
 
 interface PasswordForm {
@@ -80,17 +82,22 @@ function describeDevice(userAgent: string | null): { label: string; icon: typeof
 /** Security settings: password, 2FA, sessions, login activity and danger zone. */
 export default function AccountSecurityPage() {
   const user = useAuthStore((s) => s.session?.user)
+  const navigate = useNavigate()
 
   const [showCurrent, setShowCurrent] = useState(false)
   const [showNext, setShowNext] = useState(false)
   const [showConfirm, setShowConfirm] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [confirmText, setConfirmText] = useState('')
+  const [deletePassword, setDeletePassword] = useState('')
+  const [deleting, setDeleting] = useState(false)
 
   const [sessions, setSessions] = useState<accountService.ActiveSession[]>([])
   const [activity, setActivity] = useState<accountService.LoginActivityEntry[]>([])
   const [loadingSecurity, setLoadingSecurity] = useState(true)
   const [revoking, setRevoking] = useState<number | 'all' | null>(null)
+  const [interests, setInterests] = useState<Array<{ id: number; name: string; slug: string; preference_score: string | number }>>([])
+  const [clearingHistory, setClearingHistory] = useState(false)
 
   const {
     register,
@@ -128,6 +135,9 @@ export default function AccountSecurityPage() {
 
   useEffect(() => {
     void loadSecurity()
+    void api.get<Array<{ id: number; name: string; slug: string; preference_score: string | number }>>('/customer/preferences')
+      .then((response) => setInterests(response.data ?? []))
+      .catch(() => setInterests([]))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -171,13 +181,31 @@ export default function AccountSecurityPage() {
     }
   }
 
-  const handleDelete = () => {
-    setDeleteOpen(false)
-    setConfirmText('')
-    toast.info(
-      'Account deletion requires backend verification',
-      'Contact support to have your account removed.',
-    )
+  const clearPersonalizationHistory = async () => {
+    setClearingHistory(true)
+    try {
+      await api.delete<null>('/customer/preferences/history')
+      setInterests([])
+      toast.success('Personalization history cleared', 'Future recommendations will use general discovery until new permitted interests are learned.')
+    } catch (error) {
+      toast.error('Could not clear history', errorMessage(error))
+    } finally {
+      setClearingHistory(false)
+    }
+  }
+
+  const handleDelete = async () => {
+    if (confirmText !== 'DELETE' || !deletePassword) return
+    setDeleting(true)
+    try {
+      await authService.deleteAccount(deletePassword)
+      toast.success('Account deleted', 'Your account and active sessions have been removed.')
+      navigate('/login', { replace: true })
+    } catch (error) {
+      toast.error('Could not delete account', errorMessage(error))
+    } finally {
+      setDeleting(false)
+    }
   }
 
   return (
@@ -186,6 +214,32 @@ export default function AccountSecurityPage() {
         title="Security"
         description="Manage your password, sign-in methods and active sessions."
       />
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Privacy and personalization</CardTitle>
+        </CardHeader>
+        <CardBody className="space-y-4">
+          <p className="text-sm text-ink-600">
+            Shopping interests are learned only when personalization cookies are enabled.
+          </p>
+          {interests.length > 0 ? (
+            <div className="flex flex-wrap gap-2">
+              {interests.map((interest) => (
+                <Badge key={interest.id}>{interest.name}</Badge>
+              ))}
+            </div>
+          ) : (
+            <p className="text-sm text-ink-500">No saved shopping interests.</p>
+          )}
+          <div className="flex flex-wrap gap-3">
+            <CookieSettingsButton className="rounded-lg border border-ink-300 px-4 py-2 text-sm font-semibold text-ink transition hover:bg-ink-50" />
+            <Button variant="outline" onClick={() => void clearPersonalizationHistory()} disabled={clearingHistory}>
+              <Trash2 className="h-4 w-4" /> Clear personalization history
+            </Button>
+          </div>
+        </CardBody>
+      </Card>
 
       {/* Password */}
       <Card>
@@ -401,6 +455,7 @@ export default function AccountSecurityPage() {
         onClose={() => {
           setDeleteOpen(false)
           setConfirmText('')
+          setDeletePassword('')
         }}
         size="sm"
         title="Delete your account"
@@ -412,20 +467,33 @@ export default function AccountSecurityPage() {
               onClick={() => {
                 setDeleteOpen(false)
                 setConfirmText('')
+                setDeletePassword('')
               }}
             >
               Cancel
             </Button>
-            <Button variant="danger" disabled={confirmText !== 'DELETE'} onClick={handleDelete}>
+            <Button
+              variant="danger"
+              disabled={confirmText !== 'DELETE' || !deletePassword}
+              loading={deleting}
+              onClick={() => void handleDelete()}
+            >
               Delete account
             </Button>
           </>
         }
       >
         <Alert tone="danger" title="This cannot be undone">
-          Deleting your account removes your orders, reviews and saved addresses.
+          Deleting your account removes profile access, addresses, cart, wishlist and active sessions. Transaction records and published review records are retained or anonymised where required.
         </Alert>
         <div className="mt-4">
+          <Input
+            label="Confirm your password"
+            type="password"
+            autoComplete="current-password"
+            value={deletePassword}
+            onChange={(event) => setDeletePassword(event.target.value)}
+          />
           <Input
             label="Type DELETE to confirm"
             value={confirmText}

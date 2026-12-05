@@ -1,10 +1,42 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { Navigate, useLocation } from 'react-router-dom'
 import { ShieldAlert } from 'lucide-react'
 import type { RoleCode } from '@/types'
-import { Button } from '@/components/ui/Button'
+import { Alert, Button } from '@/components/ui'
 import { Card } from '@/components/ui/Card'
 import { homeRouteForRole, useActiveRole, useAuthStore } from '@/context/authStore'
+import { retryBootstrap } from '@/app/bootstrap'
+
+function SessionRestoreFailure() {
+  const error = useAuthStore((s) => s.restoreError)
+  const [retrying, setRetrying] = useState(false)
+
+  async function retry() {
+    setRetrying(true)
+    try {
+      await retryBootstrap()
+    } finally {
+      setRetrying(false)
+    }
+  }
+
+  return (
+    <div className="mx-auto max-w-lg px-4 py-16">
+      <Card className="space-y-5 p-8 text-center">
+        <div>
+          <h1 className="text-lg font-semibold text-ink">We couldn’t check your session</h1>
+          <p className="mt-2 text-sm text-ink-500">
+            Your session has not been cleared. Check your connection and retry before signing in again.
+          </p>
+        </div>
+        {error && <Alert tone="warning" title="Session check unavailable">{error}</Alert>}
+        <Button type="button" onClick={() => void retry()} loading={retrying}>
+          Retry session check
+        </Button>
+      </Card>
+    </div>
+  )
+}
 
 const ROLE_LABEL: Record<RoleCode, string> = {
   customer: 'customer account',
@@ -23,6 +55,8 @@ const ROLE_LABEL: Record<RoleCode, string> = {
 export function ProtectedRoute({ role, children }: { role: RoleCode; children: React.ReactNode }) {
   const location = useLocation()
   const initialized = useAuthStore((s) => s.initialized)
+  const restoreStatus = useAuthStore((s) => s.restoreStatus)
+  const sessionExpired = useAuthStore((s) => s.sessionExpired)
   const authenticated = useAuthStore((s) => !!s.session)
   const user = useAuthStore((s) => s.session?.user ?? null)
   const activeRole = useActiveRole()
@@ -40,7 +74,14 @@ export function ProtectedRoute({ role, children }: { role: RoleCode; children: R
   }
 
   if (!authenticated) {
-    return <Navigate to="/login" replace state={{ from: location.pathname, requiredRole: role }} />
+    if (restoreStatus === 'unavailable') return <SessionRestoreFailure />
+    return (
+      <Navigate
+        to="/login"
+        replace
+        state={{ from: location.pathname, requiredRole: role, sessionExpired }}
+      />
+    )
   }
 
   if (!hasRole) {
@@ -77,12 +118,15 @@ export function ProtectedRoute({ role, children }: { role: RoleCode; children: R
 export function RequireAuth({ children }: { children: React.ReactNode }) {
   const location = useLocation()
   const initialized = useAuthStore((s) => s.initialized)
+  const restoreStatus = useAuthStore((s) => s.restoreStatus)
+  const sessionExpired = useAuthStore((s) => s.sessionExpired)
   const authenticated = useAuthStore((s) => !!s.session)
   if (!initialized) {
     return <div className="px-4 py-10 text-center text-sm text-ink-500">Checking your session…</div>
   }
   if (!authenticated) {
-    return <Navigate to="/login" replace state={{ from: location.pathname }} />
+    if (restoreStatus === 'unavailable') return <SessionRestoreFailure />
+    return <Navigate to="/login" replace state={{ from: location.pathname, sessionExpired }} />
   }
   return <>{children}</>
 }

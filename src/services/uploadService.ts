@@ -27,14 +27,46 @@ export interface UploadedDocument {
 
 export function absoluteMediaUrl(url: string): string {
   if (/^https?:\/\//i.test(url)) return url
-  const base = typeof window !== 'undefined' ? window.location.origin : 'http://localhost'
-  return new URL(url.startsWith('/') ? url : `/${url}`, base).toString()
+  if (typeof window === 'undefined') return url
+  return new URL(url.startsWith('/') ? url : `/${url}`, window.location.origin).toString()
 }
 
-export async function uploadImage(file: File): Promise<UploadedImage> {
+async function optimizeCameraImage(file: File): Promise<File> {
+  if (typeof createImageBitmap !== 'function') return file
+
+  let bitmap: ImageBitmap
+  try {
+    bitmap = await createImageBitmap(file)
+  } catch {
+    return file
+  }
+
+  const maxDimension = 1920
+  const scale = Math.min(1, maxDimension / Math.max(bitmap.width, bitmap.height))
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.max(1, Math.round(bitmap.width * scale))
+  canvas.height = Math.max(1, Math.round(bitmap.height * scale))
+  const context = canvas.getContext('2d')
+  if (!context) {
+    bitmap.close()
+    return file
+  }
+  context.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+  bitmap.close()
+
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/webp', 0.82))
+  if (!blob || (blob.size >= file.size && file.size <= 4 * 1024 * 1024)) return file
+  const extension = blob.type === 'image/png' ? 'png' : blob.type === 'image/jpeg' ? 'jpg' : 'webp'
+  return new File([blob], `ragize-camera-${Date.now()}.${extension}`, { type: blob.type })
+}
+
+export async function uploadImage(file: File, source: 'camera' | 'gallery' = 'gallery'): Promise<UploadedImage> {
   const form = new FormData()
-  form.append('file', file)
-  const response = await api.upload<UploadedImage>('/uploads/images', form)
+  const uploadFile = source === 'camera' || file.size > 4 * 1024 * 1024
+    ? await optimizeCameraImage(file)
+    : file
+  form.append('file', uploadFile)
+  const response = await api.upload<UploadedImage>('/uploads/images', form, { headers: { 'X-Upload-Source': source } })
   return { ...response.data, url: absoluteMediaUrl(response.data.url) }
 }
 

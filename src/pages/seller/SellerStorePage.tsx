@@ -28,10 +28,9 @@ import {
 } from '@/components/ui'
 import { useAuthStore, useSeller, useSellerProducts } from '@/context'
 import { toast } from '@/context/uiStore'
-import { geoService, sellerService } from '@/services'
+import { categoryService, geoService, sellerService } from '@/services'
 import { errorMessage } from '@/services/apiClient'
 import { PHOTOS, imgSquare, imgWide } from '@/content/images'
-import { businessCategories } from '@/content/marketing'
 import { formatCurrency, formatDate } from '@/lib/utils'
 import type { City, Region } from '@/types'
 
@@ -62,6 +61,7 @@ export default function SellerStorePage() {
   const [saving, setSaving] = useState(false)
   const [regions, setRegions] = useState<Region[]>([])
   const [cities, setCities] = useState<City[]>([])
+  const [businessCategories, setBusinessCategories] = useState<Array<{ name: string; slug: string }>>([])
 
   // Geography is reference data served by the API, not bundled with the app.
   useEffect(() => {
@@ -74,6 +74,10 @@ export default function SellerStorePage() {
       .fetchCities()
       .then((rows) => active && setCities(rows))
       .catch(() => undefined)
+    categoryService
+      .listCategories({ pageSize: 100 })
+      .then((result) => active && setBusinessCategories(result.items.map((category) => ({ name: category.name, slug: category.slug }))))
+      .catch(() => undefined)
     return () => {
       active = false
     }
@@ -83,7 +87,7 @@ export default function SellerStorePage() {
     () => ({
       storeName: seller?.storeName ?? '',
       storeSlug: seller?.storeSlug ?? '',
-      businessCategory: seller?.businessCategory ?? businessCategories[0],
+      businessCategory: seller?.businessCategory ?? '',
       regionId: seller?.regionId ? String(seller.regionId) : '',
       cityId: seller?.cityId ? String(seller.cityId) : '',
       address: seller?.address ?? '',
@@ -194,13 +198,13 @@ export default function SellerStorePage() {
               <div>
                 <span className="mb-1.5 block text-sm font-medium text-ink">Store URL</span>
                 <div className="flex h-10 items-center rounded-lg border border-ink-200 bg-ink-50 px-3 text-sm text-ink-500">
-                  shopio.co.tz/store/{watch('storeSlug')}
+                  ragize.com/store/{watch('storeSlug')}
                 </div>
                 <p className="mt-1.5 text-xs text-ink-500">Store URLs are fixed once your store is approved.</p>
               </div>
               <Select
                 label="Business category"
-                options={businessCategories.map((c) => ({ label: c, value: c }))}
+                options={businessCategories.map((category) => ({ label: category.name, value: category.name }))}
                 error={errors.businessCategory?.message}
                 {...register('businessCategory', { required: 'Choose a business category' })}
               />

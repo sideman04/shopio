@@ -16,6 +16,7 @@ import { useUnreadCount, useNotificationsFor } from '@/context/systemStore'
 import { toast } from '@/context/uiStore'
 import { LanguageSwitcher } from '@/components/i18n/LanguageSwitcher'
 import { PageTransition } from './PageTransition'
+import { errorMessage } from '@/services/apiClient'
 
 export interface NavItem {
   label: string
@@ -68,10 +69,14 @@ export function DashboardShell({ roleLabel, navGroups, notificationUserId, child
     setMobileNavOpen(false)
   }, [pathname])
 
-  const handleLogout = () => {
-    void logout()
-    toast.success(t('common.toasts.signedOutTitle'), t('common.toasts.signedOutDescription'))
-    navigate('/')
+  const handleLogout = async () => {
+    try {
+      await logout()
+      toast.success(t('common.toasts.signedOutTitle'), t('common.toasts.signedOutDescription'))
+      navigate('/')
+    } catch (error) {
+      toast.error('Could not sign out', errorMessage(error))
+    }
   }
 
   const navList = (

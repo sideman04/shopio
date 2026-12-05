@@ -1,0 +1,61 @@
+import { API_BASE_URL, getAuthToken } from './apiClient'
+
+export type DocumentScope = 'customer' | 'seller' | 'admin'
+
+async function fetchDocument(path: string, download = false): Promise<Blob> {
+  const separator = path.includes('?') ? '&' : '?'
+  const url = `${API_BASE_URL}${path}${download ? `${separator}download=1` : ''}`
+  const headers = new Headers()
+  const token = getAuthToken()
+  if (token) headers.set('Authorization', `Bearer ${token}`)
+
+  const response = await fetch(url, {
+    method: 'GET',
+    headers,
+    credentials: 'include',
+  })
+
+  if (!response.ok) {
+    let message = 'The document could not be generated.'
+    try {
+      const payload = await response.json() as { message?: string }
+      if (payload.message) message = payload.message
+    } catch {
+      // Keep the generic document error for non-JSON responses.
+    }
+    throw new Error(message)
+  }
+
+  return response.blob()
+}
+
+function filenameFromDisposition(disposition: string | null, fallback: string): string {
+  const match = disposition?.match(/filename="([^"]+)"/i)
+  return match?.[1] ?? fallback
+}
+
+export async function openDocument(path: string, fallbackName: string): Promise<{ url: string; filename: string }> {
+  const blob = await fetchDocument(path)
+  const url = URL.createObjectURL(blob)
+  return { url, filename: fallbackName }
+}
+
+export async function downloadDocument(path: string, fallbackName: string): Promise<void> {
+  const blob = await fetchDocument(path, true)
+  const url = URL.createObjectURL(blob)
+  const anchor = document.createElement('a')
+  anchor.href = url
+  anchor.download = fallbackName
+  document.body.appendChild(anchor)
+  anchor.click()
+  anchor.remove()
+  URL.revokeObjectURL(url)
+}
+
+export function releaseDocumentUrl(url: string): void {
+  URL.revokeObjectURL(url)
+}
+
+export async function previewDocument(path: string, fallbackName: string) {
+  return openDocument(path, filenameFromDisposition(null, fallbackName))
+}

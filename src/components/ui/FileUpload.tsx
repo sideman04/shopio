@@ -1,10 +1,12 @@
 import { useRef, useState } from 'react'
+import { Camera, ChevronLeft, ChevronRight } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { ImagePlus, Loader2, Trash2, UploadCloud } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { errorMessage } from '@/services/apiClient'
 import { uploadImage } from '@/services/uploadService'
 import { Button } from './Button'
+import { UniversalImagePicker } from '@/components/common/UniversalImagePicker'
 
 /* -------------------------------------------------------------------------- */
 /* Dropzone                                                                    */
@@ -149,6 +151,7 @@ export function ImageUpload({
   previewClassName,
 }: ImageUploadProps) {
   const { t } = useTranslation()
+  const [cameraOpen, setCameraOpen] = useState(false)
   return (
     <div className={cn('space-y-2', className)}>
       {value ? (
@@ -169,13 +172,26 @@ export function ImageUpload({
           </div>
         </div>
       ) : null}
+      <div className="flex justify-end">
+        <Button type="button" variant="outline" size="sm" onClick={() => setCameraOpen(true)} disabled={disabled}>
+          <Camera className="h-4 w-4" /> Camera
+        </Button>
+      </div>
       <FileDropzone
         label={value ? t('upload.replaceImage') : (label ?? t('upload.uploadImage'))}
         hint={hint ?? t('upload.hint')}
         disabled={disabled}
         compact={Boolean(value)}
         onFiles={async (files) => {
-          const uploaded = await uploadImage(files[0])
+          const uploaded = await uploadImage(files[0], 'gallery')
+          onChange(uploaded.url)
+        }}
+      />
+      <UniversalImagePicker
+        open={cameraOpen}
+        onClose={() => setCameraOpen(false)}
+        onFiles={async (files) => {
+          const uploaded = await uploadImage(files[0], 'camera')
           onChange(uploaded.url)
         }}
       />
@@ -213,6 +229,7 @@ export function MultiImageUpload({
 }: MultiImageUploadProps) {
   const { t } = useTranslation()
   const [uploading, setUploading] = useState(false)
+  const [cameraOpen, setCameraOpen] = useState(false)
   const remaining = Math.max(0, max - values.length)
 
   return (
@@ -227,6 +244,18 @@ export function MultiImageUpload({
                   {t('upload.primary')}
                 </span>
               )}
+              <div className="absolute bottom-2 left-2 flex gap-1">
+                {index > 0 && <button type="button" onClick={() => {
+                  const reordered = [...values]
+                  ;[reordered[index - 1], reordered[index]] = [reordered[index], reordered[index - 1]]
+                  onChange(reordered)
+                }} className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-white/95 shadow-sm" aria-label="Move image earlier"><ChevronLeft className="h-3.5 w-3.5" /></button>}
+                {index < values.length - 1 && <button type="button" onClick={() => {
+                  const reordered = [...values]
+                  ;[reordered[index], reordered[index + 1]] = [reordered[index + 1], reordered[index]]
+                  onChange(reordered)
+                }} className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-white/95 shadow-sm" aria-label="Move image later"><ChevronRight className="h-3.5 w-3.5" /></button>}
+              </div>
               <button
                 type="button"
                 onClick={() => onChange(values.filter((_, i) => i !== index))}
@@ -241,6 +270,11 @@ export function MultiImageUpload({
         </div>
       )}
 
+      <div className="flex justify-end">
+        {remaining > 0 && <Button type="button" variant="outline" size="sm" onClick={() => setCameraOpen(true)} disabled={disabled || uploading}>
+          <Camera className="h-4 w-4" /> Camera
+        </Button>}
+      </div>
       {remaining > 0 && (
         <FileDropzone
           label={values.length ? t('upload.addMoreImages') : (label ?? t('upload.uploadImages'))}
@@ -252,7 +286,7 @@ export function MultiImageUpload({
             setUploading(true)
             try {
               const selected = files.slice(0, remaining)
-              const uploaded = await Promise.all(selected.map((file) => uploadImage(file)))
+              const uploaded = await Promise.all(selected.map((file) => uploadImage(file, 'gallery')))
               onChange([...values, ...uploaded.map((item) => item.url)])
             } finally {
               setUploading(false)
@@ -261,6 +295,21 @@ export function MultiImageUpload({
         />
       )}
 
+      <UniversalImagePicker
+        open={cameraOpen}
+        onClose={() => setCameraOpen(false)}
+        multiple
+        onFiles={async (files) => {
+          setUploading(true)
+          try {
+            const selected = files.slice(0, remaining)
+            const uploaded = await Promise.all(selected.map((file) => uploadImage(file, 'camera')))
+            onChange([...values, ...uploaded.map((item) => item.url)])
+          } finally {
+            setUploading(false)
+          }
+        }}
+      />
       {values.length === 0 && (
         <p className="flex items-center gap-1.5 text-xs text-ink-500">
           <ImagePlus className="h-3.5 w-3.5" aria-hidden="true" />

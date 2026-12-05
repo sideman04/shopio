@@ -2,6 +2,8 @@ import { useAuthStore } from '@/context/authStore'
 import { useCartStore } from '@/context/cartStore'
 import { useWishlistStore } from '@/context/wishlistStore'
 import { accountService, authService, cartService } from '@/services'
+import { ApiError, api } from '@/services/apiClient'
+import { LOCAL_DEMO } from '@/services/localDemo'
 
 /**
  * One-time application bootstrap.
@@ -12,6 +14,41 @@ import { accountService, authService, cartService } from '@/services'
 
 let bootstrapPromise: Promise<void> | null = null
 let bootstrapped = false
+let sessionHeartbeatStarted = false
+
+const SESSION_HEARTBEAT_MS = 5 * 60 * 1000
+const SESSION_ACTIVE_WINDOW_MS = 15 * 60 * 1000
+
+function installSessionHeartbeat() {
+  if (sessionHeartbeatStarted || LOCAL_DEMO) return
+  sessionHeartbeatStarted = true
+  let lastActivityAt = Date.now()
+
+  const recordActivity = () => {
+    lastActivityAt = Date.now()
+  }
+  for (const event of ['pointerdown', 'keydown', 'touchstart', 'scroll']) {
+    window.addEventListener(event, recordActivity, { passive: true })
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') recordActivity()
+  })
+
+  window.setInterval(() => {
+    if (
+      !useAuthStore.getState().session
+      || document.visibilityState !== 'visible'
+      || Date.now() - lastActivityAt > SESSION_ACTIVE_WINDOW_MS
+    ) {
+      return
+    }
+
+    void api.get('/auth/me', { anonymous: true, timeout: 10_000 }).catch((error: unknown) => {
+      if (error instanceof ApiError && error.status === 401) return
+      console.warn('[session] Keepalive failed; the session will be checked again while active.')
+    })
+  }, SESSION_HEARTBEAT_MS)
+}
 
 async function run() {
   const user = await authService.me()
@@ -54,6 +91,7 @@ async function run() {
 
 export function bootstrap(): Promise<void> {
   if (bootstrapped) return Promise.resolve()
+  installSessionHeartbeat()
   if (!bootstrapPromise) {
     bootstrapPromise = run()
       .catch(() => {
@@ -72,4 +110,9 @@ export function bootstrap(): Promise<void> {
 export function resetBootstrap() {
   bootstrapped = false
   bootstrapPromise = null
+}
+
+export function retryBootstrap(): Promise<void> {
+  resetBootstrap()
+  return bootstrap()
 }

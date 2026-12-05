@@ -31,6 +31,9 @@ export default function HomePage() {
   const counts = useCategoryCounts()
   const banners = useCatalogStore((s) => s.banners)
 
+  const [recommended, setRecommended] = useState<Product[]>([])
+  const [trending, setTrending] = useState<Product[]>([])
+  const [recentlyViewed, setRecentlyViewed] = useState<Product[]>([])
   const [popular, setPopular] = useState<Product[]>([])
   const [newArrivals, setNewArrivals] = useState<Product[]>([])
   const [loading, setLoading] = useState(true)
@@ -40,12 +43,19 @@ export default function HomePage() {
   useEffect(() => {
     let cancelled = false
     setLoading(true)
-    Promise.all([productService.getFeaturedProducts(8), productService.getNewArrivals(8)])
-      .then(([featured, fresh]) => {
+    Promise.all([
+      productService.getRecommendedProducts(8),
+      productService.getTrendingProducts(8),
+      productService.getRecentlyViewedProducts(8),
+      productService.getFeaturedProducts(8),
+      productService.getNewArrivals(8),
+    ])
+      .then(([recommendedProducts, trendingProducts, viewedProducts, featured, fresh]) => {
         if (cancelled) return
         setLoadError(null)
-        // Unreviewed products do not meet the featured rating threshold; keep
-        // the section useful by showing some current listings instead.
+        setRecommended(recommendedProducts)
+        setTrending(trendingProducts)
+        setRecentlyViewed(viewedProducts)
         setPopular(featured.length > 0 ? featured : fresh.slice(0, 4))
         setNewArrivals(fresh)
       })
@@ -76,7 +86,7 @@ export default function HomePage() {
   )
   const heroRotation = useBannerRotation(heroBanners)
   const promoRotation = useBannerRotation(promoBanners)
-  const featuredIds = new Set(popular.map((product) => product.id))
+  const featuredIds = new Set([...recommended, ...trending, ...popular].map((product) => product.id))
   const distinctNewArrivals = newArrivals.filter((product) => !featuredIds.has(product.id))
 
   return (
@@ -107,6 +117,30 @@ export default function HomePage() {
           <CategoryTiles categories={tiles} />
         </section>
       </Reveal>
+
+      {!loading && recommended.length > 0 && (
+        <ProductRail
+          eyebrow="Selected for you"
+          title="Recommended for You"
+          description="Relevant products based on permitted shopping interests and live catalogue signals."
+          products={recommended}
+          imageLoading="eager"
+          viewAllHref="/shop"
+          className="pt-12 sm:pt-14"
+        />
+      )}
+
+      {!loading && trending.length > 0 && (
+        <ProductRail
+          eyebrow="Marketplace activity"
+          title="Trending Now"
+          description="Products gaining attention from shoppers and recent sales."
+          products={trending.filter((product) => !featuredIds.has(product.id))}
+          imageLoading="eager"
+          viewAllHref="/shop?sort=popularity"
+          className="pt-12 sm:pt-14"
+        />
+      )}
 
       {/* ------------------------------- Popular ------------------------------ */}
       <Reveal className="container-page pt-12 sm:pt-14">
@@ -167,6 +201,18 @@ export default function HomePage() {
       )}
 
       {/* ---------------------------- New arrivals ---------------------------- */}
+      {!loading && recentlyViewed.length > 0 && (
+        <ProductRail
+          eyebrow="Pick up where you left off"
+          title="Recently Viewed"
+          description="Available products you previously viewed while personalization was enabled."
+          products={recentlyViewed}
+          imageLoading="lazy"
+          viewAllHref="/account/orders"
+          className="pt-12 sm:pt-14"
+        />
+      )}
+
       {!loading && distinctNewArrivals.length > 0 && (
         <ProductRail
           eyebrow={t('home.newArrivalsEyebrow')}

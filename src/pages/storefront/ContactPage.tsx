@@ -28,7 +28,7 @@ const CHANNELS = [
   {
     icon: Mail,
     titleKey: 'emailSupport',
-    value: 'support@shopio.co.tz',
+    value: 'support@ragize.com',
     descriptionKey: 'replyWithinDay',
   },
   {

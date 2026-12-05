@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import {
   AlertTriangle,
   Bell,
@@ -152,8 +153,12 @@ function hydratePreferences(preferences: Record<string, unknown> | null | undefi
 }
 
 export default function SellerSettingsPage() {
+  const [searchParams, setSearchParams] = useSearchParams()
+  const queryTab = searchParams.get('tab')
+  const activeTab = TAB_ITEMS.some((tab) => tab.id === queryTab) ? queryTab ?? undefined : undefined
   const user = useAuthStore((s) => s.session?.user)
   const sellerId = user?.sellerId ?? null
+  const emailVerified = Boolean(user?.emailVerifiedAt)
 
   const [regions, setRegions] = useState<Region[]>([])
   const [cities, setCities] = useState<City[]>([])
@@ -606,29 +611,42 @@ export default function SellerSettingsPage() {
               </Alert>
             )}
 
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Select
-                label="Document type"
-                options={DOCUMENT_TYPES}
-                value={documentType}
-                onChange={(event) => setDocumentType(event.target.value as SellerDocumentType)}
-              />
-              <Input
-                label="Label (optional)"
-                placeholder="e.g. 2026 business licence"
-                value={documentLabel}
-                onChange={(event) => setDocumentLabel(event.target.value)}
-              />
-            </div>
+            {emailVerified ? (
+              <>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Select
+                    label="Document type"
+                    options={DOCUMENT_TYPES}
+                    value={documentType}
+                    onChange={(event) => setDocumentType(event.target.value as SellerDocumentType)}
+                  />
+                  <Input
+                    label="Label (optional)"
+                    placeholder="e.g. 2026 business licence"
+                    value={documentLabel}
+                    onChange={(event) => setDocumentLabel(event.target.value)}
+                  />
+                </div>
 
-            <FileDropzone
-              accept=".pdf,image/jpeg,image/png,image/webp"
-              multiple
-              label="Upload verification documents"
-              hint="PDF, JPG, PNG or WebP · up to 10 MB each"
-              maxSize={10 * 1024 * 1024}
-              onFiles={uploadDocuments}
-            />
+                <FileDropzone
+                  accept=".pdf,image/jpeg,image/png,image/webp"
+                  multiple
+                  label="Upload verification documents"
+                  hint="PDF, JPG, PNG or WebP · up to 10 MB each"
+                  maxSize={10 * 1024 * 1024}
+                  onFiles={uploadDocuments}
+                />
+              </>
+            ) : (
+              <Alert tone="warning" title="Verify your email first">
+                You can submit business verification documents after verifying your seller account email.
+                <div className="mt-3">
+                  <Button to="/seller/verify-email" variant="outline" size="sm">
+                    Verify email
+                  </Button>
+                </div>
+              </Alert>
+            )}
           </CardBody>
         </Card>
 
@@ -811,7 +829,16 @@ export default function SellerSettingsPage() {
           </CardBody>
         </Card>
       ) : (
-        <Tabs items={TAB_ITEMS} panels={panels} />
+        <Tabs
+          items={TAB_ITEMS}
+          panels={panels}
+          value={activeTab}
+          onChange={(id) => {
+            const next = new URLSearchParams(searchParams)
+            next.set('tab', id)
+            setSearchParams(next, { replace: true })
+          }}
+        />
       )}
 
       <ConfirmDialog

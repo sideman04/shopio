@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
+import { Download } from 'lucide-react'
+import { downloadDocument } from '@/services/documentService'
 import { Link } from 'react-router-dom'
 import { Package, TrendingUp, Users, Wallet } from 'lucide-react'
 import {
+  Button,
   Card,
   CardBody,
   CardHeader,
@@ -98,7 +101,17 @@ export default function SellerAnalyticsPage() {
       <PageHeader
         title="Analytics"
         description="How your store is performing across the selected period."
-        actions={<DateRangeFilter value={range} onChange={setRange} />}
+        actions={
+          <>
+            <DateRangeFilter value={range} onChange={setRange} />
+            <Button variant="outline" onClick={() => void downloadDocument('/sellers/reports/sales?format=xlsx', 'ragize-seller-sales.xlsx')}>
+              <Download className="h-4 w-4" /> Excel
+            </Button>
+            <Button variant="outline" onClick={() => void downloadDocument('/sellers/reports/sales?format=pdf', 'ragize-seller-sales.pdf')}>
+              <Download className="h-4 w-4" /> PDF
+            </Button>
+          </>
+        }
       />
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">

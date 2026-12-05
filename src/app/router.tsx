@@ -1,5 +1,5 @@
 import { Component, lazy, Suspense } from 'react'
-import { Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes } from 'react-router-dom'
 import { BrandLoader } from '@/components/ui/BrandLoader'
 import i18n from '@/i18n'
 
@@ -13,6 +13,7 @@ import { AdminLayout } from '@/components/layouts/AdminLayout'
 
 /* Pages are fetched as their routes are visited and then cached by the worker. */
 const HomePage = lazy(() => import('@/pages/storefront/HomePage'))
+const NewsletterUnsubscribePage = lazy(() => import('@/pages/storefront/NewsletterUnsubscribePage'))
 const ShopPage = lazy(() => import('@/pages/storefront/ShopPage'))
 const CategoriesPage = lazy(() => import('@/pages/storefront/CategoriesPage'))
 const CategoryDetailPage = lazy(() => import('@/pages/storefront/CategoryDetailPage'))
@@ -20,6 +21,7 @@ const ProductDetailPage = lazy(() => import('@/pages/storefront/ProductDetailPag
 const SearchPage = lazy(() => import('@/pages/storefront/SearchPage'))
 const StorePage = lazy(() => import('@/pages/storefront/StorePage'))
 const WishlistPage = lazy(() => import('@/pages/storefront/WishlistPage'))
+const ComparePage = lazy(() => import('@/pages/storefront/ComparePage'))
 const CartPage = lazy(() => import('@/pages/storefront/CartPage'))
 const CheckoutPage = lazy(() => import('@/pages/storefront/CheckoutPage'))
 const OrderConfirmationPage = lazy(() => import('@/pages/storefront/OrderConfirmationPage'))
@@ -29,6 +31,9 @@ const LoginPage = lazy(() => import('@/pages/auth/LoginPage'))
 const RegisterPage = lazy(() => import('@/pages/auth/RegisterPage'))
 const ForgotPasswordPage = lazy(() => import('@/pages/auth/ForgotPasswordPage'))
 const ResetPasswordPage = lazy(() => import('@/pages/auth/ResetPasswordPage'))
+const VerifyEmailPage = lazy(() => import('@/pages/auth/VerifyEmailPage'))
+const SellerVerifyEmailPage = lazy(() => import('@/pages/auth/SellerVerifyEmailPage'))
+const EmailVerifiedPage = lazy(() => import('@/pages/auth/EmailVerifiedPage'))
 const FaqPage = lazy(() => import('@/pages/legal/FaqPage'))
 const ShippingReturnsPage = lazy(() => import('@/pages/legal/ShippingReturnsPage'))
 const PrivacyPolicyPage = lazy(() => import('@/pages/legal/PrivacyPolicyPage'))
@@ -46,6 +51,7 @@ const AccountWishlistPage = lazy(() => import('@/pages/customer/AccountWishlistP
 const AccountReviewsPage = lazy(() => import('@/pages/customer/AccountReviewsPage'))
 const AccountNotificationsPage = lazy(() => import('@/pages/customer/AccountNotificationsPage'))
 const AccountSecurityPage = lazy(() => import('@/pages/customer/AccountSecurityPage'))
+const AccountRewardsPage = lazy(() => import('@/pages/customer/AccountRewardsPage'))
 const SellerDashboardPage = lazy(() => import('@/pages/seller/SellerDashboardPage'))
 const SellerProductsPage = lazy(() => import('@/pages/seller/SellerProductsPage'))
 const SellerProductFormPage = lazy(() => import('@/pages/seller/SellerProductFormPage'))
@@ -72,6 +78,8 @@ const AdminBannersPage = lazy(() => import('@/pages/admin/AdminBannersPage'))
 const AdminSettingsPage = lazy(() => import('@/pages/admin/AdminSettingsPage'))
 const AdminActivityPage = lazy(() => import('@/pages/admin/AdminActivityPage'))
 const AdminMonitoringPage = lazy(() => import('@/pages/admin/AdminMonitoringPage'))
+const AdminRewardsPage = lazy(() => import('@/pages/admin/AdminRewardsPage'))
+const AdminAnnouncementsPage = lazy(() => import('@/pages/admin/AdminAnnouncementsPage'))
 
 class RouteErrorBoundary extends Component<
   { children: React.ReactNode },
@@ -143,6 +151,7 @@ export function AppRoutes() {
       {/* ----------------------------- Storefront ---------------------------- */}
       <Route element={<StorefrontLayout />}>
         <Route path="/" element={renderPage(HomePage)} />
+        <Route path="/newsletter/unsubscribe" element={renderPage(NewsletterUnsubscribePage)} />
         <Route path="/shop" element={renderPage(ShopPage)} />
         <Route path="/categories" element={renderPage(CategoriesPage)} />
         <Route path="/categories/:slug" element={renderPage(CategoryDetailPage)} />
@@ -150,6 +159,7 @@ export function AppRoutes() {
         <Route path="/search" element={renderPage(SearchPage)} />
         <Route path="/store/:slug" element={renderPage(StorePage)} />
         <Route path="/wishlist" element={renderPage(WishlistPage)} />
+        <Route path="/compare" element={renderPage(ComparePage)} />
         <Route path="/cart" element={renderPage(CartPage)} />
         <Route
           path="/checkout"
@@ -177,6 +187,9 @@ export function AppRoutes() {
       <Route element={<AuthLayout />}>
         <Route path="/login" element={renderPage(LoginPage)} />
         <Route path="/register" element={renderPage(RegisterPage)} />
+        <Route path="/verify-email" element={renderPage(VerifyEmailPage)} />
+        <Route path="/seller/verify-email" element={renderPage(SellerVerifyEmailPage)} />
+        <Route path="/email-verified" element={renderPage(EmailVerifiedPage)} />
         <Route path="/forgot-password" element={renderPage(ForgotPasswordPage)} />
         <Route path="/reset-password" element={renderPage(ResetPasswordPage)} />
       </Route>
@@ -191,6 +204,7 @@ export function AppRoutes() {
         <Route path="wishlist" element={renderPage(AccountWishlistPage)} />
         <Route path="reviews" element={renderPage(AccountReviewsPage)} />
         <Route path="notifications" element={renderPage(AccountNotificationsPage)} />
+        <Route path="rewards" element={renderPage(AccountRewardsPage)} />
         <Route path="security" element={renderPage(AccountSecurityPage)} />
       </Route>
 
@@ -208,6 +222,7 @@ export function AppRoutes() {
         <Route path="store" element={renderPage(SellerStorePage)} />
         <Route path="payouts" element={renderPage(SellerPayoutsPage)} />
         <Route path="reviews" element={renderPage(SellerReviewsPage)} />
+        <Route path="verification" element={<Navigate to="/seller/settings?tab=verification" replace />} />
         <Route path="settings" element={renderPage(SellerSettingsPage)} />
       </Route>
 
@@ -228,6 +243,9 @@ export function AppRoutes() {
         <Route path="settings" element={renderPage(AdminSettingsPage)} />
         <Route path="activity" element={renderPage(AdminActivityPage)} />
         <Route path="monitoring" element={renderPage(AdminMonitoringPage)} />
+        <Route path="rewards" element={renderPage(AdminRewardsPage)} />
+        <Route path="newsletter" element={<Navigate to="/admin/announcements" replace />} />
+        <Route path="announcements" element={renderPage(AdminAnnouncementsPage)} />
       </Route>
     </Routes>
   )

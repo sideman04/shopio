@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { Heart, ShoppingCart } from 'lucide-react'
+import { Heart, Scale, ShoppingCart } from 'lucide-react'
 import { motion } from 'motion/react'
 import type { Product } from '@/types'
 import { cn, discountPercent, formatCurrency } from '@/lib/utils'
@@ -10,6 +10,7 @@ import { Badge } from '@/components/ui/Badge'
 import { useWishlistStore } from '@/context/wishlistStore'
 import { toast } from '@/context/uiStore'
 import { cartService, productService } from '@/services'
+import { useCompareStore } from '@/context/compareStore'
 
 interface ProductCardProps {
   product: Product
@@ -29,6 +30,7 @@ export function ProductCard({
 }: ProductCardProps) {
   const { t } = useTranslation()
   const wishlisted = useWishlistStore((s) => s.entries.some((e) => e.productId === product.id))
+  const compared = useCompareStore((state) => state.products.some((item) => item.id === product.id))
 
   const primary = product.images.find((i) => i.isPrimary) ?? product.images[0]
   const secondary = product.images[1] ?? primary
@@ -134,6 +136,20 @@ export function ProductCard({
             >
               <ShoppingCart className="h-3.5 w-3.5" />
               {stock <= 0 ? t('product.outOfStock') : t('product.addToCart')}
+            </motion.button>
+            <motion.button
+              type="button"
+              onClick={(event) => {
+                event.preventDefault()
+                const added = useCompareStore.getState().add(product)
+                toast.success(added ? 'Added to comparison' : compared ? 'Already in comparison' : 'Comparison is full', compared ? 'Open comparison to review selected products.' : 'Choose up to four products.', { label: 'View comparison', href: '/compare' })
+              }}
+              aria-label="Add to product comparison"
+              aria-pressed={compared}
+              whileTap={{ scale: 0.88 }}
+              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-ink-200 text-ink transition hover:border-ink-400"
+            >
+              <Scale className={cn('h-4 w-4', compared && 'fill-ink text-ink')} />
             </motion.button>
             <motion.button
               type="button"

@@ -6,6 +6,11 @@
  */
 export * as apiClient from './apiClient'
 export * as authService from './authService'
+export {
+  clearPendingVerificationEmail,
+  pendingVerificationEmail,
+  rememberPendingVerificationEmail,
+} from './authService'
 export * as productService from './productService'
 export * as categoryService from './categoryService'
 export * as cartService from './cartService'

@@ -144,6 +144,7 @@ function applyDocumentLanguage(code: string) {
 /** Keep the page title and description in the active language. */
 function applyDocumentMetadata() {
   if (typeof document === 'undefined' || !i18n.isInitialized) return
+  if (document.documentElement.dataset.routeSeoManaged === 'true') return
   document.title = i18n.t('app.documentTitle')
   const description = document.querySelector('meta[name="description"]')
   if (description) description.setAttribute('content', i18n.t('app.metaDescription'))

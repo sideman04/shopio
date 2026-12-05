@@ -2,6 +2,7 @@
 export * from './authStore'
 export * from './cartStore'
 export * from './wishlistStore'
+export * from './compareStore'
 export * from './uiStore'
 export * from './catalogStore'
 export * from './orderStore'

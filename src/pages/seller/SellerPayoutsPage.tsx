@@ -26,32 +26,18 @@ import { toast } from '@/context/uiStore'
 import { sellerService } from '@/services'
 import type { SellerPayout } from '@/types'
 import { formatCurrency, formatDate } from '@/lib/utils'
+import { downloadDocument } from '@/services/documentService'
 
 const METHOD_OPTIONS = [
   { label: 'Bank transfer', value: 'Bank transfer' },
   { label: 'Mobile money', value: 'Mobile money' },
 ]
 
-function downloadStatement(payout: SellerPayout) {
-  const lines = [
-    'RAGIZE payout statement',
-    '========================',
-    `Reference: ${payout.payoutReference}`,
-    `Amount: ${formatCurrency(payout.amount)}`,
-    `Method: ${payout.payoutMethod ?? '—'}`,
-    `Destination: ${payout.destinationLabel ?? '—'}`,
-    `Status: ${payout.status}`,
-    `Requested: ${formatDate(payout.requestedAt, 'time')}`,
-    `Processed: ${payout.processedAt ? formatDate(payout.processedAt, 'time') : 'Not yet processed'}`,
-    `Admin note: ${payout.adminNote ?? 'None'}`,
-  ]
-  const blob = new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8;' })
-  const url = URL.createObjectURL(blob)
-  const anchor = document.createElement('a')
-  anchor.href = url
-  anchor.download = `${payout.payoutReference || `payout-${payout.id}`}-statement.txt`
-  anchor.click()
-  URL.revokeObjectURL(url)
+async function downloadStatement(payout: SellerPayout) {
+  await downloadDocument(
+    `/sellers/payouts/${payout.id}/statement`,
+    `ragize-payout-${payout.payoutReference || payout.id}.pdf`,
+  )
 }
 
 export default function SellerPayoutsPage() {

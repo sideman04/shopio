@@ -1,0 +1,40 @@
+RewriteEngine On
+
+# Redirect the alternate hostname to the canonical non-www origin.
+RewriteCond %{HTTP_HOST} ^www\.ragize\.com$ [NC]
+RewriteRule ^ https://ragize.com%{REQUEST_URI} [R=301,L]
+
+# Force HTTPS for the full Ragize frontend origin.
+RewriteCond %{HTTPS} !=on
+RewriteRule ^ https://ragize.com%{REQUEST_URI} [R=301,L]
+
+# Never let the SPA rewrite consume API or media paths.
+RewriteRule ^api(?:/|$) - [L]
+
+# Protect source, environment, and backup-style files if uploaded beside the build.
+<FilesMatch "(^\.env|\.env$|\.sql$|\.log$|composer\.json$|composer\.lock$|package\.json$|\.md$)">
+    Require all denied
+</FilesMatch>
+
+Options -Indexes -ExecCGI
+
+# Static asset caching.
+<IfModule mod_headers.c>
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set X-Frame-Options "DENY"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+    Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+
+    <FilesMatch "\.(?:js|css|woff2?|png|jpe?g|webp|svg|ico)$">
+        Header set Cache-Control "public, max-age=31536000, immutable"
+    </FilesMatch>
+
+    <FilesMatch "(?:^manifest\.json$|^index\.html$|^sw\.js$)">
+        Header set Cache-Control "no-cache"
+    </FilesMatch>
+</IfModule>
+
+# React Router fallback.
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^ index.html [QSA,L]

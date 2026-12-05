@@ -199,6 +199,17 @@ export async function getProductBySlug(slug: string): Promise<Product | undefine
 }
 
 export async function getRelatedProducts(product: Product, limit = 4): Promise<Product[]> {
+  try {
+    const response = await api.get<Record<string, unknown>[]>(`/products/${product.id}/frequently-bought-together`, {
+      anonymous: true,
+      query: { per_page: limit },
+    })
+    const boughtTogether = (response.data ?? []).map(mapProductSummary)
+    rememberProducts(boughtTogether)
+    if (boughtTogether.length > 0) return boughtTogether
+  } catch {
+    // Fall through to category-similar products.
+  }
   if (product.categorySlug) {
     const same = await queryProducts({
       categories: [product.categorySlug],
@@ -310,6 +321,54 @@ export async function getNewArrivals(limit = 8): Promise<Product[]> {
 export async function getBestSellers(limit = 8): Promise<Product[]> {
   const result = await queryProducts({ sort: 'popularity', pageSize: limit })
   return result.items
+}
+
+export async function getRecommendedProducts(limit = 8): Promise<Product[]> {
+  try {
+  const response = await api.get<Record<string, unknown>[]>('/products/recommended', {
+    anonymous: true,
+    query: { page: 1, per_page: limit },
+  })
+  const items = (response.data ?? []).map(mapProductSummary)
+  rememberProducts(items)
+  return items
+  } catch {
+    return useCatalogStore.getState().products
+      .filter((product) => product.status === 'active')
+      .sort((a, b) => b.rating - a.rating)
+      .slice(0, limit)
+  }
+}
+
+export async function getTrendingProducts(limit = 8): Promise<Product[]> {
+  try {
+  const response = await api.get<Record<string, unknown>[]>('/products/trending', {
+    anonymous: true,
+    query: { page: 1, per_page: limit },
+  })
+  const items = (response.data ?? []).map(mapProductSummary)
+  rememberProducts(items)
+  return items
+  } catch {
+    return useCatalogStore.getState().products
+      .filter((product) => product.status === 'active')
+      .sort((a, b) => b.reviewCount - a.reviewCount)
+      .slice(0, limit)
+  }
+}
+
+export async function getRecentlyViewedProducts(limit = 8): Promise<Product[]> {
+  try {
+    const response = await api.get<Record<string, unknown>[]>('/products/recently-viewed', {
+      anonymous: true,
+      query: { per_page: limit },
+    })
+    const items = (response.data ?? []).map(mapProductSummary)
+    rememberProducts(items)
+    return items
+  } catch {
+    return []
+  }
 }
 
 export async function getFeaturedProducts(limit = 8): Promise<Product[]> {

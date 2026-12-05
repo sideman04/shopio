@@ -3,6 +3,7 @@
 interface ImportMetaEnv {
   readonly VITE_API_BASE_URL?: string
   readonly VITE_APP_NAME?: string
+  readonly VITE_CSRF_COOKIE_NAME?: string
 }
 
 interface ImportMeta {

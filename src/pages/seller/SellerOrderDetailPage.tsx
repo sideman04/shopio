@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { DocumentPreview } from '@/components/common/DocumentPreview'
 import { useParams } from 'react-router-dom'
 import {
   CheckCircle2,
@@ -61,6 +62,7 @@ export default function SellerOrderDetailPage() {
   const [noteOpen, setNoteOpen] = useState(false)
   const [noteText, setNoteText] = useState('')
   const [cancelOpen, setCancelOpen] = useState(false)
+  const [documentOpen, setDocumentOpen] = useState<'invoice' | 'packing' | null>(null)
 
   const items = useMemo(
     () => (order ? order.items.filter((item) => item.sellerId === sellerId) : []),
@@ -126,6 +128,13 @@ export default function SellerOrderDetailPage() {
 
   return (
     <div className="space-y-6">
+      <DocumentPreview
+        open={documentOpen !== null}
+        title={documentOpen === 'packing' ? 'Packing slip preview' : 'Sales invoice preview'}
+        path={documentOpen === 'packing' ? `/sellers/orders/${order.id}/packing-slip` : `/sellers/orders/${order.id}/invoice`}
+        filename={`ragize-${documentOpen === 'packing' ? 'packing-slip' : 'sales-invoice'}-${order.orderNumber}.pdf`}
+        onClose={() => setDocumentOpen(null)}
+      />
       <PageHeader
         title={order.orderNumber}
         description={`Placed ${formatDate(order.placedAt, 'long')} · ${order.customerName}`}
@@ -157,7 +166,8 @@ export default function SellerOrderDetailPage() {
               }
               items={[
                 { label: 'Add internal note', icon: <StickyNote className="h-4 w-4" />, onClick: () => setNoteOpen(true) },
-                { label: 'Print packing slip', icon: <Printer className="h-4 w-4" />, onClick: () => window.print() },
+                { label: 'Preview invoice', icon: <Printer className="h-4 w-4" />, onClick: () => setDocumentOpen('invoice') },
+                { label: 'Preview packing slip', icon: <Printer className="h-4 w-4" />, onClick: () => setDocumentOpen('packing') },
                 ...(canCancel
                   ? [
                       {

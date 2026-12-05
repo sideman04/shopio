@@ -1,16 +1,14 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useForm } from 'react-hook-form'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import {
   ArrowLeft,
   ArrowRight,
   Check,
-  CheckCircle2,
   FileText,
   Percent,
   ShieldCheck,
   Store,
-  Trash2,
   UserRound,
 } from 'lucide-react'
 import {
@@ -21,33 +19,15 @@ import {
   CardHeader,
   CardTitle,
   Checkbox,
-  FileDropzone,
   Input,
   Select,
   Textarea,
 } from '@/components/ui'
-import { businessCategories } from '@/content/marketing'
-import { authService, geoService, sellerService } from '@/services'
+import { authService, categoryService, geoService, rememberPendingVerificationEmail, sellerService } from '@/services'
 import { errorMessage } from '@/services/apiClient'
-import { toast, useAuthStore } from '@/context'
+import { useAuthStore } from '@/context'
 import { cn, isEmail, slugify } from '@/lib/utils'
-import type { City, Region, SellerDocumentType } from '@/types'
-
-interface PendingDocument {
-  key: string
-  file: File
-  documentType: SellerDocumentType
-  label: string
-}
-
-const DOCUMENT_TYPES: Array<{ label: string; value: SellerDocumentType }> = [
-  { label: 'Business licence', value: 'business_licence' },
-  { label: 'Tax certificate (TIN)', value: 'tax_certificate' },
-  { label: 'National ID / passport', value: 'id_document' },
-  { label: 'Proof of address', value: 'address_proof' },
-  { label: 'Bank statement', value: 'bank_statement' },
-  { label: 'Other supporting document', value: 'other' },
-]
+import type { City, Region } from '@/types'
 
 interface RegisterFormValues {
   fullName: string
@@ -78,16 +58,15 @@ const STEP_FIELDS: Array<Array<keyof RegisterFormValues>> = [
 ]
 
 export default function SellerRegisterPage() {
+  const navigate = useNavigate()
   const user = useAuthStore((s) => s.session?.user)
   const signedIn = Boolean(user)
   const [step, setStep] = useState(signedIn ? 1 : 0)
   const [submitting, setSubmitting] = useState(false)
-  const [submitted, setSubmitted] = useState(false)
+  const [submitError, setSubmitError] = useState<string | null>(null)
   const [regions, setRegions] = useState<Region[]>([])
   const [cities, setCities] = useState<City[]>([])
-  const [documents, setDocuments] = useState<PendingDocument[]>([])
-  const [documentType, setDocumentType] = useState<SellerDocumentType>('business_licence')
-  const [documentLabel, setDocumentLabel] = useState('')
+  const [businessCategories, setBusinessCategories] = useState<Array<{ name: string; slug: string }>>([])
 
   // Geography is reference data served by the API, not bundled with the app.
   useEffect(() => {
@@ -99,6 +78,10 @@ export default function SellerRegisterPage() {
     geoService
       .fetchCities()
       .then((rows) => active && setCities(rows))
+      .catch(() => undefined)
+    categoryService
+      .listCategories({ pageSize: 100 })
+      .then((result) => active && setBusinessCategories(result.items.map((category) => ({ name: category.name, slug: category.slug }))))
       .catch(() => undefined)
     return () => {
       active = false
@@ -154,6 +137,7 @@ export default function SellerRegisterPage() {
 
   const onSubmit = handleSubmit(async (values) => {
     setSubmitting(true)
+    setSubmitError(null)
     try {
       const storeInput = {
         storeName: values.storeName,
@@ -167,8 +151,13 @@ export default function SellerRegisterPage() {
 
       if (signedIn) {
         await sellerService.registerSeller(storeInput)
+        const freshUser = await authService.me()
+        if (!freshUser?.roles.includes('seller')) {
+          throw new Error('Your seller account could not be loaded. Please sign in again.')
+        }
+        navigate('/seller/verification', { replace: true })
       } else {
-        await authService.register({
+        const result = await authService.register({
           fullName: values.fullName,
           email: values.email,
           phone: values.phone,
@@ -176,91 +165,29 @@ export default function SellerRegisterPage() {
           passwordConfirmation: values.confirmPassword,
           acceptTerms: values.agree,
           storeName: values.storeName,
+          storeDescription: values.storeDescription,
           businessCategory: values.businessCategory,
+          regionId: storeInput.regionId,
+          cityId: storeInput.cityId,
+          address: storeInput.address,
         })
-      }
 
-      // The account and store are created; add the profile details when a
-      // session was issued (email verification can delay the first session).
-      if (useAuthStore.getState().session) {
-        await sellerService.updateSellerStore(storeInput).catch(() => undefined)
-        await authService.me().catch(() => undefined)
-      }
-
-      if (documents.length > 0) {
-        if (useAuthStore.getState().session?.user.sellerId) {
-          const failed: string[] = []
-          for (const document of documents) {
-            try {
-              await sellerService.uploadDocument({
-                file: document.file,
-                documentType: document.documentType,
-                label: document.label || undefined,
-              })
-            } catch {
-              failed.push(document.file.name)
-            }
-          }
-          if (failed.length > 0) {
-            toast.error(
-              'Some documents were not uploaded',
-              `${failed.join(', ')} could not be uploaded. Add them from your seller store settings.`,
-            )
-          } else {
-            toast.success('Verification documents uploaded', 'Our team will review them with your application.')
-          }
+        if (result.session) {
+          navigate('/seller/verification', { replace: true })
         } else {
-          toast.info(
-            'Verify your email, then upload documents',
-            'Sign in after verifying your email and upload them from your seller store settings.',
-          )
+          rememberPendingVerificationEmail(result.user.email)
+          navigate('/seller/verify-email', {
+            replace: true,
+            state: { email: result.user.email },
+          })
         }
       }
-
-      setSubmitted(true)
-      toast.success('Application submitted', 'Your store is awaiting verification.')
     } catch (error) {
-      toast.error('Could not submit application', errorMessage(error))
+      setSubmitError(errorMessage(error, 'Could not create your seller account. Please try again.'))
     } finally {
       setSubmitting(false)
     }
   })
-
-  if (submitted) {
-    const values = getValues()
-    return (
-      <div className="container-page py-12 sm:py-16">
-        <Card className="mx-auto max-w-xl">
-          <CardBody className="space-y-5 text-center">
-            <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-success-50 text-success-600">
-              <CheckCircle2 className="h-7 w-7" aria-hidden="true" />
-            </span>
-            <div>
-              <h1 className="text-xl font-bold tracking-tight">Application received</h1>
-              <p className="mt-2 text-sm leading-relaxed text-ink-600">
-                Thanks, {values.fullName || 'there'}. We have your application for{' '}
-                <span className="font-medium text-ink">{values.storeName || 'your store'}</span>. Our team will
-                review the details and contact you if anything else is needed.
-              </p>
-            </div>
-            <Alert tone="info" title="What happens next">
-              We verify your details and store information, then email you when your store is approved. You can
-              add products as soon as it goes live.
-            </Alert>
-            <div className="flex flex-wrap items-center justify-center gap-3">
-              <Button to="/seller/dashboard">
-                Go to the seller dashboard
-                <ArrowRight className="h-4 w-4" aria-hidden="true" />
-              </Button>
-              <Button to="/" variant="outline">
-                Back to the storefront
-              </Button>
-            </div>
-          </CardBody>
-        </Card>
-      </div>
-    )
-  }
 
   return (
     <div className="container-page py-10 sm:py-14">
@@ -269,8 +196,8 @@ export default function SellerRegisterPage() {
           <header className="max-w-2xl">
             <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Open your RAGIZE store</h1>
             <p className="mt-3 text-ink-600">
-              {signedIn ? 'Two short steps.' : 'Three short steps.'} You can review everything before you submit,
-              and nothing is charged to start selling.
+              {signedIn ? 'Two short steps.' : 'Three short steps.'} First create your seller account and verify
+              your email. You can submit business documents after that.
             </p>
           </header>
 
@@ -311,6 +238,12 @@ export default function SellerRegisterPage() {
           </ol>
 
           <form className="mt-8 space-y-6" onSubmit={onSubmit} noValidate>
+            {submitError && (
+              <Alert tone="danger" title="Could not create seller account">
+                {submitError}
+              </Alert>
+            )}
+
             {step === 0 && (
               <Card>
                 <CardBody className="grid gap-5 sm:grid-cols-2">
@@ -394,7 +327,7 @@ export default function SellerRegisterPage() {
                       Store URL
                     </label>
                     <div className="flex items-center overflow-hidden rounded-lg border border-ink-200 bg-white focus-within:border-ink focus-within:ring-2 focus-within:ring-ink/60">
-                      <span className="whitespace-nowrap bg-ink-50 px-3 text-sm text-ink-500">shopio.co.tz/store/</span>
+                      <span className="whitespace-nowrap bg-ink-50 px-3 text-sm text-ink-500">ragize.com/store/</span>
                       <input
                         id="store-slug"
                         type="text"
@@ -411,7 +344,7 @@ export default function SellerRegisterPage() {
                   <Select
                     label="Business category"
                     placeholder="Select a category"
-                    options={businessCategories.map((c) => ({ label: c, value: c }))}
+                    options={businessCategories.map((category) => ({ label: category.name, value: category.name }))}
                     error={errors.businessCategory?.message}
                     {...register('businessCategory', { required: 'Choose a business category' })}
                   />
@@ -461,73 +394,14 @@ export default function SellerRegisterPage() {
               <>
                 <Card>
                   <CardHeader>
-                    <CardTitle>Verification documents</CardTitle>
+                    <CardTitle>Email and business verification</CardTitle>
                   </CardHeader>
-                  <CardBody className="space-y-4">
+                  <CardBody>
                     <p className="text-sm leading-relaxed text-ink-600">
-                      Upload a business licence, tax certificate, ID or other supporting document. Documents help
-                      our team verify your store faster. You can also add them later from your store settings.
+                      After creating your account, verify the email address you registered with. Then sign in and
+                      submit your business documents from the seller verification page. Our team reviews those
+                      documents separately before approving your store.
                     </p>
-                    <div className="grid gap-4 sm:grid-cols-2">
-                      <Select
-                        label="Document type"
-                        value={documentType}
-                        onChange={(event) => setDocumentType(event.target.value as SellerDocumentType)}
-                        options={DOCUMENT_TYPES}
-                      />
-                      <Input
-                        label="Label (optional)"
-                        placeholder="e.g. 2026 business licence"
-                        value={documentLabel}
-                        onChange={(event) => setDocumentLabel(event.target.value)}
-                      />
-                    </div>
-                    <FileDropzone
-                      accept=".pdf,image/jpeg,image/png,image/webp"
-                      multiple
-                      label="Upload business documents"
-                      hint="PDF, JPG, PNG or WebP · up to 10 MB each"
-                      maxSize={10 * 1024 * 1024}
-                      onFiles={(files) => {
-                        setDocuments((current) => [
-                          ...current,
-                          ...files.map((file) => ({
-                            key: `${file.name}-${file.lastModified}-${Math.random().toString(36).slice(2, 8)}`,
-                            file,
-                            documentType,
-                            label: documentLabel.trim(),
-                          })),
-                        ])
-                        setDocumentLabel('')
-                      }}
-                    />
-                    {documents.length > 0 && (
-                      <ul className="divide-y divide-ink-100 rounded-lg border border-ink-200">
-                        {documents.map((document) => (
-                          <li key={document.key} className="flex items-center gap-3 px-3 py-2.5">
-                            <FileText className="h-4 w-4 shrink-0 text-ink-400" aria-hidden="true" />
-                            <div className="min-w-0 flex-1">
-                              <p className="truncate text-sm font-medium text-ink">
-                                {document.label || document.file.name}
-                              </p>
-                              <p className="text-xs text-ink-500">
-                                {DOCUMENT_TYPES.find((type) => type.value === document.documentType)?.label}
-                                {' · '}
-                                {(document.file.size / 1024 / 1024).toFixed(1)} MB
-                              </p>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => setDocuments((current) => current.filter((item) => item.key !== document.key))}
-                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-danger-600 transition hover:bg-danger-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger-500"
-                              aria-label={`Remove ${document.file.name}`}
-                            >
-                              <Trash2 className="h-4 w-4" aria-hidden="true" />
-                            </button>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
                   </CardBody>
                 </Card>
 
@@ -539,7 +413,7 @@ export default function SellerRegisterPage() {
                         { label: 'Name', value: getValues('fullName') },
                         { label: 'Email', value: getValues('email') },
                         { label: 'Store name', value: getValues('storeName') },
-                        { label: 'Store URL', value: `shopio.co.tz/store/${getValues('storeSlug')}` },
+                        { label: 'Store URL', value: `ragize.com/store/${getValues('storeSlug')}` },
                         { label: 'Category', value: getValues('businessCategory') },
                         {
                           label: 'Location',
@@ -602,7 +476,7 @@ export default function SellerRegisterPage() {
                 </Button>
               ) : (
                 <Button type="submit" loading={submitting}>
-                  Submit application
+                  {signedIn ? 'Continue to business verification' : 'Create seller account'}
                 </Button>
               )}
             </div>
@@ -649,7 +523,7 @@ export default function SellerRegisterPage() {
           </Card>
 
           <Alert tone="info" title="Need help?">
-            Email support@shopio.co.tz and our team will walk you through onboarding.
+            Email support@ragize.com and our team will walk you through onboarding.
           </Alert>
         </aside>
       </div>

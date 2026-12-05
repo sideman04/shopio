@@ -4,7 +4,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { Eye, EyeOff } from 'lucide-react'
 import { Alert, Button, Card, CardBody, Checkbox, Input } from '@/components/ui'
-import { authService, cartService } from '@/services'
+import { authService, cartService, rememberPendingVerificationEmail } from '@/services'
 import { useAuthStore } from '@/context'
 import { toast } from '@/context/uiStore'
 import { isEmail } from '@/lib/utils'
@@ -52,7 +52,7 @@ export default function RegisterPage() {
     setFormError(null)
     clearError()
     try {
-      await authService.register({
+      const result = await authService.register({
         fullName: values.fullName.trim(),
         email: values.email.trim(),
         password: values.password,
@@ -60,14 +60,13 @@ export default function RegisterPage() {
         acceptTerms: values.agree,
         phone: values.phone.trim() || undefined,
       })
-      const session = useAuthStore.getState().session
-      if (session) {
+      if (result.session) {
         await cartService.mergeGuestCart()
         toast.success(t('auth.accountCreated'), t('auth.accountCreatedWelcome'))
         navigate('/account', { replace: true })
       } else {
-        toast.success(t('auth.accountCreated'), t('auth.accountCreatedVerify'))
-        navigate('/login', { replace: true })
+        rememberPendingVerificationEmail(result.user.email)
+        navigate('/verify-email', { replace: true, state: { email: result.user.email } })
       }
     } catch (err) {
       setFormError(err instanceof Error ? err.message : t('auth.registerError'))

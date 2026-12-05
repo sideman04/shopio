@@ -13,6 +13,7 @@ import { useBrowseStore } from '@/context/uiStore'
 import { productService } from '@/services'
 import { formatNumber } from '@/lib/utils'
 import { LoadError } from '@/components/ui/LoadError'
+import { trackBehavior } from '@/services/behaviorTrackingService'
 
 const PAGE_SIZE = 12
 
@@ -46,6 +47,7 @@ export default function SearchPage() {
   )
 
   useEffect(() => {
+    if (q) trackBehavior({ event_type: 'search', search_query: q })
     let cancelled = false
     setLoading(true)
     productService

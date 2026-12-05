@@ -20,11 +20,12 @@ interface LoginForm {
 interface LocationState {
   from?: string
   requiredRole?: RoleCode
+  sessionExpired?: boolean
 }
 
 /**
- * Sign-in page. Credentials are verified by the PHP API; the browser only keeps
- * the HttpOnly session cookie and an in-memory bearer token.
+ * Sign-in page. Credentials are verified by the PHP API; production sessions
+ * are carried only by the HttpOnly cookie.
  */
 export default function LoginPage() {
   const { t } = useTranslation()
@@ -43,6 +44,7 @@ export default function LoginPage() {
 
   const locationState = location.state as LocationState | null
   const from = locationState?.from
+  const sessionExpired = locationState?.sessionExpired ?? false
 
   const {
     register,
@@ -99,6 +101,12 @@ export default function LoginPage() {
               {t('auth.loginDescription')}
             </p>
           </div>
+
+          {sessionExpired && (
+            <Alert tone="info" title={t('auth.sessionExpiredNotice')}>
+              {t('auth.sessionExpiredMessage')}
+            </Alert>
+          )}
 
           {LOCAL_DEMO && (
             <div className="space-y-3 rounded-xl bg-ink-50 p-4">

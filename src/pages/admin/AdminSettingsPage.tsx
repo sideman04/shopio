@@ -106,7 +106,7 @@ const SECTION_KEYS: Record<keyof SettingsState, string[]> = {
 const DEFAULTS: SettingsState = {
   general: {
     siteName: 'RAGIZE',
-    supportEmail: 'support@shopio.co.tz',
+    supportEmail: 'support@ragize.com',
     supportPhone: '+255 700 000 001',
     currency: 'TZS',
     timezone: 'Africa/Dar_es_Salaam',
@@ -133,7 +133,7 @@ const DEFAULTS: SettingsState = {
     welcomeEmail: true,
     abandonedCart: false,
     fromName: 'RAGIZE',
-    replyTo: 'no-reply@shopio.co.tz',
+    replyTo: 'no-reply@ragize.com',
   },
   payments: {
     methods: ['M-Pesa', 'Card', 'Bank transfer'],

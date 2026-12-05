@@ -1,0 +1,2 @@
+[21-Nov-2026 13:12:11 UTC] PHP Parse error:  syntax error, unexpected token "catch", expecting "function" in app/Services/Mail/SmtpMailer.php on line 72
+[21-Nov-2026 13:13:11 UTC] PHP Parse error:  syntax error, unexpected token "catch", expecting "function" in app/Services/Mail/SmtpMailer.php on line 72

@@ -120,7 +120,9 @@ export function SellerLayout() {
     <ProtectedRoute role="seller">
       {sellerLoading ? (
         <div className="mx-auto max-w-3xl px-4 py-20 text-center text-sm text-ink-500">{t('seller.applicationLoading')}</div>
-      ) : seller?.verificationStatus !== 'approved' && location.pathname !== '/seller/settings' ? (
+      ) : seller?.verificationStatus !== 'approved' &&
+        location.pathname !== '/seller/settings' &&
+        location.pathname !== '/seller/verification' ? (
         <SellerApplicationPendingPage seller={seller} />
       ) : (
         <DashboardShell roleLabel={t('seller.role')} navGroups={groups} notificationUserId={user?.id ?? 0} />

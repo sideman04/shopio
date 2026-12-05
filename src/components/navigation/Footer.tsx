@@ -64,7 +64,7 @@ export function Footer() {
             <ul className="mt-5 space-y-2.5 text-sm text-ink-600">
               <li className="flex items-center gap-2.5">
                 <Mail className="h-4 w-4 shrink-0 text-ink-400" aria-hidden="true" />
-                <span>support@shopio.co.tz</span>
+                <span>support@ragize.com</span>
               </li>
               <li className="flex items-start gap-2.5">
                 <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-ink-400" aria-hidden="true" />
@@ -85,7 +85,7 @@ export function Footer() {
           </div>
 
           {columns.map((column) => (
-            <div key={column.title}>
+            <nav key={column.title} aria-label={column.title}>
               <h2 className="text-sm font-semibold text-ink">{column.title}</h2>
               <ul className="mt-4 space-y-2.5">
                 {column.links.map((link) => (
@@ -104,7 +104,7 @@ export function Footer() {
                   </li>
                 )}
               </ul>
-            </div>
+            </nav>
           ))}
         </div>
 

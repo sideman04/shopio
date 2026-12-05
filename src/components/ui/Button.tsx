@@ -1,5 +1,5 @@
 import { forwardRef } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, type LinkProps } from 'react-router-dom'
 import { Loader2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
@@ -30,6 +30,7 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
   loading?: boolean
   /** Render as a router link while keeping button styling. */
   to?: string
+  state?: LinkProps['state']
   /** Render as an anchor (external links, downloads). */
   href?: string
   fullWidth?: boolean
@@ -45,6 +46,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
     size = 'md',
     loading = false,
     to,
+    state,
     href,
     fullWidth,
     className,
@@ -76,7 +78,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
 
   if (to && !disabled && !loading) {
     return (
-      <Link to={to} className={classes} {...(props as Record<string, unknown>)}>
+      <Link to={to} state={state} className={classes} {...(props as Record<string, unknown>)}>
         {content}
       </Link>
     )

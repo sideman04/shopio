@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type SyntheticEvent } from 'react'
 import { cn } from '@/lib/utils'
 
 interface SmartImageProps extends Omit<React.ImgHTMLAttributes<HTMLImageElement>, 'src'> {
@@ -19,26 +19,56 @@ interface SmartImageProps extends Omit<React.ImgHTMLAttributes<HTMLImageElement>
  * otherwise leave a broken-image icon. On error we render a neutral, branded
  * placeholder derived from the alt text instead.
  */
-export function SmartImage({ src, alt, className, wrapperClassName, fallbackLabel, loadingClassName, ...props }: SmartImageProps) {
+export function SmartImage(props: SmartImageProps) {
+  return <SmartImageContent key={props.src ?? ''} {...props} />
+}
+
+function SmartImageContent({
+  src,
+  alt,
+  className,
+  wrapperClassName,
+  fallbackLabel,
+  loadingClassName,
+  onLoad,
+  onError,
+  ...props
+}: SmartImageProps) {
   const [failed, setFailed] = useState(false)
   const [loaded, setLoaded] = useState(false)
   const imageLoading = props.loading ?? 'lazy'
 
-  // Reset state when the source changes (e.g. switching gallery thumbnails).
-  useEffect(() => {
-    setFailed(false)
-    setLoaded(false)
-  }, [src])
-
   useEffect(() => {
     if (!src || loaded || failed || imageLoading !== 'eager') return
-    const timeout = window.setTimeout(() => setFailed(true), 15000)
+    const timeout = window.setTimeout(() => {
+      console.warn('[SmartImage] Image did not load within 15 seconds.')
+      setFailed(true)
+    }, 15000)
     return () => window.clearTimeout(timeout)
   }, [failed, imageLoading, loaded, src])
 
+  const handleLoad = (event: SyntheticEvent<HTMLImageElement>) => {
+    setLoaded(true)
+    onLoad?.(event)
+  }
+
+  const handleError = (event: SyntheticEvent<HTMLImageElement>) => {
+    const failedPath = src ? src.split(/[?#]/, 1)[0] : ''
+    console.warn('[SmartImage] Image request failed.', failedPath)
+    setFailed(true)
+    onError?.(event)
+  }
+
   if (!src || failed) {
     const label = (fallbackLabel ?? alt ?? 'RAGIZE').slice(0, 28)
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600" viewBox="0 0 600 600"><rect width="600" height="600" fill="#F6EFE6"/><g fill="#C7A67F"><rect x="215" y="250" width="170" height="120" rx="10" opacity="0.5"/><circle cx="255" cy="288" r="14" opacity="0.6"/><path d="M225 360l52-58 40 44 30-32 48 46z" opacity="0.7"/></g><text x="300" y="424" text-anchor="middle" font-family="Inter,Arial,sans-serif" font-size="19" fill="#8A8A8A">${label}</text></svg>`
+    const safeLabel = label.replace(/[<>&"']/g, (character) => ({
+      '<': '&lt;',
+      '>': '&gt;',
+      '&': '&amp;',
+      '"': '&quot;',
+      "'": '&apos;',
+    })[character] ?? character)
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600" viewBox="0 0 600 600"><rect width="600" height="600" fill="#F6EFE6"/><g fill="#C7A67F"><rect x="215" y="250" width="170" height="120" rx="10" opacity="0.5"/><circle cx="255" cy="288" r="14" opacity="0.6"/><path d="M225 360l52-58 40 44 30-32 48 46z" opacity="0.7"/></g><text x="300" y="424" text-anchor="middle" font-family="Inter,Arial,sans-serif" font-size="19" fill="#8A8A8A">${safeLabel}</text></svg>`
     const placeholder = `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`
     return (
       <div className={cn('overflow-hidden bg-sand-100', wrapperClassName)}>
@@ -58,8 +88,8 @@ export function SmartImage({ src, alt, className, wrapperClassName, fallbackLabe
     <img
       src={src}
       alt={alt}
-      onError={() => setFailed(true)}
-      onLoad={() => setLoaded(true)}
+      onError={handleError}
+      onLoad={handleLoad}
       loading="lazy"
       decoding="async"
       className={cn(

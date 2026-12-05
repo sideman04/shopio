@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
-import { DollarSign, RotateCcw, ShoppingBag, Store, TrendingUp, Users } from 'lucide-react'
+import { Download, DollarSign, Receipt, RotateCcw, ShoppingBag, Store, Tag, TrendingUp, Users } from 'lucide-react'
+import { downloadDocument } from '@/services/documentService'
 import {
+  Button,
   Card,
   CardBody,
   CardHeader,
@@ -67,7 +69,17 @@ export default function AdminAnalyticsPage() {
       <PageHeader
         title="Analytics"
         description="Demand, revenue and conversion across the marketplace."
-        actions={<DateRangeFilter value={range} onChange={setRange} />}
+        actions={
+          <>
+            <DateRangeFilter value={range} onChange={setRange} />
+            <Button variant="outline" onClick={() => void downloadDocument('/admin/reports/financial?format=xlsx', 'ragize-financial-report.xlsx')}>
+              <Download className="h-4 w-4" /> Excel
+            </Button>
+            <Button variant="outline" onClick={() => void downloadDocument('/admin/reports/financial?format=pdf', 'ragize-financial-report.pdf')}>
+              <Download className="h-4 w-4" /> PDF
+            </Button>
+          </>
+        }
       />
 
       <section aria-label="Analytics summary" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -80,6 +92,42 @@ export default function AdminAnalyticsPage() {
         <StatCard label="Refunds pending" value={formatNumber(analytics?.refundsPending ?? 0)} icon={<RotateCcw className="h-4 w-4" />} hint="awaiting review" />
         <StatCard label="Payouts pending" value={formatNumber(analytics?.payoutsPending ?? 0)} icon={<TrendingUp className="h-4 w-4" />} hint="awaiting processing" />
       </section>
+
+      {analytics?.advanced && (
+        <section aria-label="Marketplace operations" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <StatCard label="Rewards issued" value={formatNumber(analytics.advanced.rewardsIssued)} icon={<TrendingUp className="h-4 w-4" />} />
+          <StatCard label="Rewards redeemed" value={formatNumber(analytics.advanced.rewardsRedeemed)} icon={<DollarSign className="h-4 w-4" />} />
+          <StatCard label="Reward liability" value={formatNumber(analytics.advanced.outstandingRewardLiabilities)} icon={<DollarSign className="h-4 w-4" />} />
+          <StatCard label="Active loyalty members" value={formatNumber(analytics.advanced.activeLoyaltyMembers)} icon={<Users className="h-4 w-4" />} />
+          <StatCard label="Image upload success" value={`${analytics.advanced.imageUploadSuccessRate.toFixed(1)}%`} icon={<ShoppingBag className="h-4 w-4" />} />
+          <StatCard label="Camera uploads" value={formatNumber(analytics.advanced.cameraUploadSuccesses)} icon={<ShoppingBag className="h-4 w-4" />} />
+          <StatCard label="Active vouchers" value={formatNumber(analytics.advanced.activeVouchers)} icon={<Tag className="h-4 w-4" />} />
+          <StatCard label="Voucher redemptions" value={formatNumber(analytics.advanced.voucherRedemptions)} icon={<Receipt className="h-4 w-4" />} />
+        </section>
+      )}
+
+      {analytics?.discovery && (
+        <div className="grid gap-6 lg:grid-cols-2">
+          <Card>
+            <CardHeader><CardTitle>Discovery insights</CardTitle></CardHeader>
+            <CardBody className="grid gap-3 sm:grid-cols-2">
+              <StatCard label="Recommendation engagement" value={formatNumber(analytics.discovery.recommendationEngagement)} hint="consented interactions" />
+              <StatCard label="Viewed categories" value={formatNumber(analytics.discovery.mostViewedCategories.length)} hint="currently ranked" />
+            </CardBody>
+          </Card>
+          <Card>
+            <CardHeader><CardTitle>Trending categories</CardTitle></CardHeader>
+            <Table>
+              <THead><TR><TH>Category</TH><TH className="text-right">Interactions</TH></TR></THead>
+              <TBody>
+                {analytics.discovery.trendingCategories.map((item) => (
+                  <TR key={item.name}><TD>{item.name}</TD><TD className="text-right">{formatNumber(item.interactions)}</TD></TR>
+                ))}
+              </TBody>
+            </Table>
+          </Card>
+        </div>
+      )}
 
       <ChartCard title="Revenue and orders" description="Revenue over the selected range; order volume is shown below.">
         <AreaRevenueChart data={rangeData} ariaLabel="Revenue over the selected period" valueFormat="currency" />

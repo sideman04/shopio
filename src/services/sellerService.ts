@@ -21,8 +21,8 @@ function sellerId(): number | null {
 /** Uploads return a path like `/media/images/...`; validators require absolute URLs. */
 export function absoluteMediaUrl(url: string): string {
   if (/^https?:\/\//i.test(url)) return url
-  const base = typeof window !== 'undefined' ? window.location.origin : 'http://localhost'
-  return new URL(url.startsWith('/') ? url : `/${url}`, base).toString()
+  if (typeof window === 'undefined') return url
+  return new URL(url.startsWith('/') ? url : `/${url}`, window.location.origin).toString()
 }
 
 /* ------------------------------- Store profile ---------------------------- */
@@ -156,13 +156,15 @@ function formToCreatePayload(values: ProductFormValues): ProductPayload {
   return {
     name: values.name,
     category_id: values.categoryId ?? null,
-    short_description: values.shortDescription || null,
-    description: values.description || null,
-    brand: values.brand || null,
+    brand: values.brand.trim() || null,
+    description: values.description.trim() || null,
+    short_description: values.shortDescription.trim() || null,
     condition_type: values.conditionType,
     variants: combinations.map((options, index) => ({
       // SKUs must be unique when options generate multiple variants.
-      sku: variantCount > 1 ? `${values.sku}-${index + 1}` : values.sku,
+      ...(values.sku.trim()
+        ? { sku: variantCount > 1 ? `${values.sku.trim()}-${index + 1}` : values.sku.trim() }
+        : {}),
       variant_name: Object.values(options).join(' / ') || 'Default',
       price: values.price,
       compare_at_price: values.compareAtPrice ?? null,
@@ -207,7 +209,15 @@ export async function getSellerProduct(id: number): Promise<Product | undefined>
 }
 
 export async function createSellerProduct(values: ProductFormValues): Promise<Product> {
-  const response = await api.post<Record<string, unknown>>('/sellers/products', formToCreatePayload(values))
+  const idempotencyKey =
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : `product-${Date.now()}-${Math.random().toString(36).slice(2)}`
+  const response = await api.post<Record<string, unknown>>(
+    '/sellers/products',
+    formToCreatePayload(values),
+    { headers: { 'Idempotency-Key': idempotencyKey } },
+  )
   let product = mapProduct(response.data)
   useCatalogStore.getState().upsertProduct(product)
 
@@ -540,8 +550,6 @@ export async function uploadImage(file: File): Promise<{ url: string; path: stri
 }
 
 export function apiOrigin(): string {
-  if (typeof window !== 'undefined') {
-    return new URL(API_BASE_URL, window.location.origin).origin
-  }
-  return 'http://localhost:8000'
+  if (typeof window === 'undefined') return ''
+  return new URL(API_BASE_URL, window.location.origin).origin
 }

@@ -2,6 +2,8 @@ import type { CartItem, Product, ProductVariant } from '@/types'
 import { useAuthStore } from '@/context/authStore'
 import { useCartStore, computeTotals, type Totals } from '@/context/cartStore'
 import { useWishlistStore } from '@/context/wishlistStore'
+import { useCatalogStore } from '@/context/catalogStore'
+import { trackBehavior } from './behaviorTrackingService'
 import { api } from './apiClient'
 import { mapCart } from './mappers'
 
@@ -68,6 +70,7 @@ export async function mergeGuestCart() {
 export async function addToCart(product: Product, variant: ProductVariant, quantity = 1) {
   if (!isAuthenticated()) {
     useCartStore.getState().addItem(product, variant, quantity)
+    trackBehavior({ event_type: 'add_to_cart', product_id: product.id, category_id: product.categoryId })
     return useCartStore.getState().items
   }
 
@@ -76,6 +79,7 @@ export async function addToCart(product: Product, variant: ProductVariant, quant
     quantity,
   })
   await refreshFromResponse(response.data)
+  trackBehavior({ event_type: 'add_to_cart', product_id: product.id, category_id: product.categoryId })
   return useCartStore.getState().items
 }
 
@@ -104,11 +108,15 @@ export async function removeCartItem(variantId: number) {
 
   if (!isAuthenticated() || item?.id === undefined) {
     state.removeItem(variantId)
+    const product = useCatalogStore.getState().products.find((entry) => entry.variants.some((variant) => variant.id === variantId))
+    trackBehavior({ event_type: 'remove_from_cart', product_id: product?.id, category_id: product?.categoryId })
     return
   }
 
   const response = await api.delete<Record<string, unknown>>(`/cart/items/${item.id}`)
   await refreshFromResponse(response.data)
+  const product = useCatalogStore.getState().products.find((entry) => entry.variants.some((variant) => variant.id === variantId))
+  trackBehavior({ event_type: 'remove_from_cart', product_id: product?.id, category_id: product?.categoryId })
 }
 
 export async function clearCart() {
@@ -204,6 +212,12 @@ export async function toggleWishlist(productId: number) {
   }
 
   store.toggle(productId)
+  const product = useCatalogStore.getState().products.find((entry) => entry.id === productId)
+  trackBehavior({
+    event_type: has ? 'remove_from_wishlist' : 'add_to_wishlist',
+    product_id: productId,
+    category_id: product?.categoryId,
+  })
   return !has
 }
 
@@ -213,6 +227,8 @@ export async function addToWishlist(productId: number) {
     await api.post<Record<string, unknown>>('/customers/wishlist', { product_id: productId })
   }
   useWishlistStore.getState().add(productId)
+  const product = useCatalogStore.getState().products.find((entry) => entry.id === productId)
+  trackBehavior({ event_type: 'add_to_wishlist', product_id: productId, category_id: product?.categoryId })
 }
 
 export async function removeFromWishlist(productId: number) {
@@ -220,4 +236,6 @@ export async function removeFromWishlist(productId: number) {
     await api.delete<null>(`/customers/wishlist/${productId}`)
   }
   useWishlistStore.getState().remove(productId)
+  const product = useCatalogStore.getState().products.find((entry) => entry.id === productId)
+  trackBehavior({ event_type: 'remove_from_wishlist', product_id: productId, category_id: product?.categoryId })
 }

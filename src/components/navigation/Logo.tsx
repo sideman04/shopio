@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import { cn } from '@/lib/utils'
 
-const logoUrl = new URL('../../logo.png', import.meta.url).href
+const logoUrl = '/logo.png?v=20261122'
 
 export function Logo({
   className,

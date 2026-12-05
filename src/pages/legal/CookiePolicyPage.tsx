@@ -18,9 +18,9 @@ const categories = [
       'These help us understand visits and measure site performance. Analytics tools are not loaded unless you allow this category.',
   },
   {
-    title: 'Marketing cookies',
+    title: 'Personalization cookies',
     description:
-      'These support relevant advertising and marketing measurement. Marketing tools are not loaded unless you allow this category.',
+      'These remember permitted shopping interests and support relevant product recommendations. No advertising networks are used.',
   },
 ]
 

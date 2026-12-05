@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import type { AuthSession, RoleCode, User } from '@/types'
-import { api, onUnauthorized, setAuthToken } from '@/services/apiClient'
+import { ApiError, api, onUnauthorized, setAuthToken } from '@/services/apiClient'
 import { useAccountStore } from './accountStore'
 import { useCartStore } from './cartStore'
 import { useOrderStore } from './orderStore'
@@ -12,9 +12,9 @@ import { useWishlistStore } from './wishlistStore'
  * Authentication store.
  *
  * The authoritative session lives in an HttpOnly cookie managed by the PHP API.
- * This store only mirrors the current user for rendering and route guards. The
- * bearer token is held in memory by `apiClient` and is never written to
- * localStorage or sessionStorage.
+ * This store only mirrors the current user for rendering and route guards.
+ * Production authentication is cookie-only; the demo token exists only in
+ * memory and is never written to localStorage or sessionStorage.
  */
 
 interface AuthState {
@@ -25,11 +25,17 @@ interface AuthState {
   error: string | null
   /** True once the cookie session has been checked at boot. */
   initialized: boolean
-  setSession: (user: User, token?: string | null, expiresAt?: string | null) => void
+  restoreStatus: 'pending' | 'authenticated' | 'unauthenticated' | 'unavailable'
+  restoreError: string | null
+  sessionExpired: boolean
+  setSession: (user: User, expiresAt?: string | null) => void
   setUser: (user: User) => void
   setLoading: (loading: boolean) => void
   setError: (error: string | null) => void
   clearSession: () => void
+  markSessionExpired: () => void
+  setRestoreUnavailable: (message: string) => void
+  beginRestore: () => void
   logout: () => Promise<void>
   switchRole: (role: RoleCode) => void
   updateProfile: (patch: Partial<User>) => void
@@ -47,7 +53,11 @@ export interface RegisterInput {
   phone?: string
   /** Optional — when present the backend also creates a seller store. */
   storeName?: string
+  storeDescription?: string
   businessCategory?: string
+  regionId?: number | null
+  cityId?: number | null
+  address?: string
 }
 
 const DEFAULT_TTL = 1000 * 60 * 60 * 8
@@ -58,23 +68,38 @@ function expiresToMs(value: string | null | undefined): number {
   return Number.isFinite(parsed) ? parsed : Date.now() + DEFAULT_TTL
 }
 
+function clearUserScopedData() {
+  useCartStore.getState().clear()
+  useWishlistStore.getState().clear()
+  useAccountStore.getState().setAddresses([])
+  useSystemStore.getState().setNotifications([])
+  useOrderStore.getState().setOrders([])
+  usePeopleStore.getState().setSellers([])
+}
+
 export const useAuthStore = create<AuthState>((set, get) => ({
   session: null,
   actingRole: null,
   loading: false,
   error: null,
   initialized: false,
+  restoreStatus: 'pending',
+  restoreError: null,
+  sessionExpired: false,
 
-  setSession(user, token = null, expiresAt = null) {
+  setSession(user, expiresAt = null) {
     set({
       session: {
         user,
-        token: token ?? '',
         expiresAt: expiresToMs(expiresAt),
       },
       actingRole: user.roles[0] ?? null,
       loading: false,
       error: null,
+      initialized: true,
+      restoreStatus: 'authenticated',
+      restoreError: null,
+      sessionExpired: false,
     })
   },
 
@@ -93,24 +118,60 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   clearSession() {
-    set({ session: null, actingRole: null, loading: false, error: null })
+    setAuthToken(null)
+    set({
+      session: null,
+      actingRole: null,
+      loading: false,
+      error: null,
+      initialized: true,
+      restoreStatus: 'unauthenticated',
+      restoreError: null,
+      sessionExpired: false,
+    })
+  },
+
+  markSessionExpired() {
+    setAuthToken(null)
+    set({
+      session: null,
+      actingRole: null,
+      loading: false,
+      error: null,
+      initialized: true,
+      restoreStatus: 'unauthenticated',
+      restoreError: null,
+      sessionExpired: true,
+    })
+    clearUserScopedData()
+  },
+
+  setRestoreUnavailable(message) {
+    set({
+      initialized: true,
+      restoreStatus: 'unavailable',
+      restoreError: message,
+    })
+  },
+
+  beginRestore() {
+    set({
+      initialized: false,
+      restoreStatus: 'pending',
+      restoreError: null,
+    })
   },
 
   async logout() {
     try {
       await api.post<null>('/auth/logout')
-    } catch {
-      // An expired cookie is already unusable; never trap the user in the app.
-    } finally {
-      setAuthToken(null)
-      set({ session: null, actingRole: null, loading: false, error: null })
-      useCartStore.getState().clear()
-      useWishlistStore.getState().clear()
-      useAccountStore.getState().setAddresses([])
-      useSystemStore.getState().setNotifications([])
-      useOrderStore.getState().setOrders([])
-      usePeopleStore.getState().setSellers([])
+    } catch (error) {
+      if (!(error instanceof ApiError) || error.status !== 401) {
+        throw error
+      }
     }
+    get().clearSession()
+    clearUserScopedData()
   },
 
   switchRole(role) {
@@ -130,7 +191,14 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   markInitialized() {
-    set({ initialized: true })
+    set((state) => ({
+      initialized: true,
+      restoreStatus: state.restoreStatus === 'pending' ? 'unavailable' : state.restoreStatus,
+      restoreError:
+        state.restoreStatus === 'pending'
+          ? 'We could not confirm your session. Check your connection and try again.'
+          : state.restoreError,
+    }))
   },
 
   isAuthenticated() {
@@ -141,7 +209,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 // A 401 from any protected endpoint means the server-side session expired or was
 // revoked. Drop the mirrored session so the UI can redirect to sign-in.
 onUnauthorized(() => {
-  useAuthStore.getState().clearSession()
+  useAuthStore.getState().markSessionExpired()
 })
 
 /* -------------------------------------------------------------------------- */

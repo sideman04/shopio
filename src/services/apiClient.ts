@@ -8,10 +8,10 @@
  *   success: { success: true,  message, data, meta }
  *   failure: { success: false, message, errors, request_id }
  *
- * Authentication is cookie-first: the PHP API sets an HttpOnly session cookie
- * and a readable `shopio_csrf` cookie. Unsafe cookie-authenticated writes carry
+ * Authentication is cookie-only in production: the PHP API sets an HttpOnly session cookie
+ * and a readable CSRF cookie. Unsafe cookie-authenticated writes carry
  * the CSRF token in `X-CSRF-Token` (double-submit). The bearer token returned by
- * login/registration is kept in memory only — never in localStorage — and is
+ * Demo-mode credentials are kept in memory only — never in localStorage — and are
  * sent as `Authorization: Bearer …` when present. Tokens are never persisted.
  */
 
@@ -19,6 +19,7 @@ import { LOCAL_DEMO, localRequest } from './localDemo'
 import i18n from '@/i18n'
 
 export const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? '/api/v1').replace(/\/$/, '')
+export const CSRF_COOKIE_NAME = import.meta.env.VITE_CSRF_COOKIE_NAME ?? 'ragize_csrf'
 
 export type QueryValue = string | number | boolean | null | undefined | Array<string | number>
 
@@ -27,6 +28,8 @@ export interface RequestOptions extends Omit<RequestInit, 'body' | 'method'> {
   body?: unknown
   /** Skip attaching the bearer token (public catalogue reads). */
   anonymous?: boolean
+  /** Let the caller handle a 401 without clearing the current session. */
+  skipUnauthorizedHandler?: boolean
   /** Request timeout in milliseconds (default 30s). */
   timeout?: number
 }
@@ -138,7 +141,7 @@ function isUnsafe(method: string): boolean {
 }
 
 function isAuthEndpoint(path: string): boolean {
-  return /^\/auth\/(login|register)/.test(path)
+  return /^\/auth\/(login|register)(?:\/|$)/.test(path)
 }
 
 async function request<T>(
@@ -164,7 +167,7 @@ async function request<T>(
   }
 
   if (isUnsafe(method) && !headers.has('X-CSRF-Token')) {
-    const csrf = readCookie('shopio_csrf')
+    const csrf = readCookie(CSRF_COOKIE_NAME)
     if (csrf) headers.set('X-CSRF-Token', csrf)
   }
 
@@ -229,7 +232,12 @@ async function request<T>(
         ? body.message
         : defaultMessage(response.status)
 
-    if (response.status === 401 && !isAuthEndpoint(path) && unauthorizedHandler) {
+    if (
+      response.status === 401
+      && !options.skipUnauthorizedHandler
+      && !isAuthEndpoint(path)
+      && unauthorizedHandler
+    ) {
       unauthorizedHandler()
     }
 

@@ -17,6 +17,7 @@ import { useAuthStore, useIsAuthenticated } from '@/context/authStore'
 import { toast } from '@/context/uiStore'
 import { geoService, orderService } from '@/services'
 import { ApiError } from '@/services/apiClient'
+import { fetchRewardQuote } from '@/services/rewardsService'
 
 interface CheckoutForm {
   fullName: string
@@ -55,9 +56,20 @@ export default function CheckoutPage() {
   const [cities, setCities] = useState<City[]>([])
   const [selectedAddressId, setSelectedAddressId] = useState<number | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  const [rewardPoints, setRewardPoints] = useState(0)
+  const [rewardQuote, setRewardQuote] = useState<Record<string, unknown> | null>(null)
 
   const subtotal = items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0)
   const totals = computeTotals(subtotal, discount)
+
+  useEffect(() => {
+    if (!authenticated) return
+    let active = true
+    fetchRewardQuote(totals.total)
+      .then((quote) => active && setRewardQuote(quote))
+      .catch(() => active && setRewardQuote(null))
+    return () => { active = false }
+  }, [authenticated, totals.total])
 
   const defaultAddress: Address | undefined = useMemo(
     () => savedAddresses.find((a) => a.isDefault) ?? savedAddresses[0],
@@ -177,6 +189,7 @@ export default function CheckoutPage() {
         paymentProvider: 'sandbox',
         paymentMethod: values.paymentMethod,
         customerNote: values.customerNote.trim() || undefined,
+        rewardPoints,
       })
 
       toast.success(
@@ -384,6 +397,27 @@ export default function CheckoutPage() {
 
         <aside className="lg:sticky lg:top-24 lg:self-start">
           <div className="rounded-card border border-ink-200 bg-white p-5 shadow-card">
+            {rewardQuote?.eligible === true && (
+              <div className="mb-5 rounded-card border border-gold-200 bg-gold-50 p-4">
+                <label className="block text-sm font-semibold text-ink" htmlFor="reward-points">Redeem rewards</label>
+                <p className="mt-1 text-xs text-ink-500">Maximum {String(rewardQuote.maximumPoints)} points for {formatCurrency(Number(rewardQuote.maximumDiscount))}.</p>
+                <Input
+                  id="reward-points"
+                  type="number"
+                  min={0}
+                  max={Number(rewardQuote.maximumPoints)}
+                  step="1"
+                  value={rewardPoints || ''}
+                  onChange={(event) => {
+                    const value = Math.max(0, Math.min(Number(rewardQuote.maximumPoints), Number(event.target.value) || 0))
+                    setRewardPoints(Math.floor(value))
+                  }}
+                  className="mt-3"
+                  placeholder="0"
+                />
+              </div>
+            )}
+
             <h2 className="text-base font-semibold text-ink">{t('checkout.orderReview')}</h2>
 
             <ul className="mt-4 space-y-3">
@@ -429,9 +463,15 @@ export default function CheckoutPage() {
                 <dt className="text-ink-500">{t('common.labels.tax')}</dt>
                 <dd className="font-medium text-ink">{formatCurrency(totals.tax)}</dd>
               </div>
+              {rewardPoints > 0 && rewardQuote?.maximumDiscount !== undefined && (
+                <div className="flex justify-between">
+                  <dt className="text-ink-500">Rewards discount</dt>
+                  <dd className="font-medium text-success-700">−{formatCurrency(Math.min(Number(rewardQuote.maximumDiscount), totals.total) * (Number(rewardQuote.maximumPoints) > 0 ? rewardPoints / Number(rewardQuote.maximumPoints) : 0))}</dd>
+                </div>
+              )}
               <div className="flex justify-between border-t border-ink-200 pt-3 text-base">
                 <dt className="font-semibold text-ink">{t('checkout.estimatedTotal')}</dt>
-                <dd className="font-bold text-ink">{formatCurrency(totals.total)}</dd>
+                <dd className="font-bold text-ink">{formatCurrency(Math.max(0, totals.total - (rewardPoints > 0 && rewardQuote?.maximumDiscount !== undefined && Number(rewardQuote.maximumPoints) > 0 ? Math.min(Number(rewardQuote.maximumDiscount), totals.total) * (rewardPoints / Number(rewardQuote.maximumPoints)) : 0)))}</dd>
               </div>
             </dl>
 

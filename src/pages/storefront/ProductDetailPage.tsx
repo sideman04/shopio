@@ -33,6 +33,7 @@ import { useWishlistStore } from '@/context/wishlistStore'
 import { useBrowseStore, toast } from '@/context/uiStore'
 import { useIsAuthenticated } from '@/context/authStore'
 import { cartService, catalogService, productService, reviewService } from '@/services'
+import { trackBehavior } from '@/services/behaviorTrackingService'
 
 /** Full product detail page: gallery, variants, reviews and related items. */
 export default function ProductDetailPage() {
@@ -98,6 +99,11 @@ export default function ProductDetailPage() {
     setVariant(initial)
     setQuantity(1)
     viewProduct(product.id)
+    trackBehavior({
+      event_type: 'product_view',
+      product_id: product.id,
+      category_id: product.categoryId,
+    })
 
     if (product.sellerSlug) {
       void catalogService.fetchStore(product.sellerSlug).then((fetched) => {

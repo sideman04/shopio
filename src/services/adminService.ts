@@ -100,6 +100,28 @@ export async function fetchMonitoring(): Promise<MonitoringSnapshot> {
   }
 }
 
+export interface DiscoveryAnalytics {
+  mostViewedCategories: Array<{ name: string; views: number }>
+  trendingCategories: Array<{ name: string; interactions: number }>
+  mostViewedProducts: Array<{ name: string; views: number }>
+  mostWishlistedProducts: Array<{ name: string; wishlists: number }>
+  mostSearchedQueries: Array<{ name: string; searches: number }>
+  recommendationEngagement: number
+}
+
+export interface AdvancedAnalytics {
+  rewardsIssued: number
+  rewardsRedeemed: number
+  outstandingRewardLiabilities: number
+  activeLoyaltyMembers: number
+  membershipDistribution: Array<{ tier: string; members: number }>
+  bulkImportStats: Array<{ status: string; imports: number; importedRows: number }>
+  imageUploadSuccessRate: number
+  cameraUploadSuccesses: number
+  activeVouchers: number
+  voucherRedemptions: number
+}
+
 export interface AdminAnalytics {
   series: Array<{ label: string; revenue: number; orders: number }>
   statusBreakdown: Array<{ status: string; count: number }>
@@ -109,6 +131,8 @@ export interface AdminAnalytics {
   customerGrowth: Array<{ label: string; customers: number; newCustomers: number }>
   refundsPending: number
   payoutsPending: number
+  discovery: DiscoveryAnalytics
+  advanced: AdvancedAnalytics
 }
 
 export async function fetchAnalytics(days = 30): Promise<AdminAnalytics> {
@@ -161,6 +185,34 @@ export async function fetchAnalytics(days = 30): Promise<AdminAnalytics> {
       : [],
     refundsPending: num(row.refundsPending),
     payoutsPending: num(row.payoutsPending),
+    discovery: (() => {
+      const discovery = (row.discovery ?? {}) as Record<string, unknown>
+      const rows = (value: unknown) => Array.isArray(value) ? value as Array<Record<string, unknown>> : []
+      return {
+        mostViewedCategories: rows(discovery.mostViewedCategories).map((item) => ({ name: String(item.name ?? ''), views: num(item.views) })),
+        trendingCategories: rows(discovery.trendingCategories).map((item) => ({ name: String(item.name ?? ''), interactions: num(item.interactions) })),
+        mostViewedProducts: rows(discovery.mostViewedProducts).map((item) => ({ name: String(item.name ?? ''), views: num(item.views) })),
+        mostWishlistedProducts: rows(discovery.mostWishlistedProducts).map((item) => ({ name: String(item.name ?? ''), wishlists: num(item.wishlists) })),
+        mostSearchedQueries: rows(discovery.mostSearchedQueries).map((item) => ({ name: String(item.name ?? ''), searches: num(item.searches) })),
+        recommendationEngagement: num(discovery.recommendationEngagement),
+      }
+    })(),
+    advanced: (() => {
+      const advanced = (row.advanced ?? {}) as Record<string, unknown>
+      const rows = (value: unknown) => Array.isArray(value) ? value as Array<Record<string, unknown>> : []
+      return {
+        rewardsIssued: num(advanced.rewardsIssued),
+        rewardsRedeemed: num(advanced.rewardsRedeemed),
+        outstandingRewardLiabilities: num(advanced.outstandingRewardLiabilities),
+        activeLoyaltyMembers: num(advanced.activeLoyaltyMembers),
+        membershipDistribution: rows(advanced.membershipDistribution).map((item) => ({ tier: String(item.tier ?? ''), members: num(item.members) })),
+        bulkImportStats: rows(advanced.bulkImportStats).map((item) => ({ status: String(item.status ?? ''), imports: num(item.imports), importedRows: num(item.importedRows) })),
+        imageUploadSuccessRate: num(advanced.imageUploadSuccessRate),
+        cameraUploadSuccesses: num(advanced.cameraUploadSuccesses),
+        activeVouchers: num(advanced.activeVouchers),
+        voucherRedemptions: num(advanced.voucherRedemptions),
+      }
+    })(),
   }
 }
 
@@ -624,4 +676,208 @@ export async function fetchSettings(): Promise<Record<string, unknown>> {
 export async function updateSettings(settings: Record<string, unknown>): Promise<Record<string, unknown>> {
   const response = await api.patch<Record<string, unknown>>('/admin/settings', { settings })
   return response.data ?? {}
+}
+
+/* ------------------------------- Newsletter ------------------------------ */
+
+export interface NewsletterCampaign {
+  id: number
+  subject: string
+  status: 'queued' | 'sending' | 'sent' | 'sent_with_errors'
+  audienceCount: number
+  sentCount: number
+  failedCount: number
+  createdAt: string
+  completedAt: string | null
+}
+
+export interface NewsletterDashboard {
+  subscribedCount: number
+  campaigns: NewsletterCampaign[]
+}
+
+export async function fetchNewsletterDashboard(): Promise<NewsletterDashboard> {
+  const response = await api.get<Record<string, unknown>>('/admin/newsletter')
+  const data = response.data ?? {}
+  const campaigns = Array.isArray(data.campaigns) ? data.campaigns : []
+  return {
+    subscribedCount: num(data.subscribed_count),
+    campaigns: campaigns.map((value) => {
+      const campaign = value as Record<string, unknown>
+      return {
+        id: num(campaign.id),
+        subject: String(campaign.subject ?? ''),
+        status: String(campaign.status ?? 'queued') as NewsletterCampaign['status'],
+        audienceCount: num(campaign.audience_count),
+        sentCount: num(campaign.sent_count),
+        failedCount: num(campaign.failed_count),
+        createdAt: String(campaign.created_at ?? ''),
+        completedAt: campaign.completed_at == null ? null : String(campaign.completed_at),
+      }
+    }),
+  }
+}
+
+export async function createNewsletterCampaign(subject: string, message: string): Promise<NewsletterCampaign> {
+  const response = await api.post<Record<string, unknown>>('/admin/newsletter/campaigns', { subject, message })
+  const campaign = response.data ?? {}
+  return {
+    id: num(campaign.id),
+    subject: String(campaign.subject ?? subject),
+    status: String(campaign.status ?? 'queued') as NewsletterCampaign['status'],
+    audienceCount: num(campaign.audience_count),
+    sentCount: num(campaign.sent_count),
+    failedCount: num(campaign.failed_count),
+    createdAt: String(campaign.created_at ?? ''),
+    completedAt: campaign.completed_at == null ? null : String(campaign.completed_at),
+  }
+}
+
+/* ------------------------------ Announcements ----------------------------- */
+
+export type AnnouncementAudience = 'service' | 'marketing'
+export type AnnouncementStatus =
+  | 'queued'
+  | 'sending'
+  | 'completed'
+  | 'completed_with_failures'
+  | 'failed'
+
+export interface AnnouncementRecipients {
+  registeredUsers: number
+  newsletterSubscribers: number
+  uniqueServiceRecipients: number
+  uniqueMarketingRecipients: number
+}
+
+export interface Announcement {
+  id: number
+  subject: string
+  heading: string
+  audienceType: AnnouncementAudience
+  status: AnnouncementStatus
+  registeredUserCount: number
+  newsletterSubscriberCount: number
+  uniqueRecipientCount: number
+  sentCount: number
+  failedCount: number
+  skippedCount: number
+  createdAt: string
+  startedAt: string | null
+  completedAt: string | null
+}
+
+export interface AnnouncementDashboard {
+  recipients: AnnouncementRecipients
+  deliveryTotals: {
+    emailsQueued: number
+    emailsSent: number
+    emailsFailed: number
+    emailsPending: number
+    emailsProcessing: number
+    emailsRemaining: number
+  }
+  announcements: Announcement[]
+  lastBroadcastAt: string | null
+}
+
+export interface AnnouncementInput {
+  subject: string
+  heading: string
+  message: string
+  audience_type: AnnouncementAudience
+  cta_text: string | null
+  cta_url: string | null
+}
+
+export interface AnnouncementDetail extends Announcement {
+  message: string
+  ctaText: string | null
+  ctaUrl: string | null
+  recipientStatuses: Array<{ status: string; count: number }>
+  deliveryErrors: Array<{ code: string; count: number }>
+}
+
+function mapAnnouncement(value: Record<string, unknown>): Announcement {
+  return {
+    id: num(value.id),
+    subject: String(value.subject ?? ''),
+    heading: String(value.heading ?? ''),
+    audienceType: String(value.audience_type ?? 'service') as AnnouncementAudience,
+    status: String(value.status ?? 'queued') as AnnouncementStatus,
+    registeredUserCount: num(value.registered_user_count),
+    newsletterSubscriberCount: num(value.newsletter_subscriber_count),
+    uniqueRecipientCount: num(value.unique_recipient_count),
+    sentCount: num(value.sent_count),
+    failedCount: num(value.failed_count),
+    skippedCount: num(value.skipped_count),
+    createdAt: String(value.created_at ?? ''),
+    startedAt: value.started_at == null ? null : String(value.started_at),
+    completedAt: value.completed_at == null ? null : String(value.completed_at),
+  }
+}
+
+export async function fetchAnnouncementDashboard(): Promise<AnnouncementDashboard> {
+  const response = await api.get<Record<string, unknown>>('/admin/announcements')
+  const data = response.data ?? {}
+  const recipients = (data.recipients ?? {}) as Record<string, unknown>
+  const delivery = (data.delivery_totals ?? {}) as Record<string, unknown>
+  const announcements = Array.isArray(data.announcements) ? data.announcements : []
+  return {
+    recipients: {
+      registeredUsers: num(recipients.registered_users),
+      newsletterSubscribers: num(recipients.newsletter_subscribers),
+      uniqueServiceRecipients: num(recipients.unique_service_recipients),
+      uniqueMarketingRecipients: num(recipients.unique_marketing_recipients),
+    },
+    deliveryTotals: {
+      emailsQueued: num(delivery.emails_queued),
+      emailsSent: num(delivery.emails_sent),
+      emailsFailed: num(delivery.emails_failed),
+      emailsPending: num(delivery.emails_pending),
+      emailsProcessing: num(delivery.emails_processing),
+      emailsRemaining: num(delivery.emails_remaining),
+    },
+    announcements: announcements.map((value) => mapAnnouncement(value as Record<string, unknown>)),
+    lastBroadcastAt: data.last_broadcast_at == null ? null : String(data.last_broadcast_at),
+  }
+}
+
+export async function previewAnnouncement(
+  input: Pick<AnnouncementInput, 'heading' | 'message' | 'cta_text' | 'cta_url'>,
+  includeUnsubscribe: boolean,
+): Promise<{ html: string; text: string }> {
+  const response = await api.post<{ html: string; text: string }>('/admin/announcements/preview', {
+    ...input,
+    include_unsubscribe: includeUnsubscribe,
+  })
+  return response.data
+}
+
+export async function createAnnouncement(input: AnnouncementInput, idempotencyKey: string): Promise<Announcement> {
+  const response = await api.post<Record<string, unknown>>('/admin/announcements', input, {
+    headers: { 'Idempotency-Key': idempotencyKey },
+  })
+  return mapAnnouncement(response.data ?? {})
+}
+
+export async function fetchAnnouncementDetail(id: number): Promise<AnnouncementDetail> {
+  const response = await api.get<Record<string, unknown>>(`/admin/announcements/${id}`)
+  const data = response.data ?? {}
+  const statuses = Array.isArray(data.recipient_statuses) ? data.recipient_statuses : []
+  const errors = Array.isArray(data.delivery_errors) ? data.delivery_errors : []
+  return {
+    ...mapAnnouncement(data),
+    message: String(data.message ?? ''),
+    ctaText: data.cta_text == null ? null : String(data.cta_text),
+    ctaUrl: data.cta_url == null ? null : String(data.cta_url),
+    recipientStatuses: statuses.map((value) => {
+      const row = value as Record<string, unknown>
+      return { status: String(row.status ?? ''), count: num(row.count) }
+    }),
+    deliveryErrors: errors.map((value) => {
+      const row = value as Record<string, unknown>
+      return { code: String(row.code ?? ''), count: num(row.count) }
+    }),
+  }
 }
