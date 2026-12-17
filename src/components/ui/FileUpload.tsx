@@ -35,7 +35,7 @@ export function FileDropzone({
   disabled = false,
   label,
   hint,
-  maxSize = 5 * 1024 * 1024,
+  maxSize = 10 * 1024 * 1024,
   className,
   compact = false,
   onFiles,

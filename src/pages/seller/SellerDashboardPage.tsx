@@ -189,7 +189,7 @@ export default function SellerDashboardPage() {
       />
 
       {/* Stats */}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-4">
         <StatCard
           label="Total sales"
           value={formatCurrency(analytics?.totals.earnedNet ?? sellerRevenue, { compact: true })}
@@ -378,7 +378,7 @@ export default function SellerDashboardPage() {
                     </div>
                     <span className="text-xs text-ink-400">{relativeTime(review.createdAt)}</span>
                   </div>
-                  <p className="text-sm text-ink-600">{review.reviewText}</p>
+                  <p className="break-words text-sm text-ink-600">{review.reviewText}</p>
                   <div className="flex items-center justify-between gap-3">
                     <p className="truncate text-xs text-ink-400">{review.productName}</p>
                     <Button size="sm" variant="ghost" onClick={() => openReply(review)}>

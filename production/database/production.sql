@@ -18,7 +18,7 @@ CREATE TABLE roles (
 ) ENGINE=InnoDB;
 
 INSERT INTO roles (code,label) VALUES
- ('customer','Customer'),('seller','Seller'),('admin','Administrator');
+ ('customer','Customer'),('seller','Seller'),('admin','Administrator'),('super_admin','Super Administrator');
 
 CREATE TABLE users (
   id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -137,6 +137,18 @@ CREATE TABLE seller_profiles (
   CONSTRAINT chk_seller_commission CHECK (commission_rate BETWEEN 0 AND 100)
 ) ENGINE=InnoDB;
 
+CREATE TABLE seller_followers (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  buyer_id BIGINT UNSIGNED NOT NULL,
+  seller_id BIGINT UNSIGNED NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_seller_followers_buyer_seller (buyer_id, seller_id),
+  KEY idx_seller_followers_buyer_created (buyer_id, created_at, id),
+  KEY idx_seller_followers_seller_created (seller_id, created_at, id),
+  CONSTRAINT fk_seller_followers_buyer FOREIGN KEY (buyer_id) REFERENCES users(id) ON DELETE CASCADE,
+  CONSTRAINT fk_seller_followers_seller FOREIGN KEY (seller_id) REFERENCES seller_profiles(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
 -- Business documents uploaded by a seller for verification. Files are stored
 -- outside the document root; only generated paths/URLs are persisted.
 CREATE TABLE seller_documents (
@@ -199,6 +211,8 @@ CREATE TABLE products (
   deleted_at DATETIME NULL,
   KEY idx_products_catalog (status,category_id,created_at,id),
   KEY idx_products_seller_status (seller_id,status,updated_at),
+  KEY idx_products_seller_feed_latest (seller_id,status,deleted_at,approved_at,id),
+  KEY idx_products_seller_feed_updated (seller_id,status,deleted_at,updated_at,id),
   FULLTEXT KEY ft_products_search (name,short_description,description,brand),
   CONSTRAINT fk_products_seller FOREIGN KEY (seller_id) REFERENCES seller_profiles(id),
   CONSTRAINT fk_products_category FOREIGN KEY (category_id) REFERENCES categories(id) ON DELETE SET NULL,
@@ -687,14 +701,131 @@ CREATE TABLE notifications (
   id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   user_id BIGINT UNSIGNED NOT NULL,
   type VARCHAR(80) NOT NULL,
+  category VARCHAR(40) NOT NULL DEFAULT 'general',
   title VARCHAR(180) NOT NULL,
   message TEXT NOT NULL,
   target_url VARCHAR(2048) NULL,
   data JSON NULL,
+  event_key VARCHAR(191) NULL,
   read_at DATETIME NULL,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_notifications_user_event (user_id,event_key),
   KEY idx_notifications_unread (user_id,read_at,created_at),
+  KEY idx_notifications_user_category_created (user_id,category,created_at,id),
   CONSTRAINT fk_notifications_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE notification_preferences (
+  user_id BIGINT UNSIGNED NOT NULL PRIMARY KEY,
+  orders TINYINT(1) NOT NULL DEFAULT 1,
+  payments TINYINT(1) NOT NULL DEFAULT 1,
+  messages TINYINT(1) NOT NULL DEFAULT 1,
+  rewards TINYINT(1) NOT NULL DEFAULT 1,
+  referrals TINYINT(1) NOT NULL DEFAULT 1,
+  seller_activities TINYINT(1) NOT NULL DEFAULT 1,
+  inventory_alerts TINYINT(1) NOT NULL DEFAULT 1,
+  announcements TINYINT(1) NOT NULL DEFAULT 1,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT fk_notification_preferences_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE notification_templates (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  template_key VARCHAR(100) NOT NULL UNIQUE,
+  category VARCHAR(40) NOT NULL,
+  title_template VARCHAR(180) NOT NULL,
+  message_template TEXT NOT NULL,
+  enabled TINYINT(1) NOT NULL DEFAULT 1,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_notification_templates_category (category,enabled)
+) ENGINE=InnoDB;
+
+CREATE TABLE notification_categories (
+  category_key VARCHAR(40) NOT NULL PRIMARY KEY,
+  label VARCHAR(100) NOT NULL,
+  enabled TINYINT(1) NOT NULL DEFAULT 1,
+  essential TINYINT(1) NOT NULL DEFAULT 0,
+  retention_days SMALLINT UNSIGNED NOT NULL DEFAULT 365,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
+
+INSERT INTO notification_categories (category_key,label,essential,retention_days) VALUES
+  ('orders','Orders',0,365),
+  ('payments','Payments',0,365),
+  ('messages','Messages',0,365),
+  ('rewards','Rewards',0,365),
+  ('referrals','Referrals',0,365),
+  ('seller_activities','Seller activities',0,365),
+  ('inventory_alerts','Inventory alerts',0,180),
+  ('announcements','Announcements',0,180),
+  ('security','Security',1,730),
+  ('general','General',1,365);
+
+CREATE TABLE notification_logs (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  event_key VARCHAR(191) NULL,
+  event_type VARCHAR(100) NOT NULL,
+  recipient_id BIGINT UNSIGNED NULL,
+  category VARCHAR(40) NOT NULL DEFAULT 'general',
+  status ENUM('delivered','skipped','failed') NOT NULL,
+  attempts TINYINT UNSIGNED NOT NULL DEFAULT 1,
+  details VARCHAR(500) NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_notification_logs_event (event_key,created_at),
+  KEY idx_notification_logs_status_created (status,created_at),
+  CONSTRAINT fk_notification_logs_recipient FOREIGN KEY (recipient_id) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+CREATE TABLE notification_campaigns (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  title VARCHAR(180) NOT NULL,
+  message TEXT NOT NULL,
+  target_url VARCHAR(2048) NULL,
+  target_type ENUM('all','customers','sellers','admins','selected') NOT NULL,
+  status ENUM('draft','scheduled','publishing','published','cancelled','failed') NOT NULL DEFAULT 'draft',
+  scheduled_at DATETIME NULL,
+  published_at DATETIME NULL,
+  created_by BIGINT UNSIGNED NOT NULL,
+  request_key VARCHAR(100) NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_notification_campaign_creator_request (created_by,request_key),
+  KEY idx_notification_campaigns_status_schedule (status,scheduled_at,id),
+  KEY idx_notification_campaigns_created (created_at,id),
+  CONSTRAINT fk_notification_campaigns_creator FOREIGN KEY (created_by) REFERENCES users(id)
+) ENGINE=InnoDB;
+
+CREATE TABLE notification_campaign_recipients (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  campaign_id BIGINT UNSIGNED NOT NULL,
+  user_id BIGINT UNSIGNED NOT NULL,
+  status ENUM('pending','processing','sent','skipped','failed') NOT NULL DEFAULT 'pending',
+  notification_id BIGINT UNSIGNED NULL,
+  attempts TINYINT UNSIGNED NOT NULL DEFAULT 0,
+  last_error VARCHAR(500) NULL,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_notification_campaign_recipient (campaign_id,user_id),
+  KEY idx_notification_campaign_recipient_queue (campaign_id,status,id),
+  KEY idx_notification_campaign_recipient_user (user_id,campaign_id),
+  CONSTRAINT fk_notification_campaign_recipient_campaign FOREIGN KEY (campaign_id) REFERENCES notification_campaigns(id) ON DELETE CASCADE,
+  CONSTRAINT fk_notification_campaign_recipient_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  CONSTRAINT fk_notification_campaign_recipient_notification FOREIGN KEY (notification_id) REFERENCES notifications(id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+CREATE TABLE notification_delivery_logs (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  campaign_id BIGINT UNSIGNED NOT NULL,
+  batch_size SMALLINT UNSIGNED NOT NULL,
+  delivered SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+  skipped SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+  failed SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+  status ENUM('completed','completed_with_errors','failed') NOT NULL,
+  details VARCHAR(500) NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_notification_delivery_campaign (campaign_id,created_at,id),
+  CONSTRAINT fk_notification_delivery_campaign FOREIGN KEY (campaign_id) REFERENCES notification_campaigns(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
 CREATE TABLE support_messages (
@@ -863,6 +994,25 @@ CREATE TABLE audit_logs (
   KEY idx_audit_actor_date (actor_user_id,created_at),
   KEY idx_audit_entity (entity_type,entity_id,created_at),
   CONSTRAINT fk_audit_actor FOREIGN KEY (actor_user_id) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+CREATE TABLE system_events (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  event_id CHAR(36) NOT NULL UNIQUE,
+  category VARCHAR(80) NOT NULL,
+  severity ENUM('DEBUG','INFO','WARNING','ERROR','CRITICAL') NOT NULL DEFAULT 'INFO',
+  description VARCHAR(1000) NOT NULL,
+  actor_user_id BIGINT UNSIGNED NULL,
+  ip_address VARBINARY(16) NULL,
+  user_agent VARCHAR(500) NULL,
+  request_id VARCHAR(128) NULL,
+  metadata JSON NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_system_events_category_time (category,created_at),
+  KEY idx_system_events_severity_time (severity,created_at),
+  KEY idx_system_events_actor_time (actor_user_id,created_at),
+  KEY idx_system_events_request (request_id),
+  CONSTRAINT fk_system_events_actor FOREIGN KEY (actor_user_id) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------------
@@ -1201,6 +1351,287 @@ CREATE TABLE image_upload_metrics (
   error_code VARCHAR(80) NULL,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT fk_image_metric_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+-- ---------------------------------------------------------------------------
+-- RETURNS, CONVERSATIONS, REVIEW EXTENSIONS AND REFERRALS
+-- ---------------------------------------------------------------------------
+
+CREATE TABLE return_requests (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  request_number VARCHAR(40) NOT NULL,
+  order_id BIGINT UNSIGNED NOT NULL,
+  customer_id BIGINT UNSIGNED NOT NULL,
+  status ENUM('requested','under_review','approved','rejected','awaiting_shipment','item_received','inspection','refund_processing','refunded','closed','cancelled','additional_info') NOT NULL DEFAULT 'requested',
+  reason VARCHAR(80) NOT NULL,
+  explanation TEXT NULL,
+  admin_note TEXT NULL,
+  refund_id BIGINT UNSIGNED NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_return_request_number (request_number),
+  CONSTRAINT fk_return_order FOREIGN KEY (order_id) REFERENCES orders(id),
+  CONSTRAINT fk_return_customer FOREIGN KEY (customer_id) REFERENCES users(id),
+  CONSTRAINT fk_return_refund FOREIGN KEY (refund_id) REFERENCES refunds(id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+CREATE TABLE return_request_items (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  return_request_id BIGINT UNSIGNED NOT NULL,
+  order_item_id BIGINT UNSIGNED NOT NULL,
+  quantity INT UNSIGNED NOT NULL,
+  refund_amount DECIMAL(13,2) NOT NULL,
+  UNIQUE KEY uq_return_item (return_request_id,order_item_id),
+  CONSTRAINT fk_return_item_request FOREIGN KEY (return_request_id) REFERENCES return_requests(id) ON DELETE CASCADE,
+  CONSTRAINT fk_return_item_order_item FOREIGN KEY (order_item_id) REFERENCES order_items(id)
+) ENGINE=InnoDB;
+
+CREATE TABLE return_evidence (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  return_request_id BIGINT UNSIGNED NOT NULL,
+  uploaded_by BIGINT UNSIGNED NOT NULL,
+  file_path VARCHAR(1024) NOT NULL,
+  original_name VARCHAR(255) NULL,
+  mime_type VARCHAR(100) NOT NULL,
+  file_size INT UNSIGNED NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_return_evidence_request FOREIGN KEY (return_request_id) REFERENCES return_requests(id) ON DELETE CASCADE,
+  CONSTRAINT fk_return_evidence_user FOREIGN KEY (uploaded_by) REFERENCES users(id)
+) ENGINE=InnoDB;
+
+CREATE TABLE return_status_history (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  return_request_id BIGINT UNSIGNED NOT NULL,
+  old_status VARCHAR(40) NULL,
+  new_status VARCHAR(40) NOT NULL,
+  changed_by BIGINT UNSIGNED NULL,
+  note TEXT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_return_history_request FOREIGN KEY (return_request_id) REFERENCES return_requests(id) ON DELETE CASCADE,
+  CONSTRAINT fk_return_history_user FOREIGN KEY (changed_by) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+CREATE TABLE conversations (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  customer_id BIGINT UNSIGNED NOT NULL,
+  seller_id BIGINT UNSIGNED NOT NULL,
+  product_id BIGINT UNSIGNED NOT NULL,
+  variant_id BIGINT UNSIGNED NULL,
+  status ENUM('open','closed','blocked') NOT NULL DEFAULT 'open',
+  last_message_at DATETIME NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_conversation_context (customer_id,seller_id,product_id,variant_id),
+  CONSTRAINT fk_conversation_customer FOREIGN KEY (customer_id) REFERENCES users(id) ON DELETE CASCADE,
+  CONSTRAINT fk_conversation_seller FOREIGN KEY (seller_id) REFERENCES seller_profiles(id) ON DELETE CASCADE,
+  CONSTRAINT fk_conversation_product FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE,
+  CONSTRAINT fk_conversation_variant FOREIGN KEY (variant_id) REFERENCES product_variants(id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+CREATE TABLE conversation_messages (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  conversation_id BIGINT UNSIGNED NOT NULL,
+  sender_id BIGINT UNSIGNED NOT NULL,
+  body TEXT NOT NULL,
+  read_at DATETIME NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_message_conversation (conversation_id,created_at),
+  CONSTRAINT fk_message_conversation FOREIGN KEY (conversation_id) REFERENCES conversations(id) ON DELETE CASCADE,
+  CONSTRAINT fk_message_sender FOREIGN KEY (sender_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE message_attachments (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  message_id BIGINT UNSIGNED NOT NULL,
+  uploaded_by BIGINT UNSIGNED NOT NULL,
+  file_path VARCHAR(1024) NOT NULL,
+  original_name VARCHAR(255) NULL,
+  mime_type VARCHAR(100) NOT NULL,
+  file_size INT UNSIGNED NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_message_attachment_message FOREIGN KEY (message_id) REFERENCES conversation_messages(id) ON DELETE CASCADE,
+  CONSTRAINT fk_message_attachment_user FOREIGN KEY (uploaded_by) REFERENCES users(id)
+) ENGINE=InnoDB;
+
+CREATE TABLE message_reports (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  message_id BIGINT UNSIGNED NOT NULL,
+  reported_by BIGINT UNSIGNED NOT NULL,
+  reason VARCHAR(500) NOT NULL,
+  status ENUM('open','reviewing','dismissed','action_taken') NOT NULL DEFAULT 'open',
+  resolved_by BIGINT UNSIGNED NULL,
+  resolved_at DATETIME NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_message_report_message FOREIGN KEY (message_id) REFERENCES conversation_messages(id) ON DELETE CASCADE,
+  CONSTRAINT fk_message_report_user FOREIGN KEY (reported_by) REFERENCES users(id)
+) ENGINE=InnoDB;
+
+CREATE TABLE review_images (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  review_id BIGINT UNSIGNED NOT NULL,
+  uploaded_by BIGINT UNSIGNED NOT NULL,
+  file_path VARCHAR(1024) NOT NULL,
+  original_name VARCHAR(255) NULL,
+  mime_type VARCHAR(100) NOT NULL,
+  file_size INT UNSIGNED NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_review_image_review FOREIGN KEY (review_id) REFERENCES product_reviews(id) ON DELETE CASCADE,
+  CONSTRAINT fk_review_image_user FOREIGN KEY (uploaded_by) REFERENCES users(id)
+) ENGINE=InnoDB;
+
+CREATE TABLE review_votes (
+  review_id BIGINT UNSIGNED NOT NULL,
+  user_id BIGINT UNSIGNED NOT NULL,
+  vote TINYINT NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (review_id,user_id),
+  CONSTRAINT fk_review_vote_review FOREIGN KEY (review_id) REFERENCES product_reviews(id) ON DELETE CASCADE,
+  CONSTRAINT fk_review_vote_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  CONSTRAINT chk_review_vote CHECK (vote IN (-1,1))
+) ENGINE=InnoDB;
+
+CREATE TABLE seller_reviews (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  seller_id BIGINT UNSIGNED NOT NULL,
+  user_id BIGINT UNSIGNED NOT NULL,
+  order_item_id BIGINT UNSIGNED NOT NULL,
+  rating TINYINT UNSIGNED NOT NULL,
+  feedback TEXT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_seller_review_purchase (user_id,order_item_id),
+  CONSTRAINT fk_seller_review_seller FOREIGN KEY (seller_id) REFERENCES seller_profiles(id) ON DELETE CASCADE,
+  CONSTRAINT fk_seller_review_user FOREIGN KEY (user_id) REFERENCES users(id),
+  CONSTRAINT fk_seller_review_order_item FOREIGN KEY (order_item_id) REFERENCES order_items(id)
+) ENGINE=InnoDB;
+
+CREATE TABLE review_moderation_logs (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  review_id BIGINT UNSIGNED NOT NULL,
+  moderated_by BIGINT UNSIGNED NULL,
+  old_status VARCHAR(20) NULL,
+  new_status VARCHAR(20) NOT NULL,
+  reason TEXT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_review_moderation_review FOREIGN KEY (review_id) REFERENCES product_reviews(id) ON DELETE CASCADE,
+  CONSTRAINT fk_review_moderation_user FOREIGN KEY (moderated_by) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+CREATE TABLE reward_catalog (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(180) NOT NULL,
+  description TEXT NULL,
+  reward_type ENUM('discount_coupon','voucher','marketplace_reward') NOT NULL,
+  points_required DECIMAL(13,4) UNSIGNED NOT NULL,
+  value DECIMAL(13,2) UNSIGNED NOT NULL DEFAULT 0,
+  status ENUM('active','inactive') NOT NULL DEFAULT 'active',
+  stock_limit INT UNSIGNED NULL,
+  redeemed_count INT UNSIGNED NOT NULL DEFAULT 0,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
+
+CREATE TABLE customer_referrals (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  referrer_id BIGINT UNSIGNED NOT NULL,
+  referred_id BIGINT UNSIGNED NOT NULL,
+  referral_code VARCHAR(32) NOT NULL,
+  status ENUM('registered','qualified','rewarded','cancelled','expired') NOT NULL DEFAULT 'registered',
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  qualified_at DATETIME NULL,
+  rewarded_at DATETIME NULL,
+  UNIQUE KEY uq_referral_referred (referred_id),
+  CONSTRAINT fk_referral_referrer FOREIGN KEY (referrer_id) REFERENCES users(id),
+  CONSTRAINT fk_referral_referred FOREIGN KEY (referred_id) REFERENCES users(id)
+) ENGINE=InnoDB;
+
+ALTER TABLE reward_rules
+  ADD COLUMN referrals_enabled TINYINT(1) NOT NULL DEFAULT 1,
+  ADD COLUMN referral_reward_points DECIMAL(14,4) NOT NULL DEFAULT 100.0000,
+  ADD COLUMN welcome_bonus_points DECIMAL(14,4) NOT NULL DEFAULT 0.0000,
+  ADD COLUMN minimum_qualifying_purchase DECIMAL(13,2) NOT NULL DEFAULT 0.00,
+  ADD COLUMN qualifying_order_status ENUM('confirmed','processing','partially_shipped','shipped','delivered') NOT NULL DEFAULT 'delivered',
+  ADD COLUMN maximum_referrals_per_customer INT UNSIGNED NULL DEFAULT NULL,
+  ADD COLUMN referral_eligibility_rules JSON NULL,
+  ADD COLUMN reward_approval_mode ENUM('automatic','manual') NOT NULL DEFAULT 'automatic',
+  ADD COLUMN referral_expiration_days INT UNSIGNED NULL DEFAULT NULL,
+  ADD COLUMN fraud_prevention_rules JSON NULL,
+  ADD COLUMN conversion_enabled TINYINT(1) NOT NULL DEFAULT 0,
+  ADD COLUMN conversion_points DECIMAL(14,4) NOT NULL DEFAULT 100.0000,
+  ADD COLUMN conversion_amount DECIMAL(13,2) NOT NULL DEFAULT 1000.00,
+  ADD COLUMN minimum_conversion_points DECIMAL(14,4) NOT NULL DEFAULT 100.0000,
+  ADD COLUMN minimum_withdrawal_amount DECIMAL(13,2) NOT NULL DEFAULT 1000.00,
+  ADD COLUMN maximum_withdrawal_amount DECIMAL(13,2) NOT NULL DEFAULT 1000000.00,
+  ADD COLUMN payout_methods JSON NULL,
+  ADD COLUMN withdrawal_approval_mode ENUM('manual','automatic') NOT NULL DEFAULT 'manual',
+  ADD COLUMN withdrawal_processing_days SMALLINT UNSIGNED NOT NULL DEFAULT 5;
+
+ALTER TABLE reward_transactions
+  MODIFY COLUMN type ENUM(
+    'earned','redeemed','reversed','expired','promotional_bonus','referral_bonus',
+    'review_bonus','admin_adjustment','referral_pending','referral_reversal',
+    'conversion_pending','conversion_reversal'
+  ) NOT NULL;
+
+ALTER TABLE customer_referrals
+  MODIFY COLUMN status ENUM(
+    'pending','registered','qualifying_purchase_completed','rewarded','rejected',
+    'suspended','expired','qualified','cancelled'
+  ) NOT NULL DEFAULT 'registered',
+  ADD COLUMN qualified_order_id BIGINT UNSIGNED NULL,
+  ADD COLUMN reward_points DECIMAL(14,4) NOT NULL DEFAULT 0.0000,
+  ADD COLUMN expires_at DATETIME NULL,
+  ADD COLUMN rejected_reason VARCHAR(500) NULL,
+  ADD COLUMN reviewed_by BIGINT UNSIGNED NULL,
+  ADD COLUMN reviewed_at DATETIME NULL,
+  ADD COLUMN updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  ADD KEY idx_referral_status_created (status,created_at,id),
+  ADD KEY idx_referral_qualified_order (qualified_order_id),
+  ADD CONSTRAINT fk_referral_qualified_order FOREIGN KEY (qualified_order_id) REFERENCES orders(id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_referral_reviewer FOREIGN KEY (reviewed_by) REFERENCES users(id) ON DELETE SET NULL;
+
+UPDATE customer_referrals SET status='qualifying_purchase_completed' WHERE status='qualified';
+UPDATE customer_referrals SET status='rejected' WHERE status='cancelled';
+
+ALTER TABLE customer_referrals
+  MODIFY COLUMN status ENUM(
+    'pending','registered','qualifying_purchase_completed','rewarded','rejected','suspended','expired'
+  ) NOT NULL DEFAULT 'registered';
+
+CREATE TABLE referral_codes (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  user_id BIGINT UNSIGNED NOT NULL,
+  code VARCHAR(32) NOT NULL,
+  active TINYINT(1) NOT NULL DEFAULT 1,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_referral_code_user (user_id),
+  UNIQUE KEY uq_referral_code_value (code),
+  CONSTRAINT fk_referral_code_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE reward_conversions (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  reference VARCHAR(80) NOT NULL,
+  user_id BIGINT UNSIGNED NOT NULL,
+  points DECIMAL(14,4) NOT NULL,
+  amount DECIMAL(13,2) NOT NULL,
+  conversion_points DECIMAL(14,4) NOT NULL,
+  conversion_amount DECIMAL(13,2) NOT NULL,
+  payout_method VARCHAR(60) NOT NULL,
+  payout_details JSON NULL,
+  status ENUM('pending','approved','rejected','completed') NOT NULL DEFAULT 'pending',
+  admin_note VARCHAR(500) NULL,
+  reviewed_by BIGINT UNSIGNED NULL,
+  reviewed_at DATETIME NULL,
+  completed_at DATETIME NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_reward_conversion_reference (reference),
+  KEY idx_reward_conversion_user_date (user_id,created_at,id),
+  KEY idx_reward_conversion_status_date (status,created_at,id),
+  CONSTRAINT fk_reward_conversion_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  CONSTRAINT fk_reward_conversion_reviewer FOREIGN KEY (reviewed_by) REFERENCES users(id) ON DELETE SET NULL,
+  CONSTRAINT chk_reward_conversion_values CHECK (points > 0 AND amount > 0 AND conversion_points > 0 AND conversion_amount > 0)
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------------

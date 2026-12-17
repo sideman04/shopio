@@ -123,6 +123,43 @@ final class CatalogService
     }
 
     /**
+     * @return list<array<string,mixed>>
+     */
+    public function sitemapProducts(int $page): array
+    {
+        $result = $this->products->publicSearch([], max(1, $page), self::MAX_PER_PAGE);
+
+        return array_map([Presenter::class, 'productSummary'], $result['rows']);
+    }
+
+    public function sitemapProductCount(): int
+    {
+        return $this->products->publicSearch([], 1, 1)['total'];
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function sitemapCategorySlugs(): array
+    {
+        return array_values(array_map(
+            static fn (array $category): string => (string) $category['slug'],
+            array_filter($this->categories(), static fn (array $category): bool => (int) ($category['productCount'] ?? 0) > 0),
+        ));
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function sitemapStoreSlugs(): array
+    {
+        return array_values(array_map(
+            static fn (array $store): string => (string) $store['store_slug'],
+            $this->sellers->publicStoreSlugs(),
+        ));
+    }
+
+    /**
      * @return array<string,mixed>
      */
     public function category(string $slug): array

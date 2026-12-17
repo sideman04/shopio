@@ -9,6 +9,7 @@ use Shopio\Http\Request;
 use Shopio\Http\Response;
 use Shopio\Services\DocumentService;
 use Shopio\Services\OrderService;
+use Shopio\Support\Money;
 
 final class DocumentController extends Controller
 {
@@ -31,6 +32,19 @@ final class DocumentController extends Controller
         );
     }
 
+    public function customerReceipt(Request $request, array $params): Response
+    {
+        $order = $this->orders->detailForUser($this->auth($request), $this->intParam($params, 'id'));
+        $payment = $this->successfulPayments((int) $order['id']);
+
+        return $this->file(
+            $this->documents->receiptPdf($order, $payment['latest'], $payment['total']),
+            'application/pdf',
+            $this->filename('receipt', (string) $order['orderNumber']),
+            $request->query('download') !== '1',
+        );
+    }
+
     public function customerPackingSlip(Request $request, array $params): Response
     {
         $order = $this->orders->detailForUser($this->auth($request), $this->intParam($params, 'id'));
@@ -46,6 +60,12 @@ final class DocumentController extends Controller
     public function sellerInvoice(Request $request, array $params): Response
     {
         $order = $this->orders->detailForSeller($this->auth($request), $this->intParam($params, 'id'));
+        $sellerId = $this->auth($request)->sellerId;
+        if ($sellerId === null) {
+            throw new \Shopio\Exceptions\AuthorizationException('An approved seller account is required.');
+        }
+        $order['sellerInfo'] = $this->sellerDocumentDetails($sellerId);
+        $order['payouts'] = $this->sellerPayoutDetails((int) $order['id'], $sellerId);
 
         return $this->file(
             $this->documents->invoicePdf($order, 'seller'),
@@ -67,6 +87,31 @@ final class DocumentController extends Controller
         );
     }
 
+    public function adminReceipt(Request $request, array $params): Response
+    {
+        $order = $this->orders->detailForAdmin($this->intParam($params, 'id'));
+        $payment = $this->successfulPayments((int) $order['id']);
+
+        return $this->file(
+            $this->documents->receiptPdf($order, $payment['latest'], $payment['total']),
+            'application/pdf',
+            $this->filename('receipt', (string) $order['orderNumber']),
+            $request->query('download') !== '1',
+        );
+    }
+
+    public function adminPackingSlip(Request $request, array $params): Response
+    {
+        $order = $this->orders->detailForAdmin($this->intParam($params, 'id'));
+
+        return $this->file(
+            $this->documents->packingSlipPdf($order, $order['items'], 'admin'),
+            'application/pdf',
+            $this->filename('packing-slip', (string) $order['orderNumber']),
+            $request->query('download') !== '1',
+        );
+    }
+
     public function adminInvoice(Request $request, array $params): Response
     {
         $order = $this->orders->detailForAdmin($this->intParam($params, 'id'));
@@ -75,6 +120,31 @@ final class DocumentController extends Controller
             $this->documents->invoicePdf($order, 'admin'),
             'application/pdf',
             $this->filename('platform-invoice', (string) $order['orderNumber']),
+            $request->query('download') !== '1',
+        );
+    }
+
+    public function adminSellerInvoice(Request $request, array $params): Response
+    {
+        $order = $this->orders->detailForAdmin($this->intParam($params, 'id'));
+        $sellerId = $this->intParam($params, 'sellerId');
+        $items = array_values(array_filter(
+            $order['items'],
+            static fn(array $item): bool => (int) ($item['sellerId'] ?? 0) === $sellerId,
+        ));
+        if ($items === []) {
+            throw new \Shopio\Exceptions\NotFoundException('The requested seller has no items in this order.');
+        }
+
+        $order['items'] = $items;
+        $order['sellerInfo'] = $this->sellerDocumentDetails($sellerId);
+        $order['payouts'] = $this->sellerPayoutDetails((int) $order['id'], $sellerId);
+        $reference = $this->filename('seller-invoice', (string) $order['orderNumber']);
+
+        return $this->file(
+            $this->documents->invoicePdf($order, 'seller'),
+            'application/pdf',
+            $reference,
             $request->query('download') !== '1',
         );
     }
@@ -204,6 +274,69 @@ final class DocumentController extends Controller
 
         $statement = $this->db->pdo()->prepare($sql);
         $statement->execute($params);
+
+        return $statement->fetchAll();
+    }
+
+    /**
+     * @return array{latest:array<string,mixed>,total:string}
+     */
+    private function successfulPayments(int $orderId): array
+    {
+        $statement = $this->db->pdo()->prepare(
+            "SELECT id, amount, payment_method, provider, provider_reference, paid_at, created_at
+             FROM payments
+             WHERE order_id=:order_id AND status='succeeded'
+             ORDER BY COALESCE(paid_at, created_at) DESC, id DESC"
+        );
+        $statement->execute(['order_id' => $orderId]);
+        $payments = $statement->fetchAll();
+        if ($payments === []) {
+            throw new \Shopio\Exceptions\ConflictException('A payment receipt is available only after a successful payment.');
+        }
+
+        return [
+            'latest' => $payments[0],
+            'total' => Money::sum(array_map(static fn(array $payment): string => (string) $payment['amount'], $payments)),
+        ];
+    }
+
+    /**
+     * @return array<string,mixed>
+     */
+    private function sellerDocumentDetails(int $sellerId): array
+    {
+        $statement = $this->db->pdo()->prepare(
+            'SELECT s.id, s.store_name, s.contact_phone, s.address, u.email
+             FROM seller_profiles s
+             JOIN users u ON u.id=s.user_id
+             WHERE s.id=:seller_id
+             LIMIT 1'
+        );
+        $statement->execute(['seller_id' => $sellerId]);
+        $seller = $statement->fetch();
+        if (!is_array($seller)) {
+            throw new \Shopio\Exceptions\NotFoundException('The requested seller profile does not exist.');
+        }
+
+        return $seller;
+    }
+
+    /**
+     * @return list<array<string,mixed>>
+     */
+    private function sellerPayoutDetails(int $orderId, int $sellerId): array
+    {
+        $statement = $this->db->pdo()->prepare(
+            'SELECT p.payout_reference, p.status, p.processed_at, SUM(pi.amount) AS amount
+             FROM seller_payouts p
+             JOIN payout_items pi ON pi.payout_id=p.id
+             JOIN order_items oi ON oi.id=pi.order_item_id
+             WHERE oi.order_id=:order_id AND oi.seller_id=:seller_id
+             GROUP BY p.id, p.payout_reference, p.status, p.processed_at, p.requested_at
+             ORDER BY p.requested_at DESC, p.id DESC'
+        );
+        $statement->execute(['order_id' => $orderId, 'seller_id' => $sellerId]);
 
         return $statement->fetchAll();
     }

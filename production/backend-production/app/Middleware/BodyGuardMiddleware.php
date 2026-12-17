@@ -20,7 +20,7 @@ final class BodyGuardMiddleware
 
     public function assert(Request $request): void
     {
-        $maxBytes = Config::int('UPLOAD_MAX_BYTES', 5_242_880) + 65_536;
+        $maxBytes = Config::int('UPLOAD_MAX_BYTES', 10_485_760) + 65_536;
         if ($request->contentLength() > $maxBytes) {
             throw new HttpException(413, 'Payload too large.');
         }

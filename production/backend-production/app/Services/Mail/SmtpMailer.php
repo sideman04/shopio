@@ -96,7 +96,7 @@ final class SmtpMailer implements FailureAwareMailer
 
             $mail->setFrom($from, $fromName);
             $mail->addAddress($to, $name ?? '');
-            $mail->Subject = $subject;
+            $mail->Subject = str_replace(["\r", "\n"], ' ', $subject);
             $mail->isHTML($htmlBody !== null);
             $mail->Body = $htmlBody ?? $body;
             if ($htmlBody !== null) {

@@ -270,7 +270,7 @@ export default function AdminSellersPage() {
         description="Review applications, set commissions and manage store access."
       />
 
-      <section aria-label="Seller summary" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+      <section aria-label="Seller summary" className="grid grid-cols-2 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3 xl:grid-cols-5">
         <StatCard label="Total sellers" value={formatNumber(counts.all)} icon={<Store className="h-4 w-4" />} hint="all stores" />
         <StatCard label="Pending applications" value={formatNumber(counts.pending)} icon={<Check className="h-4 w-4" />} hint="awaiting review" />
         <StatCard label="Approved" value={formatNumber(counts.approved)} icon={<Check className="h-4 w-4" />} hint="verified stores" />

@@ -12,6 +12,7 @@ import {
   ShoppingBag,
   Star,
   Store,
+  UsersRound,
   Wallet,
 } from 'lucide-react'
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute'
@@ -47,6 +48,7 @@ const NAV = [
       { labelKey: 'orders', to: '/seller/orders', icon: Package },
       { labelKey: 'payouts', to: '/seller/payouts', icon: Wallet },
       { labelKey: 'reviews', to: '/seller/reviews', icon: Star },
+      { labelKey: 'followers', to: '/seller/followers', icon: UsersRound },
     ],
   },
   {
@@ -54,7 +56,7 @@ const NAV = [
     items: [
       { labelKey: 'storeProfile', to: '/seller/store', icon: Store },
       { labelKey: 'settings', to: '/seller/settings', icon: Settings },
-      { labelKey: 'messages', to: '/seller/reviews', icon: MessageSquare },
+      { labelKey: 'messages', to: '/seller/messages', icon: MessageSquare },
     ],
   },
 ] as const

@@ -82,7 +82,7 @@ export default function AdminAnalyticsPage() {
         }
       />
 
-      <section aria-label="Analytics summary" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <section aria-label="Analytics summary" className="grid grid-cols-2 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-4">
         <StatCard label="Revenue" value={formatCurrency(totals.revenue, { compact: true })} icon={<DollarSign className="h-4 w-4" />} hint="selected range" />
         <StatCard label="Orders" value={formatNumber(totals.orders)} icon={<ShoppingBag className="h-4 w-4" />} hint="selected range" />
         <StatCard label="Average order value" value={formatCurrency(aov, { compact: true })} icon={<DollarSign className="h-4 w-4" />} hint="per order" />

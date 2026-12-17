@@ -257,8 +257,8 @@ export default function SellerReviewsPage() {
                     <Badge tone={statusTone(review.status)}>{review.status}</Badge>
                   </div>
 
-                  {review.title && <p className="text-sm font-semibold text-ink">{review.title}</p>}
-                  <p className="text-sm leading-relaxed text-ink-600">{review.reviewText}</p>
+                  {review.title && <p className="break-words text-sm font-semibold text-ink">{review.title}</p>}
+                  <p className="break-words text-sm leading-relaxed text-ink-600">{review.reviewText}</p>
 
                   {product && (
                     <p className="text-xs text-ink-500">

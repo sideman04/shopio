@@ -38,11 +38,11 @@ export function Footer() {
   ]
 
   const sellerLinks: FooterLink[] = [
-    { label: t('footer.startSelling'), to: '/sell' },
+    { label: t('footer.startSelling'), to: '/become-a-seller' },
     isSeller
       ? { label: t('footer.sellerDashboard'), to: '/seller/dashboard' }
       : { label: t('footer.becomeSeller'), to: '/seller/register' },
-    { label: t('footer.payoutsFees'), to: '/sell#payouts' },
+    { label: t('footer.payoutsFees'), to: '/become-a-seller#payouts' },
   ]
 
   const columns: Array<{ title: string; links: FooterLink[]; company?: boolean }> = [

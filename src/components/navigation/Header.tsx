@@ -5,13 +5,17 @@ import { AnimatePresence, motion } from 'motion/react'
 import {
   ChevronDown,
   Heart,
+  HeartHandshake,
+  Home,
   LayoutDashboard,
+  LayoutGrid,
   LogOut,
   Menu,
   Package,
   Search,
   ShoppingCart,
   Store,
+  Truck,
   User,
   X,
 } from 'lucide-react'
@@ -21,6 +25,7 @@ import { Drawer } from '@/components/ui/Drawer'
 import { Dropdown } from '@/components/ui/Dropdown'
 import { Avatar } from '@/components/ui/Avatar'
 import { Logo } from './Logo'
+import { NotificationBell } from './NotificationBell'
 import { SearchBar } from './SearchBar'
 import { useCartCount } from '@/context/cartStore'
 import { useWishlistCount } from '@/context/wishlistStore'
@@ -36,6 +41,14 @@ const NAV = [
   { key: 'categories', to: '/categories' },
   { key: 'about', to: '/about' },
   { key: 'contact', to: '/contact' },
+] as const
+
+const MOBILE_NAV = [
+  { key: 'home', to: '/', icon: Home },
+  { key: 'shop', to: '/shop', icon: Store },
+  { key: 'categories', to: '/categories', icon: LayoutGrid },
+  { key: 'wishlist', to: '/wishlist', icon: Heart },
+  { key: 'cart', to: '/cart', icon: ShoppingCart },
 ] as const
 
 /**
@@ -62,6 +75,8 @@ export function Header() {
   const hasSeller = Boolean(user?.roles.includes('seller'))
   const ordersRoute =
     role === 'admin' ? '/admin/orders' : role === 'seller' ? '/seller/orders' : '/account/orders'
+  const notificationsHref =
+    role === 'admin' ? '/admin/inbox' : role === 'seller' ? '/seller/notifications' : '/account/notifications'
 
   // Close transient UI whenever the route changes.
   useEffect(() => {
@@ -90,6 +105,7 @@ export function Header() {
       {/* Announcement strip */}
       <div className="bg-ink text-white">
         <div className="container-page flex h-9 items-center justify-center gap-2 text-xs">
+          <Truck className="h-3.5 w-3.5 shrink-0 text-gold-400" aria-hidden="true" />
           <span className="truncate">{t('nav.freeDelivery')}</span>
         </div>
       </div>
@@ -125,14 +141,27 @@ export function Header() {
                   end={item.to === '/'}
                   className={({ isActive }) =>
                     cn(
-                      'rounded-lg px-3 py-2 text-sm font-medium transition-colors',
-                      isActive ? 'text-ink' : 'text-ink-600 hover:bg-ink-50 hover:text-ink',
+                      'relative rounded-lg px-3 py-2 text-sm font-medium transition-colors after:absolute after:inset-x-3 after:bottom-1 after:h-0.5 after:rounded-full after:bg-gold-500 after:opacity-0 after:transition-opacity',
+                      isActive ? 'text-ink after:opacity-100' : 'text-ink-600 hover:bg-ink-50 hover:text-ink',
                     )
                   }
                 >
                   {t(`nav.${item.key}`)}
                 </NavLink>
               ))}
+              {authenticated && user?.roles.includes('customer') && (
+                <NavLink
+                  to="/following"
+                  className={({ isActive }) =>
+                    cn(
+                      'rounded-lg px-3 py-2 text-sm font-medium transition-colors',
+                      isActive ? 'text-ink' : 'text-ink-600 hover:bg-ink-50 hover:text-ink',
+                    )
+                  }
+                >
+                  {t('nav.following')}
+                </NavLink>
+              )}
             </nav>
 
             {/* Desktop search */}
@@ -152,7 +181,13 @@ export function Header() {
                 {searchOpen ? <X className="h-5 w-5" /> : <Search className="h-5 w-5" />}
               </button>
 
-              <LanguageSwitcher variant="compact" />
+              <span className="hidden sm:inline-flex">
+                <LanguageSwitcher variant="compact" />
+              </span>
+
+              {authenticated && user && (
+                <NotificationBell userId={user.id} notificationsHref={notificationsHref} poll />
+              )}
 
               {/* Account */}
               <Dropdown
@@ -177,6 +212,9 @@ export function Header() {
                         { label: t('nav.dashboard'), to: homeRouteForRole(role), icon: <LayoutDashboard className="h-4 w-4" /> },
                         { label: t('nav.myOrders'), to: ordersRoute, icon: <Package className="h-4 w-4" /> },
                         { label: t('nav.wishlist'), to: '/wishlist', icon: <Heart className="h-4 w-4" /> },
+                        ...(user?.roles.includes('customer')
+                          ? [{ label: t('nav.following'), to: '/following', icon: <HeartHandshake className="h-4 w-4" /> }]
+                          : []),
                         hasSeller
                           ? { label: t('nav.sellerDashboard'), to: '/seller/dashboard', icon: <Store className="h-4 w-4" />, divider: true }
                           : { label: t('nav.becomeSeller'), to: '/seller/register', icon: <Store className="h-4 w-4" />, divider: true },
@@ -185,7 +223,7 @@ export function Header() {
                     : [
                         { label: t('nav.signIn'), to: '/login', icon: <User className="h-4 w-4" /> },
                         { label: t('nav.createAccount'), to: '/register' },
-                        { label: t('footer.sellOn'), to: '/sell', icon: <Store className="h-4 w-4" />, divider: true },
+                        { label: t('footer.sellOn'), to: '/become-a-seller', icon: <Store className="h-4 w-4" />, divider: true },
                       ]
                 }
               />
@@ -194,7 +232,7 @@ export function Header() {
               <Link
                 to="/wishlist"
                 aria-label={t('nav.wishlistCount', { count: wishlistCount })}
-                className="relative hidden h-10 w-10 items-center justify-center rounded-lg text-ink transition hover:bg-ink-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/70 sm:inline-flex"
+                className="relative hidden h-10 w-10 items-center justify-center rounded-lg text-ink transition hover:bg-ink-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/70 md:inline-flex"
               >
                 <Heart className="h-5 w-5" />
                 {wishlistCount > 0 && <CountBadge count={wishlistCount} />}
@@ -204,14 +242,14 @@ export function Header() {
               <Link
                 to="/cart"
                 aria-label={t('nav.cartCount', { count: cartCount })}
-                className="relative inline-flex h-10 w-10 items-center justify-center rounded-lg text-ink transition hover:bg-ink-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/70"
+                className="relative hidden h-10 w-10 items-center justify-center rounded-lg text-ink transition hover:bg-ink-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/70 md:inline-flex"
               >
                 <ShoppingCart className="h-5 w-5" />
                 {cartCount > 0 && <CountBadge count={cartCount} />}
               </Link>
 
               {/* Sell Now — the seller entry point */}
-              <Button to="/sell" size="sm" className="ml-1 hidden lg:inline-flex">
+              <Button to="/become-a-seller" variant="gold" size="sm" className="ml-1 hidden lg:inline-flex">
                 <Store className="h-4 w-4" />
                 {t('nav.sell')}
               </Button>
@@ -237,6 +275,20 @@ export function Header() {
 
       {/* Mobile navigation drawer */}
       <Drawer open={mobileOpen} onClose={() => setMobileOpen(false)} title={t('nav.menu')} side="left" width="sm">
+        <div className="mb-4 flex items-center gap-3 border-b border-ink-200 pb-4">
+          <Logo className="shrink-0" />
+          {authenticated && user ? (
+            <div className="flex min-w-0 items-center gap-2.5">
+              <Avatar name={user.fullName} src={user.avatarUrl} size="sm" />
+              <div className="min-w-0">
+                <p className="truncate text-sm font-semibold text-ink">{user.fullName}</p>
+                <p className="truncate text-xs text-ink-500">{user.email}</p>
+              </div>
+            </div>
+          ) : (
+            <p className="text-sm text-ink-500">{t('nav.account')}</p>
+          )}
+        </div>
         <nav aria-label={t('common.aria.mobileNavigation')} className="flex flex-col gap-1">
           {NAV.map((item) => (
             <NavLink
@@ -253,6 +305,19 @@ export function Header() {
               {t(`nav.${item.key}`)}
             </NavLink>
           ))}
+          {authenticated && user?.roles.includes('customer') && (
+            <NavLink
+              to="/following"
+              className={({ isActive }) =>
+                cn(
+                  'rounded-lg px-3 py-3 text-base font-medium transition-colors',
+                  isActive ? 'bg-ink-50 text-ink' : 'text-ink-700 hover:bg-ink-50',
+                )
+              }
+            >
+              {t('nav.following')}
+            </NavLink>
+          )}
         </nav>
 
         <div className="mt-5 border-t border-ink-200 pt-4">
@@ -282,6 +347,11 @@ export function Header() {
           </Button>
           {authenticated ? (
             <>
+              {user?.roles.includes('customer') && (
+                <Button to="/following" variant="outline" fullWidth>
+                  {t('nav.following')}
+                </Button>
+              )}
               <Button to={homeRouteForRole(role)} variant="outline" fullWidth>
                 {t('nav.myAccount')}
               </Button>
@@ -308,6 +378,45 @@ export function Header() {
           )}
         </div>
       </Drawer>
+
+      <nav
+        aria-label={t('common.aria.mobileNavigation')}
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-ink-200 bg-white/95 px-1 pb-[env(safe-area-inset-bottom)] shadow-[0_-8px_24px_rgba(17,17,17,0.08)] backdrop-blur md:hidden"
+      >
+        <div className="mx-auto grid max-w-lg grid-cols-5">
+          {MOBILE_NAV.map((item) => {
+            const Icon = item.icon
+            const count = item.key === 'wishlist' ? wishlistCount : item.key === 'cart' ? cartCount : 0
+            const label =
+              item.key === 'wishlist'
+                ? t('nav.wishlistCount', { count })
+                : item.key === 'cart'
+                  ? t('nav.cartCount', { count })
+                  : t(`nav.${item.key}`)
+
+            return (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                end={item.to === '/'}
+                aria-label={label}
+                className={({ isActive }) =>
+                  cn(
+                    'flex min-h-16 flex-col items-center justify-center gap-1 px-1 pt-1 text-[10px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink/70',
+                    isActive ? 'text-gold-700' : 'text-ink-500 hover:text-ink',
+                  )
+                }
+              >
+                <span className="relative">
+                  <Icon className="h-5 w-5" aria-hidden="true" />
+                  {count > 0 && <CountBadge count={count} />}
+                </span>
+                <span className="truncate">{t(`nav.${item.key}`)}</span>
+              </NavLink>
+            )
+          })}
+        </div>
+      </nav>
     </>
   )
 }

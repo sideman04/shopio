@@ -41,7 +41,7 @@ $kernel = Kernel::boot($root);
 $request = Request::fromGlobals();
 
 // Enforce the request body size ceiling before any parsing work happens.
-$maxBytes = (int) ($_ENV['UPLOAD_MAX_BYTES'] ?? getenv('UPLOAD_MAX_BYTES') ?: 8_388_608) + 65_536;
+$maxBytes = (int) ($_ENV['UPLOAD_MAX_BYTES'] ?? getenv('UPLOAD_MAX_BYTES') ?: 10_485_760) + 65_536;
 if ($request->contentLength() > $maxBytes) {
     header('Content-Type: application/json; charset=utf-8');
     http_response_code(413);

@@ -7,7 +7,7 @@ type Tone = 'neutral' | 'success' | 'warning' | 'danger' | 'info' | 'gold' | 'da
 const TONES: Record<Tone, string> = {
   neutral: 'bg-ink-100 text-ink-700',
   success: 'bg-success-50 text-success-700',
-  warning: 'bg-gold-500/15 text-gold-600',
+  warning: 'bg-gold-100 text-gold-700 ring-1 ring-inset ring-gold-500/25',
   danger: 'bg-danger-50 text-danger-700',
   info: 'bg-info-50 text-info-700',
   gold: 'bg-gold-500 text-ink',
@@ -24,7 +24,7 @@ export function Badge({ tone = 'neutral', size = 'md', icon, className, children
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1 rounded-md font-medium',
+        'inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md font-medium',
         size === 'sm' ? 'px-1.5 py-0.5 text-[11px]' : 'px-2 py-0.5 text-xs',
         TONES[tone],
         className,

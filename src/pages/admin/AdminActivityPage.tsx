@@ -133,7 +133,7 @@ export default function AdminActivityPage() {
         }
       />
 
-      <section aria-label="Activity summary" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <section aria-label="Activity summary" className="grid grid-cols-2 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-4">
         <StatCard label="Total events" value={formatNumber(stats.total)} icon={<Activity className="h-4 w-4" />} hint="all time" />
         <StatCard label="Events today" value={formatNumber(stats.today)} icon={<CalendarDays className="h-4 w-4" />} hint="since midnight" />
         <StatCard label="Distinct actors" value={formatNumber(stats.actors)} icon={<Users className="h-4 w-4" />} hint="staff and system" />

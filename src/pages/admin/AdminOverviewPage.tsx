@@ -188,7 +188,7 @@ export default function AdminOverviewPage() {
       />
 
       {/* Needs attention */}
-      <section aria-label="Needs attention" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+      <section aria-label="Needs attention" className="grid grid-cols-2 gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-5">
         {attention.map((item) => {
           const inner = (
             <div className="flex items-start justify-between gap-3">
@@ -235,7 +235,7 @@ export default function AdminOverviewPage() {
       </section>
 
       {/* Headline metrics */}
-      <section aria-label="Key metrics" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <section aria-label="Key metrics" className="grid grid-cols-2 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-4">
         <StatCard
           label="Total revenue"
           value={formatCurrency((overview?.totalRevenue ?? 0), { compact: true })}

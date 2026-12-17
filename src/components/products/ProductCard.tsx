@@ -38,13 +38,13 @@ export function ProductCard({
   const prices = product.variants.map((v) => v.price).filter((price) => price > 0)
   const minPrice = prices.length ? Math.min(...prices) : (product.minPrice ?? 0)
   const maxPrice = prices.length ? Math.max(...prices) : (product.maxPrice ?? minPrice)
-  const compareAt = defaultVariant?.compareAtPrice ?? null
+  const compareAt = defaultVariant?.compareAtPrice ?? product.compareAtPrice ?? null
   const discount = discountPercent(minPrice, compareAt)
   const stock = product.variants.length
     ? product.variants.reduce((sum, v) => sum + v.stock, 0)
     : (product.availableStock ?? 0)
   const hasMultiplePrices = minPrice !== maxPrice
-  const href = `/product/${product.slug}`
+  const href = product.productUrl ?? `/product/${product.slug}`
 
   const handleAddToCart = async (event: React.MouseEvent) => {
     event.preventDefault()

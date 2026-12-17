@@ -42,6 +42,7 @@ const ROLE_LABEL: Record<RoleCode, string> = {
   customer: 'customer account',
   seller: 'seller account',
   admin: 'administrator',
+  super_admin: 'Super Administrator',
 }
 
 /**

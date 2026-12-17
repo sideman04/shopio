@@ -90,7 +90,21 @@ final class CustomerController extends Controller
         $auth = $this->auth($request);
         $onlyUnread = $request->query('unread') === 'true' || $request->query('unread') === '1';
 
-        $result = $this->notifications->paginate($auth->id, $onlyUnread, $this->page($request), $this->perPage($request));
+        $category = $this->notificationQueryString($request, 'category');
+        $search = $this->notificationQueryString($request, 'search');
+        $readStatus = $this->notificationQueryString($request, 'status');
+        if ($readStatus !== null && !in_array($readStatus, ['read', 'unread'], true)) {
+            throw new \Shopio\Exceptions\ValidationException(['status' => ['Choose read or unread.']]);
+        }
+        $result = $this->notifications->paginate(
+            $auth->id,
+            $onlyUnread,
+            $this->page($request),
+            $this->perPage($request),
+            $category,
+            $search,
+            $readStatus,
+        );
 
         return $this->success(
             array_map([\Shopio\Support\Presenter::class, 'notification'], $result['rows']),
@@ -110,6 +124,17 @@ final class CustomerController extends Controller
         );
     }
 
+    public function unreadNotificationCount(Request $request): Response
+    {
+        return $this->success(
+            ['unread' => $this->notifications->unreadCount($this->auth($request)->id)],
+            'Unread notification count retrieved successfully',
+            200,
+            [],
+            $request,
+        );
+    }
+
     /**
      * @param array<string,string> $params
      */
@@ -125,6 +150,46 @@ final class CustomerController extends Controller
         $count = $this->notifications->markAllRead($this->auth($request)->id);
 
         return $this->success(['updated' => $count], 'All notifications marked as read', 200, [], $request);
+    }
+
+    public function deleteNotification(Request $request, array $params): Response
+    {
+        $deleted = $this->notifications->delete($this->intParam($params, 'id'), $this->auth($request)->id);
+        return $this->success(['deleted' => $deleted], 'Notification deleted', 200, [], $request);
+    }
+
+    public function clearReadNotifications(Request $request): Response
+    {
+        $deleted = $this->notifications->clearRead($this->auth($request)->id);
+        return $this->success(['deleted' => $deleted], 'Read notifications cleared', 200, [], $request);
+    }
+
+    public function notificationPreferences(Request $request): Response
+    {
+        return $this->success(
+            $this->notifications->preferences($this->auth($request)->id),
+            'Notification preferences retrieved successfully',
+            200,
+            [],
+            $request,
+        );
+    }
+
+    public function updateNotificationPreferences(Request $request): Response
+    {
+        $allowed = [
+            'orders', 'payments', 'messages', 'rewards', 'referrals',
+            'seller_activities', 'inventory_alerts', 'announcements',
+        ];
+        $rules = array_fill_keys($allowed, 'sometimes|boolean');
+        $preferences = Validator::check($request->body(), $rules);
+        return $this->success(
+            $this->notifications->updatePreferences($this->auth($request)->id, $preferences),
+            'Notification preferences updated successfully',
+            200,
+            [],
+            $request,
+        );
     }
 
     public function sessions(Request $request): Response
@@ -236,6 +301,18 @@ final class CustomerController extends Controller
         return $this->success(null, 'Review reported. Thank you for the feedback.', 200, [], $request);
     }
 
+    public function voteReview(Request $request, array $params): Response
+    {
+        $result=$this->reviews->voteHelpful($this->auth($request),$this->intParam($params,'id'),$request);
+        return $this->success($result,'Helpful vote saved',200,[],$request);
+    }
+
+    public function removeReviewVote(Request $request, array $params): Response
+    {
+        $result=$this->reviews->removeHelpfulVote($this->auth($request),$this->intParam($params,'id'),$request);
+        return $this->success($result,'Helpful vote removed',200,[],$request);
+    }
+
     /**
      * Alias-path for the frontend: review eligibility for the current user.
      *
@@ -306,5 +383,17 @@ final class CustomerController extends Controller
         $updated = $this->newsletter->unsubscribe($data, $request);
 
         return $this->success(['unsubscribed' => $updated], 'Newsletter preference updated.', 200, [], $request);
+    }
+
+    private function notificationQueryString(Request $request, string $key): ?string
+    {
+        $value = $request->query($key);
+        if ($value === null || $value === '') {
+            return null;
+        }
+        if (!is_string($value)) {
+            throw new \Shopio\Exceptions\ValidationException([$key => ['Must be a string.']]);
+        }
+        return mb_substr($value, 0, 100);
     }
 }

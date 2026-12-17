@@ -34,7 +34,7 @@ export function Alert({ tone = 'info', title, children, onDismiss, className }: 
   return (
     <div
       role={tone === 'danger' ? 'alert' : 'status'}
-      className={cn('flex items-start gap-2.5 rounded-lg border px-3.5 py-3 text-sm', config.wrapper, className)}
+      className={cn('flex items-start gap-2.5 rounded-card border px-3.5 py-3 text-sm', config.wrapper, className)}
     >
       <span className="mt-0.5 shrink-0">{config.icon}</span>
       <div className="flex-1">

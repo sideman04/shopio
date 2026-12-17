@@ -73,7 +73,8 @@ export default function AdminOrderDetailPage() {
   const [noteOpen, setNoteOpen] = useState(false)
   const [noteText, setNoteText] = useState('')
   const [refundOpen, setRefundOpen] = useState(false)
-  const [documentOpen, setDocumentOpen] = useState(false)
+  const [documentOpen, setDocumentOpen] = useState<'invoice' | 'receipt' | 'packing' | 'seller-invoice' | null>(null)
+  const [sellerInvoiceId, setSellerInvoiceId] = useState<number | null>(null)
   const [refundAmount, setRefundAmount] = useState('')
   const [refundReason, setRefundReason] = useState(REFUND_REASONS[0])
   const [busy, setBusy] = useState(false)
@@ -100,6 +101,15 @@ export default function AdminOrderDetailPage() {
       toast.error('Could not update order status', errorMessage(error))
     }
   }
+
+  const sellerIds = [...new Set(order.items.map((item) => item.sellerId).filter((sellerId): sellerId is number => sellerId !== null))]
+  const openSellerInvoice = (sellerId: number) => {
+    setSellerInvoiceId(sellerId)
+    setDocumentOpen('seller-invoice')
+  }
+  const documentFilename = `ragize-${documentOpen ?? 'platform-invoice'}-${order.orderNumber}${
+    documentOpen === 'seller-invoice' && sellerInvoiceId !== null ? `-${sellerInvoiceId}` : ''
+  }.pdf`
 
   const markPaid = async () => {
     try {
@@ -153,11 +163,30 @@ export default function AdminOrderDetailPage() {
   return (
     <div className="space-y-6">
       <DocumentPreview
-        open={documentOpen}
-        title="Platform order invoice preview"
-        path={`/admin/orders/${order.id}/invoice`}
-        filename={`ragize-platform-invoice-${order.orderNumber}.pdf`}
-        onClose={() => setDocumentOpen(false)}
+        open={documentOpen !== null}
+        title={
+          documentOpen === 'receipt'
+            ? 'Payment receipt preview'
+            : documentOpen === 'packing'
+              ? 'Packing slip preview'
+              : documentOpen === 'seller-invoice'
+                ? 'Seller invoice preview'
+                : 'Platform order invoice preview'
+        }
+        path={
+          documentOpen === 'receipt'
+            ? `/admin/orders/${order.id}/receipt`
+            : documentOpen === 'packing'
+              ? `/admin/orders/${order.id}/packing-slip`
+              : documentOpen === 'seller-invoice' && sellerInvoiceId !== null
+                ? `/admin/orders/${order.id}/sellers/${sellerInvoiceId}/invoice`
+                : `/admin/orders/${order.id}/invoice`
+        }
+        filename={documentFilename}
+        onClose={() => {
+          setDocumentOpen(null)
+          setSellerInvoiceId(null)
+        }}
       />
       <div>
         <Breadcrumbs
@@ -188,9 +217,27 @@ export default function AdminOrderDetailPage() {
                     }))}
                   />
                 )}
-                <Button variant="outline" onClick={() => setDocumentOpen(true)}>
+                <Button variant="outline" onClick={() => setDocumentOpen('invoice')}>
                   <Printer className="h-4 w-4" /> Invoice
                 </Button>
+                <Button variant="outline" onClick={() => setDocumentOpen('packing')}>
+                  <Printer className="h-4 w-4" /> Packing slip
+                </Button>
+                {(order.paymentStatus === 'paid' || order.paymentStatus === 'partially_refunded') && (
+                  <Button variant="outline" onClick={() => setDocumentOpen('receipt')}>
+                    <Printer className="h-4 w-4" /> Payment receipt
+                  </Button>
+                )}
+                {sellerIds.length > 0 && (
+                  <Dropdown
+                    label="Download seller invoice"
+                    trigger={<Button variant="outline">Seller invoice</Button>}
+                    items={sellerIds.map((sellerId) => ({
+                      label: sellerNameFor(sellerId),
+                      onClick: () => openSellerInvoice(sellerId),
+                    }))}
+                  />
+                )}
                 {order.paymentStatus !== 'paid' && order.paymentStatus !== 'refunded' && (
                   <Button variant="outline" onClick={markPaid}>
                     Mark as paid

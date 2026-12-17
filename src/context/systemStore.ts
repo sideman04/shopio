@@ -9,10 +9,12 @@ import type { ActivityLog, AppNotification, SupportMessage } from '@/types'
 
 interface SystemState {
   notifications: AppNotification[]
+  unreadCounts: Record<number, number>
   supportMessages: SupportMessage[]
   activity: ActivityLog[]
 
   setNotifications: (notifications: AppNotification[]) => void
+  setUnreadCount: (userId: number, count: number) => void
   setSupportMessages: (messages: SupportMessage[]) => void
   setActivity: (activity: ActivityLog[]) => void
   upsertNotification: (notification: AppNotification) => void
@@ -35,11 +37,16 @@ function upsertById<T extends { id: number }>(items: T[], next: T): T[] {
 
 export const useSystemStore = create<SystemState>((set, get) => ({
   notifications: [],
+  unreadCounts: {},
   supportMessages: [],
   activity: [],
 
   setNotifications(notifications) {
     set({ notifications })
+  },
+
+  setUnreadCount(userId, count) {
+    set({ unreadCounts: { ...get().unreadCounts, [userId]: Math.max(0, count) } })
   },
 
   setSupportMessages(supportMessages) {
@@ -59,15 +66,30 @@ export const useSystemStore = create<SystemState>((set, get) => ({
   },
 
   markRead(id) {
+    const state = get()
+    const notification = state.notifications.find((item) => item.id === id)
+    if (!notification || notification.readAt) return
     set({
-      notifications: get().notifications.map((notification) =>
-        notification.id === id ? { ...notification, readAt: new Date().toISOString() } : notification,
+      notifications: state.notifications.map((item) =>
+        item.id === id ? { ...item, readAt: new Date().toISOString() } : item,
       ),
+      unreadCounts: {
+        ...state.unreadCounts,
+        [notification.userId]: Math.max(0, (state.unreadCounts[notification.userId] ?? 1) - 1),
+      },
     })
   },
 
   markAllRead(userId) {
+    const state = get()
+    const unreadCounts = { ...state.unreadCounts }
+    if (userId === undefined) {
+      for (const notification of state.notifications) unreadCounts[notification.userId] = 0
+    } else {
+      unreadCounts[userId] = 0
+    }
     set({
+      unreadCounts,
       notifications: get().notifications.map((notification) =>
         userId === undefined || notification.userId === userId
           ? { ...notification, readAt: new Date().toISOString() }
@@ -97,6 +119,8 @@ export function useNotificationsFor(userId: number | null | undefined) {
 
 export function useUnreadCount(userId: number | null | undefined) {
   return useSystemStore((s) =>
-    userId == null ? 0 : s.notifications.filter((n) => n.userId === userId && !n.readAt).length,
+    userId == null
+      ? 0
+      : s.unreadCounts[userId] ?? s.notifications.filter((n) => n.userId === userId && !n.readAt).length,
   )
 }

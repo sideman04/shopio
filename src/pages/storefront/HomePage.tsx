@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowRight, Boxes, PackageCheck, Store } from 'lucide-react'
+import { ArrowRight, Boxes, HeartHandshake, PackageCheck, Store } from 'lucide-react'
 import type { Product } from '@/types'
 import { HeroSection } from '@/components/storefront/HeroSection'
 import { TrustFeatures } from '@/components/storefront/TrustFeatures'
@@ -12,12 +12,15 @@ import { SectionHeading } from '@/components/common/SectionHeading'
 import { ProductGrid } from '@/components/products/ProductGrid'
 import { Button } from '@/components/ui/Button'
 import { useCatalogStore, useCategories, useCategoryCounts } from '@/context/catalogStore'
-import { productService } from '@/services'
+import { useAuthStore } from '@/context/authStore'
+import { followingFeedService, productService } from '@/services'
 import { isBannerLive, sortBanners } from '@/lib/banners'
 import { PROMO_IMAGE } from '@/content/images'
 import { useBannerRotation } from '@/components/storefront/useBannerRotation'
 import { Reveal } from '@/components/motion/Motion'
 import { LoadError } from '@/components/ui/LoadError'
+import { EmptyState } from '@/components/ui/EmptyState'
+import { errorMessage } from '@/services/apiClient'
 
 /**
  * Storefront homepage.
@@ -30,6 +33,8 @@ export default function HomePage() {
   const categories = useCategories()
   const counts = useCategoryCounts()
   const banners = useCatalogStore((s) => s.banners)
+  const buyer = useAuthStore((s) => s.session?.user ?? null)
+  const isBuyer = Boolean(buyer?.roles.includes('customer'))
 
   const [recommended, setRecommended] = useState<Product[]>([])
   const [trending, setTrending] = useState<Product[]>([])
@@ -39,6 +44,11 @@ export default function HomePage() {
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [retry, setRetry] = useState(0)
+  const [followingProducts, setFollowingProducts] = useState<Product[]>([])
+  const [followingCount, setFollowingCount] = useState(0)
+  const [followingLoading, setFollowingLoading] = useState(false)
+  const [followingError, setFollowingError] = useState<string | null>(null)
+  const [followingRetry, setFollowingRetry] = useState(0)
 
   useEffect(() => {
     let cancelled = false
@@ -70,6 +80,36 @@ export default function HomePage() {
       cancelled = true
     }
   }, [retry])
+
+  useEffect(() => {
+    if (!isBuyer) {
+      setFollowingProducts([])
+      setFollowingCount(0)
+      setFollowingError(null)
+      setFollowingLoading(false)
+      return
+    }
+
+    let cancelled = false
+    setFollowingLoading(true)
+    followingFeedService.fetchFollowingFeed({ page: 1, pageSize: 4, sort: 'latest' })
+      .then((result) => {
+        if (cancelled) return
+        setFollowingProducts(result.items)
+        setFollowingCount(result.followingCount)
+        setFollowingError(null)
+      })
+      .catch((error: unknown) => {
+        if (cancelled) return
+        setFollowingError(errorMessage(error, t('sellerFollowing.feedError')))
+      })
+      .finally(() => {
+        if (!cancelled) setFollowingLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [isBuyer, followingRetry, t])
 
   const tiles = useMemo(
     () => categories.map((category) => ({ ...category, productCount: counts[category.slug] ?? 0 })),
@@ -178,6 +218,42 @@ export default function HomePage() {
           )}
         </section>
       </Reveal>
+
+      {isBuyer && (
+        <Reveal className="container-page pt-12 sm:pt-14">
+          <section aria-labelledby="following-products">
+            <SectionHeading
+              eyebrow={t('home.followingEyebrow')}
+              title={t('home.followingTitle')}
+              description={t('home.followingDescription')}
+              action={{ label: t('home.followingViewAll'), to: '/following' }}
+            />
+            {followingError ? (
+              <LoadError
+                title={t('sellerFollowing.feedErrorTitle')}
+                message={followingError}
+                onRetry={() => setFollowingRetry((value) => value + 1)}
+              />
+            ) : followingProducts.length > 0 || followingLoading ? (
+              <ProductGrid products={followingProducts} loading={followingLoading} showSeller imageLoading="lazy" />
+            ) : followingCount === 0 ? (
+              <EmptyState
+                icon={<HeartHandshake className="h-5 w-5" />}
+                title={t('sellerFollowing.noFollowedStoresTitle')}
+                description={t('sellerFollowing.noFollowedStoresDescription')}
+                action={{ label: t('sellerFollowing.discoverStores'), to: '/shop' }}
+              />
+            ) : (
+              <EmptyState
+                icon={<Store className="h-5 w-5" />}
+                title={t('sellerFollowing.noFeedProductsTitle')}
+                description={t('sellerFollowing.noFeedProductsDescription')}
+                action={{ label: t('home.followingViewAll'), to: '/following' }}
+              />
+            )}
+          </section>
+        </Reveal>
+      )}
 
       {/* ----------------------------- Promotion ----------------------------- */}
       {promoRotation.banner && (

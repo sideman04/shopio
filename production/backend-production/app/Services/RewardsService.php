@@ -33,6 +33,10 @@ final class RewardsService
         $valuePerHundred = (float) $rules['reward_value_per_redemption'];
         $pointsPerValue = (float) $rules['redemption_points_for_value'];
         $rewardValue = $pointsPerValue > 0 ? ($available / $pointsPerValue) * $valuePerHundred : 0.0;
+        $conversionPoints = (float) $rules['conversion_points'];
+        $cashEquivalentBalance = $conversionPoints > 0
+            ? ($available / $conversionPoints) * (float) $rules['conversion_amount']
+            : 0.0;
 
         return [
             'availablePoints' => $this->decimal($available),
@@ -40,6 +44,7 @@ final class RewardsService
             'lifetimeEarnedPoints' => $this->decimal((float) $account['lifetime_earned_points']),
             'redeemedPoints' => $this->decimal((float) $account['redeemed_points']),
             'rewardValue' => $this->money($rewardValue),
+            'cashEquivalentBalance' => $this->money($cashEquivalentBalance),
             'tier' => $tier,
             'suspended' => (bool) $account['suspended'],
             'rules' => $rules,
@@ -274,6 +279,12 @@ final class RewardsService
             'reward_value_per_redemption' => $rewardValuePerRedemption,
             'minimum_purchase' => $minimumPurchase,
             'maximum_redemption_value' => $maximumRedemptionValue,
+            'conversion_enabled' => (bool) ($row['conversion_enabled'] ?? false),
+            'conversion_points' => (float) ($row['conversion_points'] ?? 100),
+            'conversion_amount' => (float) ($row['conversion_amount'] ?? 1000),
+            'minimum_conversion_points' => (float) ($row['minimum_conversion_points'] ?? 100),
+            'minimum_withdrawal_amount' => (float) ($row['minimum_withdrawal_amount'] ?? 1000),
+            'maximum_withdrawal_amount' => (float) ($row['maximum_withdrawal_amount'] ?? 1000000),
         ];
     }
 

@@ -2,10 +2,12 @@ import { useTranslation } from 'react-i18next'
 import {
   Bell,
   Heart,
+  HeartHandshake,
   LayoutDashboard,
   MapPin,
   MessageSquare,
   Package,
+  RotateCcw,
   ShieldCheck,
   Star,
   Trophy,
@@ -15,7 +17,7 @@ import { DashboardShell, type NavGroup } from './DashboardShell'
 import { useAuthStore } from '@/context/authStore'
 import { useWishlistCount } from '@/context/wishlistStore'
 import { useCustomerOrders } from '@/context/orderStore'
-import { useNotificationsFor } from '@/context/systemStore'
+import { useUnreadCount } from '@/context/systemStore'
 
 const NAV = [
   {
@@ -24,8 +26,11 @@ const NAV = [
       { labelKey: 'overview', to: '/account', icon: LayoutDashboard, end: true },
       { labelKey: 'myOrders', to: '/account/orders', icon: Package },
       { labelKey: 'wishlist', to: '/account/wishlist', icon: Heart },
+      { labelKey: 'following', to: '/account/following', icon: HeartHandshake },
       { labelKey: 'myReviews', to: '/account/reviews', icon: Star },
       { labelKey: 'rewards', to: '/account/rewards', icon: Trophy },
+      { labelKey: 'returns', to: '/account/returns', icon: RotateCcw },
+      { labelKey: 'messages', to: '/account/messages', icon: MessageSquare },
     ],
   },
   {
@@ -45,7 +50,7 @@ export function CustomerLayout() {
   const user = useAuthStore((s) => s.session?.user ?? null)
   const orders = useCustomerOrders(user?.id)
   const wishlistCount = useWishlistCount()
-  const notifications = useNotificationsFor(user?.id)
+  const unreadNotifications = useUnreadCount(user?.id)
 
   const groups: NavGroup[] = NAV.map((group) => ({
     label: t(`account.navigation.${group.labelKey}`),
@@ -54,7 +59,7 @@ export function CustomerLayout() {
       if (item.to === '/account/orders') return { ...translated, count: orders.length }
       if (item.to === '/account/wishlist') return { ...translated, count: wishlistCount }
       if (item.to === '/account/notifications') {
-        return { ...translated, count: notifications.filter((n) => !n.readAt).length }
+        return { ...translated, count: unreadNotifications }
       }
       return translated
     }),

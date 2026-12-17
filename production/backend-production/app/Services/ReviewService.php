@@ -12,6 +12,7 @@ use Shopio\Http\Request;
 use Shopio\Repositories\ProductRepository;
 use Shopio\Repositories\ReviewRepository;
 use Shopio\Repositories\SettingsRepository;
+use Shopio\Repositories\SellerRepository;
 use Shopio\Support\Presenter;
 
 /**
@@ -24,6 +25,8 @@ final class ReviewService
         private readonly ProductRepository $products,
         private readonly AuditService $audit,
         private readonly SettingsRepository $settings,
+        private readonly SellerRepository $sellers,
+        private readonly NotificationService $notifications,
     ) {
     }
 
@@ -83,7 +86,31 @@ final class ReviewService
 
         $this->audit->record($auth, 'review.created', 'review', $reviewId, $request);
 
-        return Presenter::review($this->reviews->findById($reviewId) ?? [], true);
+        $review = $this->reviews->findById($reviewId) ?? [];
+        $this->notifications->notifyRole(
+            'admin',
+            'review',
+            'New product review',
+            'A customer submitted a product review for moderation.',
+            '/admin/reviews',
+            'review-submitted:' . $reviewId,
+        );
+        if ($status === 'published' && isset($review['seller_id'])) {
+            $seller = $this->sellers->findById((int) $review['seller_id']);
+            if ($seller !== null && isset($seller['user_id'])) {
+                $this->notifications->notify(
+                    (int) $seller['user_id'],
+                    'review',
+                    'New product review',
+                    'A customer left a review for "' . (string) ($review['product_name'] ?? 'your product') . '".',
+                    '/seller/reviews',
+                    ['reviewId' => $reviewId],
+                    'review-published:' . $reviewId,
+                );
+            }
+        }
+
+        return Presenter::review($review, true);
     }
 
     public function updateOwned(AuthenticatedUser $auth, int $reviewId, array $data, Request $request): array
@@ -125,6 +152,23 @@ final class ReviewService
         }
 
         $this->audit->record($auth, 'review.deleted', 'review', $reviewId, $request);
+    }
+
+    public function voteHelpful(AuthenticatedUser $auth, int $reviewId, Request $request): array
+    {
+        $review=$this->reviews->findById($reviewId);
+        if ($review===null) throw new NotFoundException('The requested review does not exist.');
+        if ((int)$review['user_id'] === $auth->id) throw new ConflictException('You cannot vote on your own review.');
+        $this->reviews->setHelpfulVote($reviewId,$auth->id,1);
+        $this->audit->record($auth,'review.helpful_voted','review',$reviewId,$request);
+        return ['helpfulCount'=>$this->reviews->helpfulCount($reviewId)];
+    }
+
+    public function removeHelpfulVote(AuthenticatedUser $auth, int $reviewId, Request $request): array
+    {
+        $this->reviews->removeHelpfulVote($reviewId,$auth->id);
+        $this->audit->record($auth,'review.helpful_vote_removed','review',$reviewId,$request);
+        return ['helpfulCount'=>$this->reviews->helpfulCount($reviewId)];
     }
 
     public function report(AuthenticatedUser $auth, int $reviewId, array $data, Request $request): void

@@ -15,6 +15,7 @@ use Shopio\Repositories\InventoryRepository;
 use Shopio\Repositories\ProductRepository;
 use Shopio\Repositories\SettingsRepository;
 use Shopio\Support\Presenter;
+use Shopio\Support\Logger;
 use Shopio\Support\Str;
 
 /**
@@ -33,6 +34,7 @@ final class ProductService
         private readonly CategoryRepository $categories,
         private readonly AuditService $audit,
         private readonly SettingsRepository $settings,
+        private readonly NotificationService $notifications,
     ) {
     }
 
@@ -173,8 +175,49 @@ final class ProductService
             $this->products->setStatus($productId, 'pending_review');
         }
         $this->audit->record($auth, 'product.submitted', 'product', $productId, $request);
+        $product = $this->getForSeller($auth, $productId);
+        $eventKey = 'product-submitted:' . $productId . ':' . (string) ($product['updatedAt'] ?? '');
+        if ($autoApprove) {
+            $this->notifications->notify(
+                $auth->id,
+                'product',
+                'Product approved',
+                'Your product "' . (string) $product['name'] . '" is now available in the marketplace.',
+                '/seller/products/' . $productId,
+                null,
+                'product-approved:' . $productId,
+            );
+        } else {
+            $this->notifications->notify(
+                $auth->id,
+                'product',
+                'Product submitted for approval',
+                'Your product "' . (string) $product['name'] . '" was submitted for review.',
+                '/seller/products/' . $productId,
+                null,
+                $eventKey,
+            );
+            $this->notifications->notifyRole(
+                'admin',
+                'product',
+                'Product approval requested',
+                'A product has been submitted for marketplace review.',
+                '/admin/products',
+                'product-approval-requested:' . $productId . ':' . (string) ($product['updatedAt'] ?? ''),
+            );
+        }
+        if ($autoApprove) {
+            try {
+                $this->notifications->notifyProductFollowers($productId);
+            } catch (\Throwable $error) {
+                Logger::instance()->error('Auto-approved product follower notifications failed', [
+                    'product_id' => $productId,
+                    'error' => $error->getMessage(),
+                ]);
+            }
+        }
 
-        return $this->getForSeller($auth, $productId);
+        return $product;
     }
 
     /**
@@ -332,14 +375,15 @@ final class ProductService
     {
         $variantId = (int) $data['variant_id'];
         $this->requireVariantOwnership($auth, $variantId);
+        $before = $this->products->findVariant($variantId);
 
         $quantity = (int) $data['quantity'];
         if ($data['movement_type'] === 'restock' && $quantity <= 0) {
             throw new ValidationException(['quantity' => ['A restock quantity must be positive.']]);
         }
 
-        $this->db->transaction(function () use ($variantId, $data, $quantity, $auth): void {
-            $this->inventory->recordMovement(
+        $movementId = $this->db->transaction(function () use ($variantId, $data, $quantity, $auth): int {
+            $movementId = $this->inventory->recordMovement(
                 $variantId,
                 (string) $data['movement_type'],
                 $quantity,
@@ -352,9 +396,37 @@ final class ProductService
             if (isset($data['low_stock_threshold'])) {
                 $this->inventory->setLowStockThreshold($variantId, (int) $data['low_stock_threshold']);
             }
+            return $movementId;
         });
 
         $this->audit->record($auth, 'inventory.adjusted', 'variant', $variantId, $request, ['delta' => $quantity]);
+        $after = $this->products->findVariantWithProduct($variantId);
+        if ($before !== null && $after !== null) {
+            $previousAvailable = (int) $before['available_stock'];
+            $available = (int) $after['available_stock'];
+            $threshold = (int) $after['low_stock_threshold'];
+            if ($previousAvailable > 0 && $available <= 0) {
+                $this->notifications->notify(
+                    $auth->id,
+                    'inventory',
+                    'Product out of stock',
+                    '"' . (string) $after['product_name'] . '" is now out of stock.',
+                    '/seller/inventory',
+                    ['productId' => (int) $after['product_id'], 'variantId' => $variantId, 'availableStock' => $available],
+                    'inventory-stock-state:' . $movementId,
+                );
+            } elseif ($previousAvailable > $threshold && $available > 0 && $available <= $threshold) {
+                $this->notifications->notify(
+                    $auth->id,
+                    'inventory',
+                    'Low stock alert',
+                    '"' . (string) $after['product_name'] . '" has ' . $available . ' units remaining.',
+                    '/seller/inventory',
+                    ['productId' => (int) $after['product_id'], 'variantId' => $variantId, 'availableStock' => $available],
+                    'inventory-stock-state:' . $movementId,
+                );
+            }
+        }
     }
 
     public function setThreshold(AuthenticatedUser $auth, array $data, Request $request): void

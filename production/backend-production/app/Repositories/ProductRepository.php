@@ -43,6 +43,9 @@ final class ProductRepository extends Repository
                 (SELECT COALESCE(SUM(GREATEST(i.quantity_on_hand - i.quantity_reserved, 0)), 0)
                    FROM product_variants v JOIN inventory i ON i.variant_id = v.id
                   WHERE v.product_id = p.id AND v.is_active = 1) AS available_stock,
+                                (SELECT v.sku FROM product_variants v
+                                    WHERE v.product_id = p.id AND v.is_active = 1
+                                    ORDER BY v.is_default DESC, v.id ASC LIMIT 1) AS default_sku,
                 (SELECT pi.image_url FROM product_images pi
                   WHERE pi.product_id = p.id
                   ORDER BY pi.is_primary DESC, pi.sort_order ASC, pi.id ASC LIMIT 1) AS primary_image';
@@ -187,6 +190,96 @@ final class ProductRepository extends Repository
         );
 
         return ['rows' => $rows, 'total' => $total];
+    }
+
+    /**
+     * Products visible to one authenticated buyer from followed stores.
+     *
+     * @param array{timestamp:string,id:int}|null $cursor
+     * @return array{rows:list<array<string,mixed>>,total:int,hasMore:bool}
+     */
+    public function followingFeed(
+        int $buyerId,
+        ?string $categorySlug,
+        ?string $sellerSlug,
+        string $sort,
+        int $page,
+        int $perPage,
+        ?array $cursor,
+    ): array {
+        $where = [
+            "sf.buyer_id = :buyer_id",
+            "p.status = 'active'",
+            'p.approved_at IS NOT NULL',
+            'p.deleted_at IS NULL',
+            "s.status = 'active'",
+            "s.verification_status = 'approved'",
+            "seller_owner.status = 'active'",
+            'seller_owner.deleted_at IS NULL',
+        ];
+        $params = ['buyer_id' => $buyerId];
+
+        if ($categorySlug !== null) {
+            $where[] = 'c.slug = :category_slug';
+            $params['category_slug'] = $categorySlug;
+        }
+
+        if ($sellerSlug !== null) {
+            $where[] = 's.store_slug = :seller_slug';
+            $params['seller_slug'] = $sellerSlug;
+        }
+
+        $whereSql = implode(' AND ', $where);
+        $from = 'FROM products p
+                 INNER JOIN seller_followers sf ON sf.seller_id = p.seller_id
+                 INNER JOIN seller_profiles s ON s.id = p.seller_id
+                 INNER JOIN users seller_owner ON seller_owner.id = s.user_id
+                 LEFT JOIN categories c ON c.id = p.category_id
+                 LEFT JOIN v_product_rating_summary r ON r.product_id = p.id';
+        [$limit, $offset] = $this->window($page, $perPage);
+        $sortColumn = $sort === 'recently_updated' ? 'p.updated_at' : 'p.approved_at';
+        $pageWhereSql = $whereSql;
+        $countParams = $params;
+        if ($cursor !== null) {
+            $pageWhereSql .= " AND ({$sortColumn} < :cursor_time_before
+                                  OR ({$sortColumn} = :cursor_time_equal AND p.id < :cursor_id))";
+            $params['cursor_time_before'] = $cursor['timestamp'];
+            $params['cursor_time_equal'] = $cursor['timestamp'];
+            $params['cursor_id'] = $cursor['id'];
+            $offset = 0;
+        }
+
+        $total = (int) $this->db->scalar(
+            "SELECT COUNT(*) FROM products p
+             INNER JOIN seller_followers sf ON sf.seller_id = p.seller_id
+             INNER JOIN seller_profiles s ON s.id = p.seller_id
+             INNER JOIN users seller_owner ON seller_owner.id = s.user_id
+             LEFT JOIN categories c ON c.id = p.category_id
+             WHERE {$whereSql}",
+            $countParams,
+        );
+
+        $sql = 'SELECT ' . $this->publicSelect() . ',
+                    s.logo_url AS seller_logo_url,
+                    p.approved_at AS published_at,
+                    ' . $sortColumn . ' AS feed_sort_at,
+                    (SELECT v.compare_at_price FROM product_variants v
+                      WHERE v.product_id = p.id AND v.is_active = 1
+                      ORDER BY v.price ASC, v.is_default DESC, v.id ASC LIMIT 1) AS compare_at_price
+             ' . $from . "
+             WHERE {$pageWhereSql}
+             ORDER BY {$sortColumn} DESC, p.id DESC
+             LIMIT " . ($limit + 1) . " OFFSET {$offset}";
+        $rows = $this->db->select(
+            $sql,
+            $params,
+        );
+        $hasMore = count($rows) > $limit;
+        if ($hasMore) {
+            array_pop($rows);
+        }
+
+        return ['rows' => $rows, 'total' => $total, 'hasMore' => $hasMore];
     }
 
     /**
@@ -637,7 +730,8 @@ final class ProductRepository extends Repository
                     s.store_name AS seller_name,
                     COALESCE(i.quantity_on_hand, 0) AS quantity_on_hand,
                     COALESCE(i.quantity_reserved, 0) AS quantity_reserved,
-                    COALESCE(i.quantity_on_hand - i.quantity_reserved, 0) AS available_stock
+                    COALESCE(i.quantity_on_hand - i.quantity_reserved, 0) AS available_stock,
+                    COALESCE(i.low_stock_threshold, 5) AS low_stock_threshold
              FROM product_variants v
              JOIN products p ON p.id = v.product_id
              JOIN seller_profiles s ON s.id = p.seller_id

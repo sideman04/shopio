@@ -10,6 +10,7 @@ import {
   type CookieConsentRecord,
   type CookiePreferences,
 } from '@/services/cookieConsentService'
+import { useOnboardingStore } from './onboardingStore'
 
 type OptionalCookieCategory = Exclude<keyof CookiePreferences, 'necessary'>
 
@@ -59,6 +60,7 @@ export function CookieConsentProvider({ children }: { children: React.ReactNode 
       const current = readCookieConsent()
       setConsent(current)
       setPreferences(preferencesFromConsent(current))
+      useOnboardingStore.getState().completeCookie()
     }
 
     window.addEventListener('storage', onStorage)
@@ -69,10 +71,12 @@ export function CookieConsentProvider({ children }: { children: React.ReactNode 
     setPreferences(preferencesFromConsent(readCookieConsent()))
     setSaveError(null)
     setPreferencesOpen(true)
+    useOnboardingStore.getState().openCookiePreferences()
   }, [])
 
   const closePreferences = useCallback(() => {
     setPreferencesOpen(false)
+    useOnboardingStore.getState().closeCookiePreferences()
   }, [])
 
   const updatePreference = useCallback((category: OptionalCookieCategory, enabled: boolean) => {
@@ -86,6 +90,7 @@ export function CookieConsentProvider({ children }: { children: React.ReactNode 
       setPreferences(preferencesFromConsent(record))
       setSaveError(null)
       setPreferencesOpen(false)
+      useOnboardingStore.getState().completeCookie()
 
       if (!LOCAL_DEMO) {
         void api

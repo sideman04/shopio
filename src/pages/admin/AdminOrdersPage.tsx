@@ -310,7 +310,7 @@ export default function AdminOrdersPage() {
         }
       />
 
-      <section aria-label="Order summary" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+      <section aria-label="Order summary" className="grid grid-cols-2 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3 xl:grid-cols-6">
         <StatCard label="Total orders" value={formatNumber(stats.total)} icon={<Receipt className="h-4 w-4" />} hint="all time" />
         <StatCard label="Revenue" value={formatCurrency(stats.revenue, { compact: true })} icon={<Receipt className="h-4 w-4" />} hint="gross total" />
         <StatCard label="Average order value" value={formatCurrency(stats.aov, { compact: true })} icon={<Receipt className="h-4 w-4" />} hint="per order" />

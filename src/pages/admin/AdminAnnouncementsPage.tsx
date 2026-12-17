@@ -196,7 +196,7 @@ export default function AdminAnnouncementsPage() {
         </div>
       )}
 
-      <section aria-label={t('admin.announcements.recipientStatistics')} className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <section aria-label={t('admin.announcements.recipientStatistics')} className="grid grid-cols-2 gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-4">
         <Card><CardBody><p className="text-sm text-ink-500">{t('admin.announcements.registeredUsers')}</p><p className="mt-2 text-2xl font-bold">{dashboard?.recipients.registeredUsers.toLocaleString() ?? '—'}</p></CardBody></Card>
         <Card><CardBody><p className="text-sm text-ink-500">{t('admin.announcements.subscribers')}</p><p className="mt-2 text-2xl font-bold">{dashboard?.recipients.newsletterSubscribers.toLocaleString() ?? '—'}</p></CardBody></Card>
         <Card><CardBody><p className="text-sm text-ink-500">{t('admin.announcements.serviceUnique')}</p><p className="mt-2 text-2xl font-bold">{dashboard?.recipients.uniqueServiceRecipients.toLocaleString() ?? '—'}</p></CardBody></Card>

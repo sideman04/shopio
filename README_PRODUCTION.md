@@ -43,7 +43,7 @@ Composer/vendor dependencies are included in `production/backend-production/vend
 
 ## Document Generation Installation
 
-The production backend includes server-side PDF and XLSX generation for customer invoices, packing slips, payout statements, and financial reports.
+The production backend includes branded server-side PDF generation for payment receipts, customer and seller invoices, packing slips, payout statements, and financial reports, plus XLSX exports. Generated PDFs use the RAGIZE logo from `backend-production/public/logo.png`; keep that asset with the deployed backend.
 
 ### 1. Install PHP extensions
 
@@ -60,7 +60,7 @@ In cPanel, select PHP 8.3 or PHP 8.4 under **MultiPHP Manager** or **Select PHP 
 
 Restart the PHP application or selector after changing extensions.
 
-`gd` is especially important for complete spreadsheet and image compatibility. PDF generation uses Dompdf and does not require GD for basic text invoices.
+`gd` is required for rendering the official PNG logo in document PDFs and is important for complete spreadsheet/image compatibility.
 
 ### 2. Deploy backend dependencies
 
@@ -100,10 +100,12 @@ Remove `--ignore-platform-req=ext-gd` after `gd` is enabled on the server. It is
 Sign in through the live site, then test:
 
 - Customer: open an owned order and select **Invoice** or **Packing slip**.
+- Customer: select **Payment receipt** on an order with a successful payment.
 - Seller: open an owned order and select **Invoice** or **Packing slip**.
+- Seller invoices contain only that seller's items, commission, earnings, and payout allocations.
 - Seller: open Analytics and download **Excel** or **PDF**.
 - Seller: open Payouts and download a payout statement.
-- Admin: open an order and select **Invoice**.
+- Admin: open an order and select its customer invoice, packing slip, payment receipt, or a seller-specific invoice.
 - Admin: open Analytics and download **Excel** or **PDF**.
 
 Log out and attempt a second account's order URL. It must return HTTP 403 or 404, never a document.
@@ -122,11 +124,22 @@ Apply the existing migrations first, then apply:
 0009_product_discovery.sql
 0010_loyalty_rewards.sql
 0011_marketplace_feature_tables.sql
+0012_email_notification_outbox.sql
+0013_returns_messaging_reviews_rewards.sql
+0014_seller_following.sql
+0015_following_feed_indexes.sql
+0016_referrals_rewards_management.sql
 ```
 
 For a new database, importing `production/database/production.sql` includes all required fresh-install tables. Do not reapply migrations already recorded in `schema_migrations`.
 
 Migration `0010` creates the reward rules, tiers, account balances, point ledger, campaigns, and redemption reservations. Migration `0011` creates wishlist alert preferences, vouchers, voucher redemption history, bulk import jobs, and image upload metrics.
+
+Migration `0013` creates the customer-seller conversation tables along with returns and review features. Apply migrations in order only when their versions are not already present in `schema_migrations`; the production SQL dump includes these tables for fresh installs.
+
+Migration `0014` adds persistent buyer-to-seller follows. It is included in the fresh-install SQL dump; apply it to existing databases after `0013`. See `ragize_backend/docs/seller-following.md` for the protected endpoints, privacy rules, and response contract.
+
+Migration `0016` extends the existing rewards wallet with referral attribution, reward approval and points-to-money conversion requests. See `ragize_backend/docs/referrals-rewards.md` for endpoint contracts, rollout steps and payout processing boundaries.
 
 ### Document generation
 
@@ -136,12 +149,16 @@ Key endpoints:
 
 ```text
 GET  /api/v1/orders/{id}/invoice
+GET  /api/v1/orders/{id}/receipt
 GET  /api/v1/orders/{id}/packing-slip
 GET  /api/v1/sellers/orders/{id}/invoice
 GET  /api/v1/sellers/orders/{id}/packing-slip
 GET  /api/v1/sellers/reports/sales?format=xlsx|pdf
 GET  /api/v1/sellers/payouts/{id}/statement
 GET  /api/v1/admin/orders/{id}/invoice
+GET  /api/v1/admin/orders/{id}/receipt
+GET  /api/v1/admin/orders/{id}/packing-slip
+GET  /api/v1/admin/orders/{id}/sellers/{sellerId}/invoice
 GET  /api/v1/admin/reports/financial?format=xlsx|pdf
 ```
 

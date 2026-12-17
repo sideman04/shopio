@@ -2,8 +2,16 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import { cn } from '@/lib/utils'
 
-const logoUrl = '/logo.png?v=20261122'
+const logoUrl = '/logo.png?v=20261215'
 
+/**
+ * Official RAGIZE logo, displayed on a transparent background.
+ *
+ * The source artwork is a transparent 3:2 navy/gold image. It is shown
+ * contained (never distorted or replaced by a letter mark), compact on phones
+ * and full-size on larger screens. The same component is used in the storefront
+ * header, every dashboard sidebar/drawer, auth screens and the footer.
+ */
 export function Logo({
   className,
   variant = 'default',
@@ -18,19 +26,23 @@ export function Logo({
     <Link
       to={to}
       className={cn(
-        'inline-flex shrink-0 items-center rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/70 focus-visible:ring-offset-2',
+        'inline-flex shrink-0 items-center rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/70 focus-visible:ring-offset-2',
         className,
       )}
       aria-label={`${t('app.name')} — ${t('nav.home')}`}
     >
-      <span className="relative block h-12 w-16 overflow-hidden sm:h-16 sm:w-[84px]" aria-hidden="true">
+      {/* Preserve the artwork's aspect ratio so the complete logo is shown. */}
+      <span
+        className="relative block aspect-[3/2] h-10 overflow-hidden sm:h-12"
+        aria-hidden="true"
+      >
         <img
           src={logoUrl}
           alt=""
-          className={cn(
-            'absolute left-1/2 top-1/2 h-16 w-24 max-w-none -translate-x-1/2 -translate-y-1/2 object-contain sm:h-[88px] sm:w-[132px]',
-            variant === 'light' && 'brightness-110',
-          )}
+          width={1536}
+          height={1024}
+          fetchPriority="high"
+          className={cn('absolute inset-0 h-full w-full object-contain', variant === 'light' && 'brightness-110')}
         />
       </span>
     </Link>

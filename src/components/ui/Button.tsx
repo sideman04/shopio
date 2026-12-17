@@ -12,16 +12,17 @@ const VARIANTS: Record<Variant, string> = {
   outline: 'bg-white text-ink border border-ink-200 hover:border-ink-400 hover:bg-ink-50',
   ghost: 'bg-transparent text-ink-600 hover:bg-ink-100 hover:text-ink',
   danger: 'bg-danger-600 text-white hover:bg-danger-700',
-  gold: 'bg-gold-500 text-ink hover:bg-gold-400',
+  gold: 'bg-gold-500 text-ink shadow-sm hover:bg-gold-400 active:bg-gold-600 disabled:bg-gold-200',
   link: 'bg-transparent text-ink underline-offset-4 hover:underline p-0 h-auto',
 }
 
 const SIZES: Record<Size, string> = {
-  sm: 'h-8 px-3 text-xs gap-1.5',
-  md: 'h-10 px-4 text-sm gap-2',
-  lg: 'h-12 px-6 text-sm gap-2',
-  icon: 'h-10 w-10',
-  'icon-sm': 'h-8 w-8',
+  // sm stays compact for dense toolbars; md/lg meet 44px touch targets on mobile.
+  sm: 'h-9 min-h-9 px-3 text-xs gap-1.5 sm:h-8 sm:min-h-8',
+  md: 'h-11 min-h-11 px-4 text-sm gap-2 sm:h-10 sm:min-h-10',
+  lg: 'h-12 min-h-12 px-6 text-sm gap-2',
+  icon: 'h-11 w-11 sm:h-10 sm:w-10',
+  'icon-sm': 'h-9 w-9 sm:h-8 sm:w-8',
 }
 
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
@@ -58,8 +59,9 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
   ref,
 ) {
   const classes = cn(
-    'inline-flex items-center justify-center rounded-lg font-medium transition-all duration-200 ease-out',
-    'hover:-translate-y-0.5 hover:shadow-lift active:translate-y-0 active:shadow-none',
+    'inline-flex items-center justify-center whitespace-nowrap rounded-lg font-medium transition-all duration-200 ease-out',
+    // Subtle press feedback only — no hover lift, which caused layout jitter on touch devices.
+    'hover:shadow-card active:scale-[0.98] active:shadow-none',
     'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/70 focus-visible:ring-offset-2',
     'disabled:cursor-not-allowed disabled:opacity-60',
     VARIANTS[variant],

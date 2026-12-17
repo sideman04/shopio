@@ -83,7 +83,13 @@ final class CatalogController extends Controller
      */
     public function store(Request $request, array $params): Response
     {
-        return $this->success($this->catalog->seller((string) ($params['slug'] ?? '')), 'Store retrieved successfully', 200, [], $request);
+        return $this->success(
+            $this->catalog->seller((string) ($params['slug'] ?? ''), $this->optionalAuth($request)),
+            'Store retrieved successfully',
+            200,
+            [],
+            $request,
+        );
     }
 
     public function countries(Request $request): Response

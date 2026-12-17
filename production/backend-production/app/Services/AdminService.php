@@ -500,7 +500,26 @@ final class AdminService
                 'Store verification ' . (string) $data['verification_status'],
                 'Your store verification status is now ' . (string) $data['verification_status'] . '.',
                 '/seller',
+                null,
+                'seller-verification:' . $sellerId . ':' . (string) $data['verification_status'],
             );
+        }
+        if (($data['verification_status'] ?? null) === 'approved') {
+            $publishedProducts = $this->db->select(
+                "SELECT id FROM products WHERE seller_id = :seller_id AND status = 'active' AND deleted_at IS NULL ORDER BY id ASC",
+                ['seller_id' => $sellerId],
+            );
+            foreach ($publishedProducts as $publishedProduct) {
+                try {
+                    $this->notifications->notifyProductFollowers((int) $publishedProduct['id']);
+                } catch (\Throwable $error) {
+                    \Shopio\Support\Logger::instance()->error('Seller approval product notifications failed', [
+                        'seller_id' => $sellerId,
+                        'product_id' => (int) $publishedProduct['id'],
+                        'error' => $error->getMessage(),
+                    ]);
+                }
+            }
         }
 
         return Presenter::seller($this->sellers->findByIdWithPrivate($sellerId) ?? [], true);
@@ -592,7 +611,20 @@ final class AdminService
                 'Product ' . $status,
                 'Your product "' . (string) $product['name'] . '" has been marked as ' . $status . '.',
                 '/seller/products/' . $productId,
+                null,
+                'product-moderation:' . $productId . ':' . $status,
             );
+        }
+
+        if ($status === 'active' && (string) $product['status'] !== 'active') {
+            try {
+                $this->notifications->notifyProductFollowers($productId);
+            } catch (\Throwable $error) {
+                \Shopio\Support\Logger::instance()->error('Product publication notification batch failed', [
+                    'product_id' => $productId,
+                    'error' => $error->getMessage(),
+                ]);
+            }
         }
 
         return ['id' => $productId, 'status' => $status ?? (string) $product['status']];
@@ -769,6 +801,13 @@ final class AdminService
         }
 
         $this->reviews->moderate($reviewId, (string) $data['status'], $auth->id);
+        $this->reviews->addModerationLog(
+            $reviewId,
+            $auth->id,
+            (string) ($review['status'] ?? ''),
+            (string) $data['status'],
+            isset($data['note']) ? (string) $data['note'] : null,
+        );
         $this->audit->record($auth, 'admin.review_moderated', 'review', $reviewId, $request, ['status' => $data['status']]);
 
         // Re-read to reflect the moderation change; fall back to the pre-update
@@ -776,6 +815,21 @@ final class AdminService
         $updated = $this->reviews->findById($reviewId);
         if ($updated === null) {
             $updated = $review;
+        }
+
+        if ((string) ($review['status'] ?? '') !== 'published' && (string) $data['status'] === 'published') {
+            $seller = $this->sellers->findById((int) ($updated['seller_id'] ?? 0));
+            if ($seller !== null && isset($seller['user_id'])) {
+                $this->notifications->notify(
+                    (int) $seller['user_id'],
+                    'review',
+                    'New product review',
+                    'A customer left a review for "' . (string) ($updated['product_name'] ?? 'your product') . '".',
+                    '/seller/reviews',
+                    ['reviewId' => $reviewId],
+                    'review-published:' . $reviewId,
+                );
+            }
         }
 
         return Presenter::review($updated, true);

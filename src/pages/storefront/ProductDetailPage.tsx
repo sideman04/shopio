@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
   ChevronRight,
   Heart,
   Package,
+  MessageSquare,
   RefreshCcw,
   ShoppingCart,
   Store,
@@ -25,6 +26,7 @@ import { Textarea, Input } from '@/components/ui/Input'
 import { Avatar } from '@/components/ui/Avatar'
 import { Alert } from '@/components/ui/Alert'
 import { ProductDetailsSkeleton } from '@/components/ui/Skeleton'
+import { SellerFollowControl } from '@/components/storefront/SellerFollowControl'
 import { LoadError } from '@/components/ui/LoadError'
 import { formatCurrency, formatDate, relativeTime } from '@/lib/utils'
 import { useCatalogStore, useProductBySlug } from '@/context/catalogStore'
@@ -32,13 +34,14 @@ import { usePeopleStore, useSeller } from '@/context/peopleStore'
 import { useWishlistStore } from '@/context/wishlistStore'
 import { useBrowseStore, toast } from '@/context/uiStore'
 import { useIsAuthenticated } from '@/context/authStore'
-import { cartService, catalogService, productService, reviewService } from '@/services'
+import { cartService, catalogService, marketplaceService, productService, reviewService } from '@/services'
 import { trackBehavior } from '@/services/behaviorTrackingService'
 
 /** Full product detail page: gallery, variants, reviews and related items. */
 export default function ProductDetailPage() {
   const { t } = useTranslation()
   const { slug = '' } = useParams()
+  const navigate = useNavigate()
   const product = useProductBySlug(slug)
 
   const wishlistEntries = useWishlistStore((s) => s.entries)
@@ -131,6 +134,25 @@ export default function ProductDetailPage() {
       cancelled = true
     }
   }, [product])
+
+  const askSeller = async () => {
+    if (!product) return
+    if (!authenticated) {
+      navigate('/login')
+      return
+    }
+    try {
+      const thread = await marketplaceService.startConversation(
+        product.id,
+        variant?.id,
+        `Hi, I have a question about ${product.name}.`,
+      )
+      toast.success('Conversation started', 'A new message thread is ready.')
+      navigate(`/account/messages/${thread.conversation.id}`)
+    } catch (error) {
+      toast.error('Could not start conversation', error instanceof Error ? error.message : 'Please try again.')
+    }
+  }
 
   const reviews = useMemo(
     () => (product ? allReviews.filter((r) => r.productId === product.id && r.status === 'published') : []),
@@ -376,23 +398,32 @@ export default function ProductDetailPage() {
 
           {/* Seller card */}
           {seller && (
-            <div className="mt-6 flex items-center gap-4 rounded-card border border-ink-200 bg-ink-50/60 p-4">
-              <Avatar name={seller.storeName} src={seller.logoUrl} size="lg" />
-              <div className="min-w-0 flex-1">
-                <p className="text-xs uppercase tracking-wide text-ink-400">{t('product.soldBy')}</p>
-                <p className="truncate text-sm font-semibold text-ink">{seller.storeName}</p>
-                <div className="mt-1 flex items-center gap-2">
-                  {seller.reviewCount && seller.reviewCount > 0 && seller.rating && seller.rating > 0 ? (
-                    <Stars rating={seller.rating} size="sm" showValue reviewCount={seller.reviewCount} />
-                  ) : (
-                    <span className="text-xs text-ink-500">{t('product.noReviews')}</span>
-                  )}
+            <div className="mt-6 rounded-card border border-ink-200 bg-ink-50/60 p-4">
+              <div className="flex items-center gap-4">
+                <Avatar name={seller.storeName} src={seller.logoUrl} size="lg" />
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs uppercase tracking-wide text-ink-400">{t('product.soldBy')}</p>
+                  <p className="truncate text-sm font-semibold text-ink">{seller.storeName}</p>
+                  <div className="mt-1 flex items-center gap-2">
+                    {seller.reviewCount && seller.reviewCount > 0 && seller.rating && seller.rating > 0 ? (
+                      <Stars rating={seller.rating} size="sm" showValue reviewCount={seller.reviewCount} />
+                    ) : (
+                      <span className="text-xs text-ink-500">{t('product.noReviews')}</span>
+                    )}
+                  </div>
                 </div>
               </div>
-              <Button variant="outline" size="sm" to={`/store/${encodeURIComponent(seller.storeSlug)}`}>
-                <Store className="h-4 w-4" />
-                {t('product.visitStore')}
-              </Button>
+              <div className="mt-4 flex flex-wrap items-center gap-2">
+                <SellerFollowControl sellerId={seller.id} storeName={seller.storeName} />
+                <Button variant="outline" size="sm" to={`/store/${encodeURIComponent(seller.storeSlug)}`}>
+                  <Store className="h-4 w-4" />
+                  {t('product.visitStore')}
+                </Button>
+                <Button variant="outline" size="sm" onClick={() => void askSeller()}>
+                  <MessageSquare className="h-4 w-4" />
+                  Ask seller
+                </Button>
+              </div>
             </div>
           )}
         </div>

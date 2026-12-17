@@ -58,6 +58,7 @@ export interface RegisterInput {
   regionId?: number | null
   cityId?: number | null
   address?: string
+  referralCode?: string
 }
 
 const DEFAULT_TTL = 1000 * 60 * 60 * 8
@@ -232,6 +233,8 @@ export function useIsAuthenticated() {
 /** Landing route for a given role after login. */
 export function homeRouteForRole(role: RoleCode | null) {
   switch (role) {
+    case 'super_admin':
+      return '/super-admin'
     case 'admin':
       return '/admin'
     case 'seller':

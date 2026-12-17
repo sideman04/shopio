@@ -100,7 +100,12 @@ export function mapUser(row: Row): User {
     emailVerifiedAt: strOrNull(row.emailVerifiedAt ?? row.email_verified_at),
     createdAt: str(row.createdAt ?? row.created_at),
     lastLoginAt: strOrNull(row.lastLoginAt ?? row.last_login_at),
-    sellerId: row.sellerId !== undefined && row.sellerId !== null ? num(row.sellerId) : undefined,
+    sellerId:
+      row.sellerId !== undefined && row.sellerId !== null
+        ? num(row.sellerId)
+        : row.seller_id !== undefined && row.seller_id !== null
+          ? num(row.seller_id)
+          : undefined,
   }
 }
 
@@ -176,6 +181,13 @@ export function mapSeller(row: Row): Seller {
       ? num(row.productCount ?? row.product_count)
       : undefined,
     totalSales: row.totalSales !== undefined ? num(row.totalSales) : undefined,
+    rating: row.rating !== undefined ? num(row.rating) : undefined,
+    reviewCount: row.reviewCount !== undefined || row.review_count !== undefined
+      ? num(row.reviewCount ?? row.review_count)
+      : undefined,
+    followerCount: row.followerCount !== undefined || row.follower_count !== undefined
+      ? num(row.followerCount ?? row.follower_count)
+      : undefined,
   }
 }
 
@@ -293,6 +305,10 @@ export function mapProductSummary(row: Row): Product {
     categorySlug: strOrNull(row.categorySlug ?? row.category_slug) ?? undefined,
     sellerName: strOrNull(row.sellerName ?? row.seller_name) ?? undefined,
     sellerSlug: strOrNull(row.sellerSlug ?? row.seller_slug) ?? undefined,
+    sellerLogoUrl: strOrNull(row.sellerLogoUrl ?? row.seller_logo_url),
+    productUrl: strOrNull(row.productUrl ?? row.product_url) ?? undefined,
+    storeUrl: strOrNull(row.storeUrl ?? row.store_url) ?? undefined,
+    publishedAt: strOrNull(row.publishedAt ?? row.published_at),
     images: summaryImage(row),
     variants: [],
     optionTypes: [],
@@ -303,6 +319,7 @@ export function mapProductSummary(row: Row): Product {
     primaryImage: strOrNull(row.primaryImage ?? row.primary_image),
     minPrice: numOrNull(row.minPrice ?? row.min_price),
     maxPrice: numOrNull(row.maxPrice ?? row.max_price),
+    compareAtPrice: numOrNull(row.compareAtPrice ?? row.compare_at_price),
     availableStock: num(row.availableStock ?? row.available_stock),
     variantCount: num(row.variantCount ?? row.variant_count),
   }
@@ -600,9 +617,11 @@ export function mapNotification(row: Row): AppNotification {
     id: num(row.id),
     userId: num(row.userId ?? row.user_id),
     type: str(row.type, 'system'),
+    category: str(row.category, 'general'),
     title: str(row.title),
     message: str(row.message),
     targetUrl: strOrNull(row.targetUrl ?? row.target_url),
+    data: row.data && typeof row.data === 'object' ? row.data as Record<string, unknown> : null,
     readAt: strOrNull(row.readAt ?? row.read_at),
     createdAt: str(row.createdAt ?? row.created_at),
   }

@@ -78,13 +78,60 @@ export async function setDefaultAddress(id: number): Promise<Address> {
   return address
 }
 
-export async function fetchNotifications(): Promise<{ items: AppNotification[]; unread: number }> {
+export interface NotificationPageOptions {
+  page?: number
+  perPage?: number
+  status?: 'all' | 'read' | 'unread'
+  category?: string
+  search?: string
+}
+
+export async function fetchNotificationPage(options: NotificationPageOptions = {}): Promise<{
+  items: AppNotification[]
+  unread: number
+  total: number
+  page: number
+  totalPages: number
+}> {
   const response = await api.get<Record<string, unknown>[]>('/customers/notifications', {
-    query: { per_page: 100 },
+    query: {
+      page: options.page ?? 1,
+      per_page: options.perPage ?? 20,
+      status: options.status === 'all' ? undefined : options.status,
+      category: options.category || undefined,
+      search: options.search?.trim() || undefined,
+    },
   })
   const items = (response.data ?? []).map(mapNotification)
   useSystemStore.getState().setNotifications(items)
-  return { items, unread: Number(response.meta?.unread ?? items.filter((n) => !n.readAt).length) }
+  const unread = Number(response.meta?.unread ?? items.filter((n) => !n.readAt).length)
+  const userId = useAuthStore.getState().session?.user.id
+  if (userId) useSystemStore.getState().setUnreadCount(userId, unread)
+  const pagination = response.meta?.pagination
+  return {
+    items,
+    unread,
+    total: Number(pagination?.total ?? items.length),
+    page: Number(pagination?.page ?? options.page ?? 1),
+    totalPages: Number(pagination?.total_pages ?? 1),
+  }
+}
+
+export async function fetchNotifications(): Promise<{ items: AppNotification[]; unread: number }> {
+  const result = await fetchNotificationPage({ page: 1, perPage: 100 })
+  return { items: result.items, unread: result.unread }
+}
+
+export async function pollNotifications(userId: number): Promise<void> {
+  const response = await api.get<Record<string, unknown>[]>('/customers/notifications', {
+    query: { page: 1, per_page: 6 },
+  })
+  const store = useSystemStore.getState()
+  for (const row of [...(response.data ?? [])].reverse()) {
+    const notification = mapNotification(row)
+    if (notification.userId === userId) store.upsertNotification(notification)
+  }
+  store.setUnreadCount(userId, Number(response.meta?.unread ?? 0))
 }
 
 export async function markNotificationRead(id: number) {
@@ -94,7 +141,46 @@ export async function markNotificationRead(id: number) {
 
 export async function markAllNotificationsRead() {
   await api.post<{ updated: number }>('/customers/notifications/read-all')
-  useSystemStore.getState().markAllRead()
+  useSystemStore.getState().markAllRead(useAuthStore.getState().session?.user.id)
+}
+
+export async function deleteNotification(id: number) {
+  await api.delete<{ deleted: boolean }>(`/customers/notifications/${id}`)
+  useSystemStore.getState().deleteNotification(id)
+}
+
+export async function clearReadNotifications(): Promise<number> {
+  const response = await api.delete<{ deleted: number }>('/customers/notifications/read')
+  useSystemStore.getState().setNotifications(
+    useSystemStore.getState().notifications.filter((notification) => !notification.readAt),
+  )
+  return Number(response.data?.deleted ?? 0)
+}
+
+export interface NotificationPreferences {
+  orders: boolean
+  payments: boolean
+  messages: boolean
+  rewards: boolean
+  referrals: boolean
+  seller_activities: boolean
+  inventory_alerts: boolean
+  announcements: boolean
+}
+
+export async function fetchNotificationPreferences(): Promise<NotificationPreferences> {
+  const response = await api.get<NotificationPreferences>('/customers/notification-preferences')
+  return response.data
+}
+
+export async function updateNotificationPreferences(
+  preferences: Partial<NotificationPreferences>,
+): Promise<NotificationPreferences> {
+  const response = await api.patch<NotificationPreferences>(
+    '/customers/notification-preferences',
+    preferences,
+  )
+  return response.data
 }
 
 export async function submitSupport(input: {

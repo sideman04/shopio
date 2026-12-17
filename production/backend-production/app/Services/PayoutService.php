@@ -106,7 +106,23 @@ final class PayoutService
         });
 
         $this->audit->record($auth, 'payout.requested', 'payout', $payoutId, $request);
-        $this->notifications->notify($auth->id, 'payout', 'Payout requested', 'Your payout request has been received and is being reviewed.', '/seller/payouts');
+        $this->notifications->notify(
+            $auth->id,
+            'payout',
+            'Withdrawal requested',
+            'Your payout request has been received and is being reviewed.',
+            '/seller/payouts',
+            ['payoutId' => $payoutId],
+            'payout-requested:' . $payoutId . ':seller:' . $auth->id,
+        );
+        $this->notifications->notifyRole(
+            'admin',
+            'payout',
+            'New withdrawal request',
+            'A seller submitted a withdrawal request.',
+            '/admin/payouts',
+            'payout-requested:' . $payoutId . ':admin',
+        );
 
         return Presenter::payout($this->payouts->findById($payoutId) ?? []);
     }
@@ -167,6 +183,8 @@ final class PayoutService
                 'Payout ' . (string) $data['status'],
                 'Your payout request ' . $payout['payout_reference'] . ' is now ' . (string) $data['status'] . '.',
                 '/seller/payouts',
+                ['payoutId' => $payoutId, 'status' => (string) $data['status']],
+                'payout-status:' . $payoutId . ':' . (string) $data['status'],
             );
         }
 

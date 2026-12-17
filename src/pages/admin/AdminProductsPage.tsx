@@ -340,7 +340,7 @@ export default function AdminProductsPage() {
         }
       />
 
-      <section aria-label="Product summary" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <section aria-label="Product summary" className="grid grid-cols-2 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-4">
         <StatCard label="Total products" value={formatNumber(counts.all)} icon={<Package className="h-4 w-4" />} hint="all listings" />
         <StatCard label="Active" value={formatNumber(counts.active)} icon={<Check className="h-4 w-4" />} hint="live in storefront" />
         <StatCard label="Pending review" value={formatNumber(counts.pending_review)} icon={<Package className="h-4 w-4" />} hint="awaiting moderation" />
@@ -589,8 +589,8 @@ export default function AdminProductsPage() {
 
             <div>
               <p className="mb-2 text-xs font-medium uppercase tracking-wide text-ink-500">Variants</p>
-              <div className="overflow-hidden rounded-lg border border-ink-200">
-                <table className="w-full text-sm">
+              <div className="overflow-x-auto rounded-lg border border-ink-200">
+                <table className="w-full min-w-[480px] text-sm">
                   <thead className="bg-ink-50/60">
                     <tr>
                       <th scope="col" className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-ink-500">Variant</th>

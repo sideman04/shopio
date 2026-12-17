@@ -218,7 +218,7 @@ export default function AdminReviewsPage() {
     <div className="space-y-6">
       <PageHeader title="Reviews" description="Moderate customer feedback, respond to reviews and resolve reports." />
 
-      <section aria-label="Review summary" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+      <section aria-label="Review summary" className="grid grid-cols-2 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-5">
         <StatCard label="Total reviews" value={String(counts.all)} icon={<MessageSquare className="h-4 w-4" />} hint="all products" />
         <StatCard label="Published" value={String(counts.published)} icon={<Check className="h-4 w-4" />} hint="visible" />
         <StatCard label="Pending" value={String(counts.pending)} icon={<Star className="h-4 w-4" />} hint="awaiting moderation" />

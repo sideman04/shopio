@@ -1,1 +1,0 @@
-import{e as t}from"./index-BKYCPAAR.js";async function s(){return(await t.get("/customers/rewards/wallet")).data}async function o(e){return(await t.get("/customers/rewards/quote",{query:{order_total:e}})).data}export{s as a,o as f};

@@ -122,7 +122,7 @@ export function Dropdown({ trigger, items, align = 'right', className, menuClass
             exit={{ opacity: 0, y: -4, scale: 0.98 }}
             transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
             className={cn(
-              'absolute z-50 mt-2 min-w-[12rem] overflow-hidden rounded-card border border-ink-200 bg-white py-1 shadow-lift',
+              'absolute z-50 mt-2 max-w-[calc(100vw-2rem)] min-w-[12rem] overflow-hidden rounded-card border border-ink-200 bg-white py-1 shadow-dropdown',
               align === 'right' ? 'right-0' : 'left-0',
               menuClassName,
             )}
@@ -135,7 +135,7 @@ export function Dropdown({ trigger, items, align = 'right', className, menuClass
                 </>
               )
               const classes = cn(
-                'flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm transition-colors focus:outline-none focus-visible:bg-ink-100',
+                'flex min-h-10 w-full items-center gap-2.5 px-3 py-2.5 text-left text-sm transition-colors focus:outline-none focus-visible:bg-ink-100 sm:py-2',
                 item.tone === 'danger' ? 'text-danger-700 hover:bg-danger-50' : 'text-ink hover:bg-ink-50',
                 item.disabled && 'pointer-events-none opacity-50',
               )

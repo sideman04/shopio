@@ -327,7 +327,7 @@ export default function AdminTransactionsPage() {
         </Alert>
       )}
 
-      <section aria-label="Ledger summary" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+      <section aria-label="Ledger summary" className="grid grid-cols-2 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3 xl:grid-cols-5">
         <StatCard label="Gross volume" value={formatCurrency(stats.gross, { compact: true })} icon={<Banknote className="h-4 w-4" />} hint="captured" />
         <StatCard label="Platform commission" value={formatCurrency(stats.commission, { compact: true })} icon={<Wallet className="h-4 w-4" />} hint="earned" />
         <StatCard label="Net to sellers" value={formatCurrency(stats.net, { compact: true })} icon={<Wallet className="h-4 w-4" />} hint="after commission" />

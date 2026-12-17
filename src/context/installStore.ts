@@ -58,15 +58,6 @@ interface InstallState {
 }
 
 let listenersAttached = false
-let revealTimer: ReturnType<typeof setTimeout> | null = null
-
-function clearRevealTimer() {
-  if (revealTimer) {
-    clearTimeout(revealTimer)
-    revealTimer = null
-  }
-}
-
 export const useInstallStore = create<InstallState>((set, get) => ({
   initialized: false,
   canInstall: false,
@@ -98,16 +89,13 @@ export const useInstallStore = create<InstallState>((set, get) => ({
 
       window.addEventListener('beforeinstallprompt', (event) => {
         event.preventDefault()
-        clearRevealTimer()
         set({
           canInstall: true,
           deferredPrompt: event as BeforeInstallPromptEvent,
-          visible: true,
         })
       })
 
       window.addEventListener('appinstalled', () => {
-        clearRevealTimer()
         set({
           visible: false,
           canInstall: false,
@@ -122,23 +110,16 @@ export const useInstallStore = create<InstallState>((set, get) => ({
       })
     }
 
-    // iOS and insecure origins never receive `beforeinstallprompt`. Show the
-    // instructions after a short delay instead of waiting for that event.
-    if (ios || !secure) {
-      revealTimer = setTimeout(() => {
-        if (!isDismissed() && !isStandaloneMode()) set({ visible: true })
-      }, 3000)
-    }
+    // iOS and unsupported browser instructions are released only by the
+    // centralized onboarding coordinator after all eligibility conditions pass.
   },
 
   show: () => {
     if (get().isStandalone) return
-    clearRevealTimer()
     set({ visible: true })
   },
 
   dismiss: () => {
-    clearRevealTimer()
     try {
       window.localStorage.setItem(DISMISS_KEY, String(Date.now() + DISMISS_MS))
     } catch {

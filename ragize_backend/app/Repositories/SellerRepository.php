@@ -63,6 +63,23 @@ final class SellerRepository extends Repository
         );
     }
 
+    /**
+     * @return list<array{store_slug:string}>
+     */
+    public function publicStoreSlugs(): array
+    {
+        return $this->db->select(
+            "SELECT store_slug FROM seller_profiles
+                         WHERE status = 'active' AND verification_status = 'approved'
+                             AND EXISTS (
+                                     SELECT 1 FROM products p
+                                     WHERE p.seller_id = seller_profiles.id
+                                         AND p.status = 'active' AND p.deleted_at IS NULL
+                             )
+             ORDER BY store_slug",
+        );
+    }
+
     public function slugExists(string $slug, ?int $exceptId = null): bool
     {
         $sql = 'SELECT 1 FROM seller_profiles WHERE store_slug = :slug';

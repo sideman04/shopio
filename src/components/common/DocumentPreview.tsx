@@ -49,6 +49,15 @@ export function DocumentPreview({ open, title, path, filename, onClose, xlsxPath
     frame?.addEventListener('load', () => frame.print())
   }
 
+  const startDownload = async (targetPath: string, targetFilename: string) => {
+    setError(null)
+    try {
+      await downloadDocument(targetPath, targetFilename)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'The document could not be downloaded.')
+    }
+  }
+
   return (
     <Modal
       open={open}
@@ -60,7 +69,7 @@ export function DocumentPreview({ open, title, path, filename, onClose, xlsxPath
           {xlsxPath && (
             <Button
               variant="outline"
-              onClick={() => void downloadDocument(xlsxPath, filename.replace(/\.pdf$/i, '.xlsx'))}
+              onClick={() => void startDownload(xlsxPath, filename.replace(/\.pdf$/i, '.xlsx'))}
             >
               Export Excel
             </Button>
@@ -68,7 +77,7 @@ export function DocumentPreview({ open, title, path, filename, onClose, xlsxPath
           <Button variant="outline" onClick={printDocument} disabled={!url}>
             <Printer className="h-4 w-4" /> Print
           </Button>
-          <Button onClick={() => void downloadDocument(path, filename)}>
+          <Button onClick={() => void startDownload(path, filename)}>
             <Download className="h-4 w-4" /> Download PDF
           </Button>
         </>

@@ -31,6 +31,16 @@ export default function RegisterPage() {
   const [showPassword, setShowPassword] = useState(false)
   const [showConfirm, setShowConfirm] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
+  const [referralCode] = useState(() => {
+    const queryCode = new URLSearchParams(window.location.search).get('ref')?.trim() ?? ''
+    try {
+      const storedCode = window.sessionStorage.getItem('ragize.referral-code') ?? ''
+      if (queryCode) window.sessionStorage.setItem('ragize.referral-code', queryCode)
+      return queryCode || storedCode
+    } catch {
+      return queryCode
+    }
+  })
 
   const {
     register,
@@ -59,7 +69,9 @@ export default function RegisterPage() {
         passwordConfirmation: values.confirmPassword,
         acceptTerms: values.agree,
         phone: values.phone.trim() || undefined,
+        referralCode: referralCode || undefined,
       })
+      try { window.sessionStorage.removeItem('ragize.referral-code') } catch { /* Storage is optional. */ }
       if (result.session) {
         await cartService.mergeGuestCart()
         toast.success(t('auth.accountCreated'), t('auth.accountCreatedWelcome'))

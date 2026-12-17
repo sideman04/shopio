@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Shopio\Services;
 
 use Shopio\Exceptions\NotFoundException;
+use Shopio\Auth\AuthenticatedUser;
 use Shopio\Http\Request;
 use Shopio\Repositories\BannerRepository;
 use Shopio\Repositories\CategoryRepository;
@@ -123,6 +124,43 @@ final class CatalogService
     }
 
     /**
+     * @return list<array<string,mixed>>
+     */
+    public function sitemapProducts(int $page): array
+    {
+        $result = $this->products->publicSearch([], max(1, $page), self::MAX_PER_PAGE);
+
+        return array_map([Presenter::class, 'productSummary'], $result['rows']);
+    }
+
+    public function sitemapProductCount(): int
+    {
+        return $this->products->publicSearch([], 1, 1)['total'];
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function sitemapCategorySlugs(): array
+    {
+        return array_values(array_map(
+            static fn (array $category): string => (string) $category['slug'],
+            array_filter($this->categories(), static fn (array $category): bool => (int) ($category['productCount'] ?? 0) > 0),
+        ));
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function sitemapStoreSlugs(): array
+    {
+        return array_values(array_map(
+            static fn (array $store): string => (string) $store['store_slug'],
+            $this->sellers->publicStoreSlugs(),
+        ));
+    }
+
+    /**
      * @return array<string,mixed>
      */
     public function category(string $slug): array
@@ -146,10 +184,11 @@ final class CatalogService
     /**
      * @return array<string,mixed>
      */
-    public function seller(string $slug): array
+    public function seller(string $slug, ?AuthenticatedUser $viewer = null): array
     {
-        $seller = $this->sellers->findBySlug($slug);
-        if ($seller === null || $seller['status'] !== 'active') {
+        $ownerSellerId = $viewer?->isSeller() ? $viewer->sellerId : null;
+        $seller = $this->sellers->findStorefrontBySlug($slug, $ownerSellerId);
+        if ($seller === null) {
             throw new NotFoundException('The requested store does not exist.');
         }
 

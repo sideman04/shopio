@@ -80,6 +80,7 @@ export async function register(input: RegisterInput): Promise<RegistrationResult
       password: input.password,
       password_confirmation: input.passwordConfirmation,
       accept_terms: 1,
+      referral_code: input.referralCode || null,
       phone: input.phone || null,
       store_name: input.storeName || null,
       store_description: input.storeDescription || null,

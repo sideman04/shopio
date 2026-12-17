@@ -336,6 +336,125 @@ async function handleLocalRequest<T>(
   if (path === '/admin/announcements' || path.startsWith('/admin/announcements/')) {
     throw new Error('Email announcements require the connected Ragize backend; local demo mode cannot queue or send email.')
   }
+  if (path.startsWith('/admin/notification-campaigns') || path.startsWith('/admin/notification-categories') || path.startsWith('/admin/notification-processing-logs')) {
+    if (!(currentUser()?.roles as string[] | undefined)?.includes('admin')) throw new Error('Administrator access is required.')
+    const campaigns = resourceRows('/admin/notification-campaigns')
+    const userRows = demoUsers().filter((user) => user.status === 'active')
+    const campaignAudience = (target: string, ids: number[] = []) => userRows.filter((user) => {
+      const roles = Array.isArray(user.roles) ? user.roles as string[] : []
+      if (target === 'selected') return ids.includes(Number(user.id))
+      if (target === 'all') return roles.includes('customer') || roles.includes('seller')
+      if (target === 'customers') return roles.includes('customer')
+      if (target === 'sellers') return roles.includes('seller')
+      if (target === 'admins') return roles.includes('admin')
+      return false
+    })
+    if (path === '/admin/notification-campaigns/estimate' && method === 'POST') {
+      const recipients = campaignAudience(String(input.target_type), (input.user_ids ?? []).map(Number))
+      return envelope({ estimatedRecipients: recipients.length } as T)
+    }
+    if (path === '/admin/notification-campaigns/statistics' && method === 'GET') {
+      return envelope({
+        campaigns: campaigns.length,
+        sent: campaigns.reduce((sum, item) => sum + Number(item.sent_count ?? 0), 0),
+        read: campaigns.reduce((sum, item) => sum + Number(item.read_count ?? 0), 0),
+        unread: campaigns.reduce((sum, item) => sum + Number(item.unread_count ?? 0), 0),
+        failed: campaigns.reduce((sum, item) => sum + Number(item.failed_count ?? 0), 0),
+      } as T)
+    }
+    if (path === '/admin/notification-campaigns' && method === 'GET') {
+      const sorted = [...campaigns].sort((a, b) => Number(b.id) - Number(a.id))
+      return {
+        ...envelope(sorted as T),
+        meta: { pagination: { total: sorted.length, page: 1, per_page: 50, total_pages: Math.ceil(sorted.length / 50), has_more: false } },
+      }
+    }
+    if (path === '/admin/notification-campaigns' && method === 'POST') {
+      const existing = campaigns.find((campaign) => campaign.request_key === input.request_key)
+      if (existing) return envelope(existing as T)
+      const audience = String(input.target_type)
+      const recipients = campaignAudience(audience, (input.user_ids ?? []).map(Number))
+      const id = Math.max(0, ...campaigns.map((campaign) => Number(campaign.id) || 0)) + 1
+      const scheduledAt = input.scheduled_at ? String(input.scheduled_at) : null
+      const campaign = {
+        id,
+        title: String(input.title ?? ''),
+        message: String(input.message ?? ''),
+        target_url: input.target_url ?? null,
+        target_type: audience,
+        status: scheduledAt ? 'scheduled' : 'published',
+        scheduled_at: scheduledAt,
+        published_at: scheduledAt ? null : now,
+        created_at: now,
+        request_key: input.request_key,
+        recipient_count: recipients.length,
+        sent_count: scheduledAt ? 0 : recipients.length,
+        skipped_count: 0,
+        failed_count: 0,
+        read_count: 0,
+        unread_count: scheduledAt ? 0 : recipients.length,
+      }
+      saveResourceRows('/admin/notification-campaigns', [...campaigns, campaign])
+      if (!scheduledAt) {
+        const inbox = resourceRows('/customers/notifications')
+        const firstNotificationId = Math.max(0, ...inbox.map((item) => Number(item.id) || 0))
+        const messages = recipients.map((recipient, index) => ({
+          id: firstNotificationId + index + 1,
+          user_id: recipient.id,
+          type: 'announcement',
+          category: 'announcements',
+          title: campaign.title,
+          message: campaign.message,
+          target_url: campaign.target_url,
+          read_at: null,
+          created_at: now,
+          data: { campaignId: id },
+        }))
+        saveResourceRows('/customers/notifications', [...inbox, ...messages])
+      }
+      return envelope(campaign as T)
+    }
+    const cancelMatch = path.match(/^\/admin\/notification-campaigns\/(\d+)\/cancel$/)
+    if (cancelMatch && method === 'POST') {
+      const id = Number(cancelMatch[1])
+      const target = campaigns.find((campaign) => Number(campaign.id) === id)
+      if (!target || target.status !== 'scheduled') return envelope({ cancelled: false } as T)
+      saveResourceRows('/admin/notification-campaigns', campaigns.map((campaign) =>
+        Number(campaign.id) === id ? { ...campaign, status: 'cancelled' } : campaign,
+      ))
+      return envelope({ cancelled: true } as T)
+    }
+    const detailMatch = path.match(/^\/admin\/notification-campaigns\/(\d+)$/)
+    if (detailMatch && method === 'GET') {
+      return envelope((campaigns.find((item) => Number(item.id) === Number(detailMatch[1])) ?? null) as T)
+    }
+    if (path === '/admin/notification-processing-logs' || path === '/admin/notification-campaigns/delivery-logs') {
+      return envelope([] as T)
+    }
+    if (path === '/admin/notification-categories' && method === 'GET') {
+      const stored = read<Row[]>(`${keys.resources}.notification-categories`, [])
+      const defaults = [
+        ['orders', 'Orders'], ['payments', 'Payments'], ['messages', 'Messages'], ['rewards', 'Rewards'],
+        ['referrals', 'Referrals'], ['seller_activities', 'Seller activities'], ['inventory_alerts', 'Inventory alerts'],
+        ['announcements', 'Announcements'], ['security', 'Security'], ['general', 'General'],
+      ].map(([category_key, label]) => ({
+        category_key, label, enabled: true, essential: category_key === 'security' || category_key === 'general',
+        retention_days: category_key === 'security' ? 730 : 365,
+      }))
+      return envelope((stored.length ? stored : defaults) as T)
+    }
+    const categoryMatch = path.match(/^\/admin\/notification-categories\/([a-z_]+)$/)
+    if (categoryMatch && method === 'PATCH') {
+      const stored = read<Row[]>(`${keys.resources}.notification-categories`, [])
+      const defaults = (await handleLocalRequest<Row[]>('GET', '/admin/notification-categories')).data
+      const current = stored.length ? stored : defaults
+      const updated = current.map((item) => item.category_key === categoryMatch[1]
+        ? { ...item, enabled: Boolean(input.enabled), retention_days: Number(input.retention_days) }
+        : item)
+      write(`${keys.resources}.notification-categories`, updated)
+      return envelope({ updated: true } as T)
+    }
+  }
   if (path === '/auth/login' || path === '/auth/register') {
     const email = String(input.email || 'demo@shopio.test').trim().toLowerCase()
     if (path === '/auth/login' && !String(input.password ?? '').trim()) {
@@ -397,19 +516,97 @@ async function handleLocalRequest<T>(
   if (path === '/auth/logout') { removeDemoRecord(keys.user); return envelope(null as T, 'Signed out') }
   if (path === '/customers/profile' && method === 'GET') return envelope(currentUser() as T)
   if (path === '/customers/profile' && method === 'PATCH') { const user = { ...currentUser(), full_name: input.full_name, phone: input.phone }; saveUser(user); return envelope(user as T) }
+  if (path === '/customers/notification-preferences' && method === 'GET') {
+    const resources = read<Record<string, Row>>(keys.resources, {})
+    return envelope({
+      orders: true, payments: true, messages: true, rewards: true, referrals: true,
+      seller_activities: true, inventory_alerts: true, announcements: true,
+      ...(resources['/customers/notification-preferences'] ?? {}),
+    } as T)
+  }
+  if (path === '/customers/notification-preferences' && method === 'PATCH') {
+    const resources = read<Record<string, Row>>(keys.resources, {})
+    const updated = { ...(resources['/customers/notification-preferences'] ?? {}), ...input }
+    write(keys.resources, { ...resources, '/customers/notification-preferences': updated })
+    return envelope(updated as T)
+  }
+  if (path === '/customers/notifications' && method === 'GET') {
+    const userId = Number(currentUser()?.id ?? 0)
+    const allRows: Row[] = resourceRows(path)
+      .filter((item) => Number(item.user_id ?? item.userId ?? userId) === userId)
+      .map((item): Row => ({ ...item, user_id: Number(item.user_id ?? item.userId ?? userId) }))
+      .sort((a, b) => new Date(String(b.created_at ?? '')).getTime() - new Date(String(a.created_at ?? '')).getTime())
+    const unread = allRows.filter((item) => !item.read_at).length
+    const filtered = allRows.filter((item) =>
+      (!query?.status || query.status === 'all' || (query.status === 'unread' ? !item.read_at : Boolean(item.read_at)))
+      && (!query?.category || item.category === query.category)
+      && (!query?.search || `${item.title ?? ''} ${item.message ?? ''}`.toLowerCase().includes(String(query.search).toLowerCase())),
+    )
+    const page = Math.max(1, Number(query?.page ?? 1))
+    const perPage = Math.max(1, Math.min(100, Number(query?.per_page ?? 20)))
+    const items = filtered.slice((page - 1) * perPage, page * perPage)
+    return {
+      success: true,
+      message: 'Notifications retrieved successfully',
+      data: items as T,
+      meta: {
+        unread,
+        pagination: {
+          total: filtered.length,
+          page,
+          per_page: perPage,
+          total_pages: Math.ceil(filtered.length / perPage),
+          has_more: page * perPage < filtered.length,
+        },
+      },
+    }
+  }
+  if (path === '/customers/notifications/unread-count' && method === 'GET') {
+    const userId = Number(currentUser()?.id ?? 0)
+    const unread = resourceRows('/customers/notifications').filter((item) =>
+      Number(item.user_id ?? item.userId ?? userId) === userId && !item.read_at,
+    ).length
+    return envelope({ unread } as T)
+  }
   if (path === '/customers/notifications/read-all' && method === 'POST') {
     const notifications = resourceRows('/customers/notifications')
-    const updated = notifications.map((item) => ({ ...item, is_read: true, read_at: now }))
+    const userId = Number(currentUser()?.id ?? 0)
+    const updated = notifications.map((item) => Number(item.user_id ?? item.userId ?? userId) === userId
+      ? { ...item, is_read: true, read_at: now }
+      : item)
     saveResourceRows('/customers/notifications', updated)
-    return envelope({ updated: updated.length } as T)
+    return envelope({ updated: updated.filter((item) => Number(item.user_id ?? userId) === userId).length } as T)
   }
   const notificationRead = path.match(/^\/customers\/notifications\/(\d+)\/read$/)
   if (notificationRead && method === 'POST') {
     const id = Number(notificationRead[1])
     const notifications = resourceRows('/customers/notifications')
-    const updated = notifications.map((item) => item.id === id ? { ...item, is_read: true, read_at: now } : item)
+    const userId = Number(currentUser()?.id ?? 0)
+    const updated = notifications.map((item) => item.id === id && Number(item.user_id ?? item.userId ?? userId) === userId
+      ? { ...item, is_read: true, read_at: now }
+      : item)
     saveResourceRows('/customers/notifications', updated)
-    return envelope({ updated: notifications.some((item) => item.id === id) } as T)
+    return envelope({ updated: notifications.some((item) => item.id === id && Number(item.user_id ?? item.userId ?? userId) === userId) } as T)
+  }
+  if (path === '/customers/notifications/read' && method === 'DELETE') {
+    const userId = Number(currentUser()?.id ?? 0)
+    const notifications = resourceRows('/customers/notifications')
+    const retained = notifications.filter((item) =>
+      Number(item.user_id ?? item.userId ?? userId) !== userId || !item.read_at,
+    )
+    saveResourceRows('/customers/notifications', retained)
+    return envelope({ deleted: notifications.length - retained.length } as T)
+  }
+  const notificationDelete = path.match(/^\/customers\/notifications\/(\d+)$/)
+  if (notificationDelete && method === 'DELETE') {
+    const id = Number(notificationDelete[1])
+    const userId = Number(currentUser()?.id ?? 0)
+    const notifications = resourceRows('/customers/notifications')
+    const retained = notifications.filter((item) =>
+      Number(item.id) !== id || Number(item.user_id ?? item.userId ?? userId) !== userId,
+    )
+    saveResourceRows('/customers/notifications', retained)
+    return envelope({ deleted: retained.length !== notifications.length } as T)
   }
   if (path === '/customers/sessions/revoke-others' && method === 'POST') {
     const sessions = resourceRows('/customers/sessions')

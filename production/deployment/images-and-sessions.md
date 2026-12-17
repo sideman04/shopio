@@ -6,6 +6,17 @@ The public image URL is served by the PHP `/api/media/{path}` route, while the
 image bytes are read from `UPLOAD_DIR`. A database row containing an image URL
 does not prove that the corresponding file still exists.
 
+Image uploads are capped at 10 MiB by `UPLOAD_MAX_BYTES`; seller verification
+documents use `UPLOAD_DOCUMENT_MAX_BYTES`. PHP's request limits are a separate
+gate that runs before the application can validate an upload. For PHP-FPM or
+FastCGI hosting, configure the backend `public/.user.ini` with
+`upload_max_filesize = 12M` and `post_max_size = 13M` (or set equivalent values
+in the hosting control panel). `post_max_size` must exceed the per-file limit to
+leave room for multipart form data. If the host uses Apache `mod_php` and ignores
+`.user.ini`, set these PHP directives in the host's PHP configuration instead.
+Restart PHP-FPM when required by the host; PHP-FPM may cache `.user.ini` values
+for several minutes.
+
 Set `UPLOAD_DIR` to an absolute, persistent directory outside `public_html` and
 outside versioned/replaced release directories. Replace `CPANEL_USER` in the
 example `.env` value with the hosting account's real path. Every web process

@@ -35,28 +35,28 @@ export function StatCard({
 
   return (
     <motion.div
-      className={cn('rounded-card border border-ink-200 bg-white p-5 shadow-card', className)}
+      className={cn('min-w-0 rounded-card border border-ink-200 bg-white p-4 shadow-card sm:p-5', className)}
       initial={shouldReduceMotion ? false : { opacity: 0, y: 10 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, amount: 0.25 }}
       transition={{ duration: 0.38, ease: [0.22, 1, 0.36, 1] }}
     >
-      <div className="flex items-start justify-between gap-3">
-        <p className="text-sm font-medium text-ink-500">{label}</p>
+      <div className="flex min-w-0 items-start justify-between gap-3">
+        <p className="min-w-0 break-words text-sm font-medium text-ink-500">{label}</p>
         {icon && (
-          <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-ink-50 text-ink-600">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gold-50 text-gold-700 sm:h-9 sm:w-9">
             {icon}
           </span>
         )}
       </div>
 
       {loading ? (
-        <div className="mt-3 h-8 w-28 skeleton rounded-md" aria-hidden="true" />
+        <div className="mt-3 h-8 w-24 max-w-full skeleton rounded-md sm:w-28" aria-hidden="true" />
       ) : (
-        <p className="mt-3 text-2xl font-bold tracking-tight text-ink">{value}</p>
+        <p className="mt-2.5 min-w-0 break-words text-xl font-bold leading-tight tracking-tight text-ink sm:mt-3 sm:text-2xl">{value}</p>
       )}
 
-      <div className="mt-2 flex items-center gap-2 text-xs">
+      <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
         {change != null && (
           <span
             className={cn(
@@ -68,7 +68,7 @@ export function StatCard({
             {formatPercent(Math.abs(change))}
           </span>
         )}
-        {hint && <span className="text-ink-500">{hint}</span>}
+        {hint && <span className="min-w-0 break-words text-ink-500">{hint}</span>}
       </div>
     </motion.div>
   )

@@ -198,7 +198,7 @@ export default function AdminCategoriesPage() {
         }
       />
 
-      <section aria-label="Category summary" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <section aria-label="Category summary" className="grid grid-cols-2 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
         <StatCard label="Total categories" value={formatNumber(categories.length)} icon={<FolderTree className="h-4 w-4" />} hint="top-level" />
         <StatCard label="Active / inactive" value={`${activeCount} / ${inactiveCount}`} icon={<FolderTree className="h-4 w-4" />} hint="shown in navigation" />
         <StatCard label="Products categorised" value={formatNumber(totalProducts)} icon={<FolderTree className="h-4 w-4" />} hint="active listings" />
@@ -321,7 +321,7 @@ export default function AdminCategoriesPage() {
             label="Upload category image"
             value={draft.imageUrl || null}
             onChange={(url) => setDraft({ ...draft, imageUrl: url ?? '' })}
-            hint="Square JPG, PNG or WebP up to 5 MB"
+            hint="Square JPG, PNG or WebP up to 10 MB"
             previewClassName="aspect-square w-32"
           />
           <Input

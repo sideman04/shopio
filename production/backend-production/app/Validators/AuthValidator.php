@@ -24,6 +24,7 @@ final class AuthValidator
             'password' => 'required|password:10|confirmed',
             'password_confirmation' => 'required|string|max:200',
             'accept_terms' => 'required|boolean|in:1',
+            'referral_code' => 'nullable|referral_code|max:32',
             'store_name' => 'nullable|safe_text|string|min:2|max:150',
             'store_description' => 'nullable|safe_text|string|max:5000',
             'business_category' => 'nullable|safe_text|string|max:120',

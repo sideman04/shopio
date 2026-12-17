@@ -24,13 +24,18 @@ use Shopio\Controllers\CookieConsentController;
 use Shopio\Controllers\DocumentController;
 use Shopio\Controllers\HealthController;
 use Shopio\Controllers\MediaController;
+use Shopio\Controllers\MarketplaceController;
 use Shopio\Controllers\MonitoringController;
+use Shopio\Controllers\NotificationCampaignController;
 use Shopio\Controllers\OrderController;
 use Shopio\Controllers\PaymentWebhookController;
 use Shopio\Controllers\ProductDiscoveryController;
 use Shopio\Controllers\RewardsController;
 use Shopio\Controllers\SellerController;
+use Shopio\Controllers\SellerFollowingController;
 use Shopio\Controllers\SellerProductController;
+use Shopio\Controllers\SeoController;
+use Shopio\Controllers\SuperAdminController;
 use Shopio\Controllers\UploadController;
 use Shopio\Http\Router;
 
@@ -42,10 +47,12 @@ return static function (Router $r): void {
     $approvedSeller = ['mw.auth', 'mw.role.seller', 'mw.seller.approved'];
     $approvedSellerWrite = ['mw.auth', 'mw.role.seller', 'mw.seller.approved', 'mw.csrf'];
     $admin = ['mw.auth', 'mw.role.admin', 'mw.csrf'];
+    $superAdmin = ['mw.auth', 'mw.role.super_admin', 'mw.csrf'];
     $write = ['mw.ratelimit.write'];
 
     // --- Health / infrastructure ---------------------------------------------
     $r->get('/health', [HealthController::class, 'show']);
+    $r->get('/seo/sitemap.xml', [SeoController::class, 'sitemap']);
     $r->get('/media/{path:.*}', [MediaController::class, 'show']);
     $r->post('/internal/maintenance', [CronController::class, 'run']);
     $r->post('/webhooks/payments/{provider}', [PaymentWebhookController::class, 'handle']);
@@ -88,7 +95,9 @@ return static function (Router $r): void {
     $r->get('/categories', [CatalogController::class, 'categories']);
     $r->get('/categories/{slug}', [CatalogController::class, 'category']);
     $r->get('/banners', [CatalogController::class, 'banners']);
-    $r->get('/stores/{slug}', [CatalogController::class, 'store']);
+    $r->get('/stores/{slug}', [CatalogController::class, 'store'], ['mw.auth.optional']);
+    $r->get('/sellers/{id}/followers/count', [SellerFollowingController::class, 'count']);
+    $r->get('/customers/following/feed', [SellerFollowingController::class, 'buyerFollowingFeed'], $auth);
     $r->get('/countries', [CatalogController::class, 'countries']);
     $r->get('/regions', [CatalogController::class, 'regions']);
     $r->get('/cities', [CatalogController::class, 'cities']);
@@ -112,9 +121,20 @@ return static function (Router $r): void {
     $r->post('/orders/{id}/refunds', [OrderController::class, 'requestRefund'], array_merge($authCsrf, $write, ['mw.idempotency']));
     $r->get('/orders/{id}/invoice', [DocumentController::class, 'customerInvoice'], $auth);
     $r->get('/orders/{id}/packing-slip', [DocumentController::class, 'customerPackingSlip'], $auth);
+    $r->post('/orders/{id}/returns', [MarketplaceController::class, 'createReturn'], array_merge($authCsrf, $write));
+    $r->get('/customer/returns', [MarketplaceController::class, 'customerReturns'], $auth);
+    $r->get('/customer/returns/{id}', [MarketplaceController::class, 'customerReturn'], $auth);
+    $r->get('/customer/conversations', [MarketplaceController::class, 'conversations'], $auth);
+    $r->post('/conversations', [MarketplaceController::class, 'createConversation'], array_merge($authCsrf, $write));
+    $r->get('/conversations/{id}', [MarketplaceController::class, 'conversation'], $auth);
+    $r->post('/conversations/{id}/messages', [MarketplaceController::class, 'sendMessage'], array_merge($authCsrf, $write));
+    $r->post('/conversations/{id}/messages/{messageId}/report', [MarketplaceController::class, 'reportMessage'], array_merge($authCsrf, $write));
+    $r->patch('/conversations/{id}/status', [MarketplaceController::class, 'setConversationStatus'], array_merge($authCsrf, $write));
 
     // --- Customer account -----------------------------------------------------
     $r->get('/customers/profile', [CustomerController::class, 'profile'], $auth);
+    $r->get('/customers/following', [SellerFollowingController::class, 'buyerFollowing'], $auth);
+    $r->get('/customers/following/count', [SellerFollowingController::class, 'buyerFollowingCount'], $auth);
     $r->patch('/customers/profile', [CustomerController::class, 'updateProfile'], $authCsrf);
     $r->get('/customers/addresses', [CustomerController::class, 'addresses'], $auth);
     $r->post('/customers/addresses', [CustomerController::class, 'createAddress'], $authCsrf);
@@ -123,9 +143,17 @@ return static function (Router $r): void {
     $r->get('/customers/rewards/wallet', [RewardsController::class, 'wallet'], $auth);
     $r->get('/customers/rewards/quote', [RewardsController::class, 'quote'], $auth);
     $r->post('/customers/rewards/redeem', [RewardsController::class, 'redeem'], array_merge($authCsrf, $write));
+    $r->get('/customers/rewards/referrals', [RewardsController::class, 'referralOverview'], $auth);
+    $r->get('/customers/rewards/conversions', [RewardsController::class, 'conversions'], $auth);
+    $r->post('/customers/rewards/conversions', [RewardsController::class, 'createConversion'], array_merge($authCsrf, $write, ['mw.idempotency']));
     $r->get('/customers/notifications', [CustomerController::class, 'notifications'], $auth);
+    $r->get('/customers/notifications/unread-count', [CustomerController::class, 'unreadNotificationCount'], $auth);
     $r->post('/customers/notifications/read-all', [CustomerController::class, 'readAllNotifications'], $authCsrf);
     $r->post('/customers/notifications/{id}/read', [CustomerController::class, 'readNotification'], $authCsrf);
+    $r->delete('/customers/notifications/read', [CustomerController::class, 'clearReadNotifications'], $authCsrf);
+    $r->delete('/customers/notifications/{id}', [CustomerController::class, 'deleteNotification'], $authCsrf);
+    $r->get('/customers/notification-preferences', [CustomerController::class, 'notificationPreferences'], $auth);
+    $r->patch('/customers/notification-preferences', [CustomerController::class, 'updateNotificationPreferences'], $authCsrf);
     $r->get('/customers/sessions', [CustomerController::class, 'sessions'], $auth);
     $r->post('/customers/sessions/revoke-others', [CustomerController::class, 'revokeOtherSessions'], $authCsrf);
     $r->delete('/customers/sessions/{id}', [CustomerController::class, 'revokeSession'], $authCsrf);
@@ -142,6 +170,8 @@ return static function (Router $r): void {
     $r->patch('/reviews/{id}', [CustomerController::class, 'updateReview'], array_merge($authCsrf, $write));
     $r->delete('/reviews/{id}', [CustomerController::class, 'deleteReview'], array_merge($authCsrf, $write));
     $r->post('/reviews/{id}/report', [CustomerController::class, 'reportReview'], array_merge($authCsrf, $write));
+    $r->post('/reviews/{id}/helpful', [CustomerController::class, 'voteReview'], array_merge($authCsrf, $write));
+    $r->delete('/reviews/{id}/helpful', [CustomerController::class, 'removeReviewVote'], array_merge($authCsrf, $write));
     $r->post('/support', [CustomerController::class, 'submitSupport'], ['mw.auth.optional', 'mw.ratelimit.support']);
     $r->post('/newsletter/subscribe', [CustomerController::class, 'subscribeNewsletter'], ['mw.auth.optional', 'mw.ratelimit.support']);
     $r->post('/newsletter/unsubscribe', [CustomerController::class, 'unsubscribeNewsletter'], ['mw.ratelimit.support']);
@@ -153,6 +183,10 @@ return static function (Router $r): void {
     // --- Seller: onboarding + workspace --------------------------------------
     // Registration is open to any authenticated customer (role grants happen server-side).
     $r->post('/sellers/register', [SellerController::class, 'register'], array_merge($authCsrf, $write));
+    $r->get('/sellers/{id}/follow', [SellerFollowingController::class, 'status'], $auth);
+    $r->post('/sellers/{id}/follow', [SellerFollowingController::class, 'follow'], array_merge($authCsrf, $write));
+    $r->delete('/sellers/{id}/follow', [SellerFollowingController::class, 'unfollow'], array_merge($authCsrf, $write));
+    $r->get('/sellers/followers', [SellerFollowingController::class, 'sellerFollowers'], $approvedSeller);
     $r->get('/sellers/store', [SellerController::class, 'store'], ['mw.auth', 'mw.role.seller']);
     $r->patch('/sellers/store', [SellerController::class, 'updateStore'], $seller);
     $r->get('/sellers/documents', [SellerController::class, 'documents'], ['mw.auth', 'mw.role.seller']);
@@ -175,6 +209,7 @@ return static function (Router $r): void {
     $r->post('/sellers/payouts', [SellerController::class, 'requestPayout'], array_merge($approvedSellerWrite, ['mw.idempotency']));
     $r->get('/sellers/reviews', [SellerController::class, 'reviews'], $approvedSeller);
     $r->post('/sellers/reviews/{id}/reply', [SellerController::class, 'replyToReview'], $approvedSellerWrite);
+    $r->get('/sellers/conversations', [MarketplaceController::class, 'conversations'], $approvedSeller);
 
     // --- Seller: catalogue & inventory ---------------------------------------
     $r->get('/sellers/products/bulk/template', [SellerProductController::class, 'bulkTemplate'], $approvedSeller);
@@ -208,9 +243,18 @@ return static function (Router $r): void {
         [AdminController::class, 'createAnnouncement'],
         array_merge($admin, $write, ['mw.idempotency']),
     );
-    $r->get('/admin/monitoring', [MonitoringController::class, 'show'], ['mw.auth', 'mw.role.admin']);
+    $r->get('/admin/monitoring', [MonitoringController::class, 'show'], ['mw.auth', 'mw.role.super_admin']);
     $r->get('/admin/analytics', [AdminController::class, 'analytics'], ['mw.auth', 'mw.role.admin']);
     $r->post('/admin/rewards/adjust', [RewardsController::class, 'adjust'], $admin);
+    $r->get('/admin/rewards/settings', [RewardsController::class, 'adminSettings'], ['mw.auth', 'mw.role.admin']);
+    $r->put('/admin/rewards/settings', [RewardsController::class, 'updateAdminSettings'], $admin);
+    $r->get('/admin/rewards/referrals', [RewardsController::class, 'adminReferrals'], ['mw.auth', 'mw.role.admin']);
+    $r->get('/admin/rewards/referrals/{id}', [RewardsController::class, 'adminReferral'], ['mw.auth', 'mw.role.admin']);
+    $r->patch('/admin/rewards/referrals/{id}', [RewardsController::class, 'reviewReferral'], $admin);
+    $r->get('/admin/rewards/conversions', [RewardsController::class, 'adminConversions'], ['mw.auth', 'mw.role.admin']);
+    $r->patch('/admin/rewards/conversions/{id}', [RewardsController::class, 'decideConversion'], $admin);
+    $r->get('/admin/rewards/statistics', [RewardsController::class, 'adminStatistics'], ['mw.auth', 'mw.role.admin']);
+    $r->get('/admin/rewards/export', [RewardsController::class, 'exportAdminReport'], ['mw.auth', 'mw.role.admin']);
     $r->get('/admin/users', [AdminController::class, 'users'], ['mw.auth', 'mw.role.admin']);
     $r->patch('/admin/users/{id}/status', [AdminController::class, 'updateUserStatus'], $admin);
     $r->delete('/admin/users/{id}', [AdminController::class, 'deleteUser'], $admin);
@@ -251,10 +295,34 @@ return static function (Router $r): void {
     $r->get('/admin/settings', [AdminController::class, 'settings'], ['mw.auth', 'mw.role.admin']);
     $r->patch('/admin/settings', [AdminController::class, 'updateSettings'], $admin);
     $r->get('/admin/activity', [AdminController::class, 'activity'], ['mw.auth', 'mw.role.admin']);
+    $r->get('/admin/notification-campaigns', [NotificationCampaignController::class, 'index'], ['mw.auth', 'mw.role.admin']);
+    $r->post('/admin/notification-campaigns/estimate', [NotificationCampaignController::class, 'estimate'], $admin);
+    $r->post('/admin/notification-campaigns', [NotificationCampaignController::class, 'create'], $admin);
+    $r->get('/admin/notification-campaigns/statistics', [NotificationCampaignController::class, 'statistics'], ['mw.auth', 'mw.role.admin']);
+    $r->get('/admin/notification-campaigns/delivery-logs', [NotificationCampaignController::class, 'deliveryLogs'], ['mw.auth', 'mw.role.admin']);
+    $r->get('/admin/notification-campaigns/{id}', [NotificationCampaignController::class, 'detail'], ['mw.auth', 'mw.role.admin']);
+    $r->post('/admin/notification-campaigns/{id}/cancel', [NotificationCampaignController::class, 'cancel'], $admin);
+    $r->get('/admin/notification-processing-logs', [NotificationCampaignController::class, 'processingLogs'], ['mw.auth', 'mw.role.admin']);
+    $r->get('/admin/notification-categories', [NotificationCampaignController::class, 'categories'], ['mw.auth', 'mw.role.admin']);
+    $r->patch('/admin/notification-categories/{key}', [NotificationCampaignController::class, 'updateCategory'], $admin);
     $r->get('/admin/refunds', [AdminController::class, 'refunds'], ['mw.auth', 'mw.role.admin']);
     $r->patch('/admin/refunds/{id}', [AdminController::class, 'decideRefund'], $admin);
     $r->get('/admin/payouts', [AdminController::class, 'payouts'], ['mw.auth', 'mw.role.admin']);
     $r->patch('/admin/payouts/{id}', [AdminController::class, 'decidePayout'], $admin);
     $r->get('/admin/support', [AdminController::class, 'supportMessages'], ['mw.auth', 'mw.role.admin']);
     $r->patch('/admin/support/{id}', [AdminController::class, 'updateSupportMessage'], $admin);
+
+    // --- Super Admin Control Center -----------------------------------------
+    $r->get('/super-admin/overview', [SuperAdminController::class, 'overview'], ['mw.auth', 'mw.role.super_admin']);
+    $r->get('/super-admin/logs', [SuperAdminController::class, 'logs'], ['mw.auth', 'mw.role.super_admin']);
+    $r->get('/super-admin/security', [SuperAdminController::class, 'security'], ['mw.auth', 'mw.role.super_admin']);
+    $r->get('/super-admin/database', [SuperAdminController::class, 'database'], ['mw.auth', 'mw.role.super_admin']);
+    $r->get('/super-admin/administrators', [SuperAdminController::class, 'administrators'], ['mw.auth', 'mw.role.super_admin']);
+    $r->put('/super-admin/administrators/{id}/roles', [SuperAdminController::class, 'updateAdministratorRoles'], $superAdmin);
+    $r->get('/super-admin/monitoring', [MonitoringController::class, 'show'], ['mw.auth', 'mw.role.super_admin']);
+    $r->get('/super-admin/audit', [AdminController::class, 'activity'], ['mw.auth', 'mw.role.super_admin']);
+    $r->get('/admin/returns', [MarketplaceController::class, 'adminReturns'], ['mw.auth', 'mw.role.admin']);
+    $r->get('/admin/returns/{id}', [MarketplaceController::class, 'adminReturn'], ['mw.auth', 'mw.role.admin']);
+    $r->patch('/admin/returns/{id}', [MarketplaceController::class, 'decideReturn'], $admin);
+    $r->get('/admin/conversations', [MarketplaceController::class, 'conversations'], ['mw.auth', 'mw.role.admin']);
 };

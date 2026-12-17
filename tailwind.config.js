@@ -40,11 +40,26 @@ export default {
           400: '#D7BE9E',
           500: '#C7A67F',
         },
-        // Tasteful gold for star ratings / small accents.
+        // Ragize brand gold — sampled from the official logo. Used sparingly:
+        // active navigation, badges, ratings, primary accents and rewards.
         gold: {
-          400: '#F2C14E',
-          500: '#E8B02E',
-          600: '#C8901A',
+          50: '#FBF6E9',
+          100: '#F6EAC8',
+          200: '#EFD694',
+          300: '#EAC25E',
+          400: '#F2B83B',
+          500: '#E8A317',
+          600: '#C98412',
+          700: '#A36610',
+          DEFAULT: '#E8A317',
+        },
+        // Deep navy from the official logo wordmark. Chart series + brand-dark surfaces.
+        navy: {
+          DEFAULT: '#0B2C4C',
+          600: '#14406B',
+          700: '#0E355A',
+          800: '#0B2C4C',
+          900: '#071E36',
         },
         success: {
           50: '#ECFDF3',
@@ -67,11 +82,20 @@ export default {
       },
       borderRadius: {
         card: '0.75rem',
+        panel: '1rem',
       },
       boxShadow: {
         card: '0 1px 2px 0 rgba(17, 17, 17, 0.04), 0 1px 3px 0 rgba(17, 17, 17, 0.06)',
-        lift: '0 10px 30px -12px rgba(17, 17, 17, 0.18)',
+        lift: '0 12px 32px -12px rgba(17, 17, 17, 0.18)',
         header: '0 1px 0 0 rgba(17, 17, 17, 0.06)',
+        dropdown: '0 16px 40px -12px rgba(17, 17, 17, 0.22), 0 2px 8px -2px rgba(17, 17, 17, 0.08)',
+        drawer: '-12px 0 40px -12px rgba(17, 17, 17, 0.25)',
+      },
+      transitionTimingFunction: {
+        brand: 'cubic-bezier(0.22, 1, 0.36, 1)',
+      },
+      transitionDuration: {
+        brand: '200ms',
       },
       maxWidth: {
         container: '80rem',
@@ -96,12 +120,17 @@ export default {
         shimmer: {
           '100%': { transform: 'translateX(100%)' },
         },
+        pop: {
+          '0%': { opacity: '0', transform: 'scale(0.92)' },
+          '100%': { opacity: '1', transform: 'scale(1)' },
+        },
       },
       animation: {
         'fade-in': 'fade-in 150ms ease-out',
         'slide-up': 'slide-up 180ms ease-out',
         'slide-in-right': 'slide-in-right 200ms ease-out',
         'slide-in-left': 'slide-in-left 200ms ease-out',
+        pop: 'pop 180ms cubic-bezier(0.22, 1, 0.36, 1)',
       },
     },
   },

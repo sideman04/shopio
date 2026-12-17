@@ -93,6 +93,7 @@ final class Presenter
             'brand' => $row['brand'] ?? null,
             'conditionType' => (string) $row['condition_type'],
             'currency' => (string) ($row['currency'] ?? 'TZS'),
+            'sku' => $row['default_sku'] ?? null,
             'categoryName' => $row['category_name'] ?? null,
             'categorySlug' => $row['category_slug'] ?? null,
             'sellerName' => $row['seller_name'] ?? null,
@@ -104,6 +105,24 @@ final class Presenter
             'availableStock' => (int) ($row['available_stock'] ?? 0),
             'primaryImage' => $row['primary_image'] ?? null,
             'createdAt' => $row['created_at'] ?? null,
+        ];
+    }
+
+    /**
+     * @param array<string,mixed> $row
+     * @return array<string,mixed>
+     */
+    public static function followingFeedProduct(array $row): array
+    {
+        return self::productSummary($row) + [
+            'sellerLogoUrl' => $row['seller_logo_url'] ?? null,
+            'publishedAt' => $row['published_at'] ?? null,
+            'updatedAt' => $row['updated_at'] ?? null,
+            'productUrl' => '/product/' . rawurlencode((string) $row['slug']),
+            'storeUrl' => '/store/' . rawurlencode((string) $row['seller_slug']),
+            'compareAtPrice' => $row['compare_at_price'] !== null
+                ? (string) $row['compare_at_price']
+                : null,
         ];
     }
 
@@ -224,6 +243,16 @@ final class Presenter
                 'owner_status' => 'ownerStatus',
                 default => 'productCount',
             }] = $row[$hydrated];
+        }
+
+        foreach (['rating', 'review_count', 'follower_count'] as $stat) {
+            if (array_key_exists($stat, $row)) {
+                $seller[match ($stat) {
+                    'rating' => 'rating',
+                    'review_count' => 'reviewCount',
+                    default => 'followerCount',
+                }] = $stat === 'rating' ? (float) $row[$stat] : (int) $row[$stat];
+            }
         }
 
         return $seller;
@@ -512,7 +541,9 @@ final class Presenter
 
         return [
             'id' => (int) $row['id'],
+            'userId' => (int) ($row['user_id'] ?? 0),
             'type' => (string) $row['type'],
+            'category' => (string) ($row['category'] ?? 'general'),
             'title' => (string) $row['title'],
             'message' => (string) $row['message'],
             'targetUrl' => $row['target_url'] ?? null,

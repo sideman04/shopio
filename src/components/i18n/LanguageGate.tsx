@@ -5,12 +5,14 @@ import { useTranslation } from 'react-i18next'
 import { cn } from '@/lib/utils'
 import { Logo } from '@/components/navigation/Logo'
 import { Button } from '@/components/ui/Button'
-import { LANGUAGES, hasLanguagePreference, setAppLanguage, type AppLanguage } from '@/i18n'
+import { LANGUAGES, setAppLanguage, type AppLanguage } from '@/i18n'
+import { useOnboardingStore } from '@/context/onboardingStore'
 
 /** The first-visit language chooser. Returning shoppers never see it. */
 export function LanguageGate() {
   const { t } = useTranslation()
-  const [needed, setNeeded] = useState(() => !hasLanguagePreference())
+  const needed = useOnboardingStore((state) => state.activeModal === 'language')
+  const completeLanguage = useOnboardingStore((state) => state.completeLanguage)
   const [selected, setSelected] = useState<AppLanguage>(() => {
     if (typeof navigator !== 'undefined' && navigator.language?.toLowerCase().startsWith('sw')) return 'sw'
     return 'en'
@@ -60,7 +62,7 @@ export function LanguageGate() {
     setSaving(true)
     try {
       await setAppLanguage(language)
-      setNeeded(false)
+      completeLanguage()
     } finally {
       setSaving(false)
     }

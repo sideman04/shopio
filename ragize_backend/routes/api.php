@@ -30,7 +30,9 @@ use Shopio\Controllers\PaymentWebhookController;
 use Shopio\Controllers\ProductDiscoveryController;
 use Shopio\Controllers\RewardsController;
 use Shopio\Controllers\SellerController;
+use Shopio\Controllers\SellerFollowingController;
 use Shopio\Controllers\SellerProductController;
+use Shopio\Controllers\SeoController;
 use Shopio\Controllers\UploadController;
 use Shopio\Http\Router;
 
@@ -46,6 +48,7 @@ return static function (Router $r): void {
 
     // --- Health / infrastructure ---------------------------------------------
     $r->get('/health', [HealthController::class, 'show']);
+    $r->get('/seo/sitemap.xml', [SeoController::class, 'sitemap']);
     $r->get('/media/{path:.*}', [MediaController::class, 'show']);
     $r->post('/internal/maintenance', [CronController::class, 'run']);
     $r->post('/webhooks/payments/{provider}', [PaymentWebhookController::class, 'handle']);
@@ -89,6 +92,7 @@ return static function (Router $r): void {
     $r->get('/categories/{slug}', [CatalogController::class, 'category']);
     $r->get('/banners', [CatalogController::class, 'banners']);
     $r->get('/stores/{slug}', [CatalogController::class, 'store']);
+    $r->get('/sellers/{id}/followers/count', [SellerFollowingController::class, 'count']);
     $r->get('/countries', [CatalogController::class, 'countries']);
     $r->get('/regions', [CatalogController::class, 'regions']);
     $r->get('/cities', [CatalogController::class, 'cities']);
@@ -115,6 +119,8 @@ return static function (Router $r): void {
 
     // --- Customer account -----------------------------------------------------
     $r->get('/customers/profile', [CustomerController::class, 'profile'], $auth);
+    $r->get('/customers/following', [SellerFollowingController::class, 'buyerFollowing'], $auth);
+    $r->get('/customers/following/count', [SellerFollowingController::class, 'buyerFollowingCount'], $auth);
     $r->patch('/customers/profile', [CustomerController::class, 'updateProfile'], $authCsrf);
     $r->get('/customers/addresses', [CustomerController::class, 'addresses'], $auth);
     $r->post('/customers/addresses', [CustomerController::class, 'createAddress'], $authCsrf);
@@ -153,6 +159,10 @@ return static function (Router $r): void {
     // --- Seller: onboarding + workspace --------------------------------------
     // Registration is open to any authenticated customer (role grants happen server-side).
     $r->post('/sellers/register', [SellerController::class, 'register'], array_merge($authCsrf, $write));
+    $r->get('/sellers/{id}/follow', [SellerFollowingController::class, 'status'], $auth);
+    $r->post('/sellers/{id}/follow', [SellerFollowingController::class, 'follow'], array_merge($authCsrf, $write));
+    $r->delete('/sellers/{id}/follow', [SellerFollowingController::class, 'unfollow'], array_merge($authCsrf, $write));
+    $r->get('/sellers/followers', [SellerFollowingController::class, 'sellerFollowers'], $approvedSeller);
     $r->get('/sellers/store', [SellerController::class, 'store'], ['mw.auth', 'mw.role.seller']);
     $r->patch('/sellers/store', [SellerController::class, 'updateStore'], $seller);
     $r->get('/sellers/documents', [SellerController::class, 'documents'], ['mw.auth', 'mw.role.seller']);

@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils'
 export function Table({ className, children, ...props }: React.TableHTMLAttributes<HTMLTableElement>) {
   return (
     <div className="table-scroll">
-      <table className={cn('w-full min-w-[640px] border-collapse text-sm', className)} {...props}>
+      <table className={cn('w-full min-w-[560px] border-collapse text-sm sm:min-w-[640px]', className)} {...props}>
         {children}
       </table>
     </div>
@@ -48,7 +48,7 @@ export function TH({ className, children, ...props }: React.ThHTMLAttributes<HTM
     <th
       scope="col"
       className={cn(
-        'whitespace-nowrap px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-ink-500',
+        'whitespace-nowrap px-3 py-3 text-left text-xs font-semibold uppercase tracking-wide text-ink-500 sm:px-4',
         className,
       )}
       {...props}
@@ -60,7 +60,7 @@ export function TH({ className, children, ...props }: React.ThHTMLAttributes<HTM
 
 export function TD({ className, children, ...props }: React.TdHTMLAttributes<HTMLTableCellElement>) {
   return (
-    <td className={cn('px-4 py-3.5 align-middle text-ink-700', className)} {...props}>
+    <td className={cn('px-3 py-3 align-middle text-ink-700 sm:px-4 sm:py-3.5', className)} {...props}>
       {children}
     </td>
   )

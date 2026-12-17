@@ -684,7 +684,7 @@ export default function SellerSettingsPage() {
                     </span>
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <p className="truncate text-sm font-medium text-ink">
+                        <p className="min-w-0 flex-1 truncate text-sm font-medium text-ink">
                           {document.label || document.originalName || 'Verification document'}
                         </p>
                         <Badge tone={DOCUMENT_TONES[document.status]}>{document.status}</Badge>

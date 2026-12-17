@@ -115,6 +115,7 @@ final class Kernel
 
         $auth = $container->get(\Shopio\Services\AuthService::class);
         $container->instance('mw.role.admin', new RequireRoleMiddleware($auth, ['admin']));
+        $container->instance('mw.role.super_admin', new RequireRoleMiddleware($auth, ['super_admin']));
         $container->instance('mw.role.seller', new RequireRoleMiddleware($auth, ['seller']));
         $container->instance('mw.seller.approved', new ApprovedSellerMiddleware(
             $auth,

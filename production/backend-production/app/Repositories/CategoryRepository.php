@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Shopio\Repositories;
 
+use Shopio\Config\Config;
+
 /**
  * Product categories (self-referencing tree).
  */
@@ -14,10 +16,16 @@ final class CategoryRepository extends Repository
      */
     public function publicList(): array
     {
+                $sellerApproval = Config::bool('CATALOG_REQUIRE_APPROVED_SELLER', true)
+                        ? " AND s.verification_status = 'approved'"
+                        : '';
+
         return $this->db->select(
             "SELECT c.id, c.parent_id, c.name, c.slug, c.description, c.image_url, c.sort_order, c.status,
                     (SELECT COUNT(*) FROM products p
-                      WHERE p.category_id = c.id AND p.status = 'active' AND p.deleted_at IS NULL) AS product_count
+                                            JOIN seller_profiles s ON s.id = p.seller_id
+                                            WHERE p.category_id = c.id AND p.status = 'active' AND p.deleted_at IS NULL
+                                                AND s.status = 'active'{$sellerApproval}) AS product_count
              FROM categories c
              WHERE c.status = 'active'
              ORDER BY c.sort_order, c.name",

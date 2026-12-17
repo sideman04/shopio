@@ -187,7 +187,7 @@ export default function SellerInventoryPage() {
         }
       />
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-4">
         <StatCard label="Total SKUs" value={formatNumber(totalSkus)} loading={loadingProducts} icon={<Boxes className="h-4 w-4" aria-hidden="true" />} />
         <StatCard label="Units on hand" value={formatNumber(unitsOnHand)} loading={loadingProducts} icon={<CheckCircle2 className="h-4 w-4" aria-hidden="true" />} />
         <StatCard label="Low stock" value={formatNumber(lowCount)} loading={loadingProducts} icon={<AlertTriangle className="h-4 w-4" aria-hidden="true" />} />

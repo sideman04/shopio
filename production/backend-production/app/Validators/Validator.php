@@ -324,6 +324,12 @@ final class Validator
                 }
                 break;
 
+            case 'referral_code':
+                if (!is_string($value) || preg_match('/^[A-Za-z0-9]{2,32}$/', $value) !== 1) {
+                    return $this->fail($field, 'Must be a valid referral code.');
+                }
+                break;
+
             case 'safe_text':
                 if (!is_string($value)) {
                     return $this->fail($field, 'Must be text.');
@@ -480,7 +486,7 @@ final class Validator
         foreach ($parts as $index => $part) {
             if (str_starts_with($part, 'regex:')) {
                 // Re-glue everything from here so a pattern containing `|` survives.
-                $rules[] = 'regex:' . implode('|', array_slice($parts, $index));
+                $rules[] = implode('|', array_slice($parts, $index));
 
                 return $rules;
             }

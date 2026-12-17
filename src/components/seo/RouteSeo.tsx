@@ -6,9 +6,8 @@ import { usePeopleStore } from '@/context/peopleStore'
 import { generalFaqs, sellerFaqs } from '@/content/marketing'
 
 const SITE_URL = (import.meta.env.VITE_SITE_URL || 'https://ragize.com').replace(/\/+$/, '')
-const BRAND_LOGO_URL = `${SITE_URL}/logo.png?v=20261122`
 const DEFAULT_DESCRIPTION =
-  "RAGIZE is Tanzania's online marketplace. Shop furniture, electronics, fashion, home decor and accessories from local sellers."
+  "Shop electronics, fashion, furniture, home appliances and more on RAGIZE. Discover trusted Tanzanian sellers, compare products and shop online."
 const FILTER_QUERY_PARAMS = new Set([
   'brand',
   'category',
@@ -62,15 +61,19 @@ const STATIC_PAGES: Record<string, { title: string; description: string }> = {
   },
   '/cookie-policy': {
     title: 'Cookie Policy | RAGIZE',
-    description: 'Read about cookies used by the RAGIZE website.',
+    description: 'Read how RAGIZE uses strictly necessary, functional, analytics and personalization cookies.',
   },
   '/terms': {
     title: 'Terms and Conditions | RAGIZE',
     description: 'Review the terms for using RAGIZE.',
   },
   '/sell': {
-    title: 'Sell on RAGIZE',
-    description: 'Learn how to apply to sell products on the RAGIZE marketplace.',
+    title: 'Become a Seller on RAGIZE | Tanzania Marketplace',
+    description: 'Open a seller store on RAGIZE. List products, manage orders and inventory, and reach shoppers across Tanzania.',
+  },
+  '/become-a-seller': {
+    title: 'Become a Seller on RAGIZE | Tanzania Marketplace',
+    description: 'Open a seller store on RAGIZE. List products, manage orders and inventory, and reach shoppers across Tanzania.',
   },
 }
 
@@ -135,6 +138,7 @@ function productSchema(product: Product) {
           ? 'https://schema.org/RefurbishedCondition'
           : 'https://schema.org/NewCondition',
       url: `${SITE_URL}/product/${encodeURIComponent(product.slug)}`,
+      seller: product.sellerName ? { '@type': 'Organization', name: product.sellerName } : undefined,
     }))
   const images = product.images
     .map((image) => absoluteImageUrl(image.imageUrl))
@@ -145,7 +149,7 @@ function productSchema(product: Product) {
     '@type': 'Product',
     name: product.name,
     description: cleanDescription(product.description ?? product.shortDescription, product.name),
-    sku: product.variants.find((variant) => variant.isDefault)?.sku,
+    sku: product.variants.find((variant) => variant.isDefault)?.sku ?? product.sku ?? undefined,
     image: images.length ? images : absoluteImageUrl(product.primaryImage),
     brand: product.brand ? { '@type': 'Brand', name: product.brand } : undefined,
     offers: offers.length ? (offers.length === 1 ? offers[0] : offers) : undefined,
@@ -160,7 +164,8 @@ function homeSchema() {
       '@id': `${SITE_URL}/#organization`,
       name: 'RAGIZE',
       url: `${SITE_URL}/`,
-      logo: BRAND_LOGO_URL,
+      logo: `${SITE_URL}/icons/icon-512x512.png?v=20261122`,
+      description: DEFAULT_DESCRIPTION,
     },
     {
       '@context': 'https://schema.org',
@@ -189,7 +194,7 @@ function faqSchema() {
   }
 }
 
-function breadcrumbSchema(path: string) {
+function breadcrumbSchema(path: string, currentLabel?: string) {
   const labels: Record<string, string> = {
     '/shop': 'Shop',
     '/categories': 'Categories',
@@ -201,8 +206,9 @@ function breadcrumbSchema(path: string) {
     '/cookie-policy': 'Cookie Policy',
     '/terms': 'Terms and Conditions',
     '/sell': 'Sell on RAGIZE',
+    '/become-a-seller': 'Become a Seller',
   }
-  const label = labels[path]
+  const label = currentLabel ?? labels[path]
   if (!label) return undefined
   return {
     '@context': 'https://schema.org',
@@ -221,6 +227,18 @@ function breadcrumbSchema(path: string) {
         item: `${SITE_URL}${path}`,
       },
     ],
+  }
+}
+
+function storeSchema(store: { storeName: string; storeDescription: string | null; storeSlug: string; logoUrl: string | null }) {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'OnlineStore',
+    name: store.storeName,
+    description: cleanDescription(store.storeDescription, `Shop products from ${store.storeName} on RAGIZE.`),
+    url: `${SITE_URL}/store/${encodeURIComponent(store.storeSlug)}`,
+    logo: absoluteImageUrl(store.logoUrl),
+    parentOrganization: { '@id': `${SITE_URL}/#organization` },
   }
 }
 
@@ -269,7 +287,9 @@ export function RouteSeo() {
     const isCategoryIndexable = Boolean(
       category && category.status === 'active' && (category.productCount ?? 0) > 0,
     )
-    const isStoreIndexable = Boolean(store && store.status === 'active')
+    const isStoreIndexable = Boolean(
+      store && store.status === 'active' && store.verificationStatus === 'approved',
+    )
     const indexable = page !== undefined || (productPage && isProductIndexable) ||
       (categoryPage && isCategoryIndexable) || (storePage && isStoreIndexable)
 
@@ -287,7 +307,8 @@ export function RouteSeo() {
         : storePage && store
           ? cleanDescription(store.storeDescription, `Browse products from ${store.storeName} on RAGIZE.`)
           : page?.description ?? DEFAULT_DESCRIPTION
-    const canonical = `${SITE_URL}${normalizedPath === '/' ? '/' : normalizedPath}`
+    const canonicalPath = normalizedPath === '/sell' ? '/become-a-seller' : normalizedPath
+    const canonical = `${SITE_URL}${canonicalPath === '/' ? '/' : canonicalPath}`
     const image = product
       ? absoluteImageUrl(product.images.find((item) => item.isPrimary)?.imageUrl ?? product.primaryImage)
       : store
@@ -301,7 +322,11 @@ export function RouteSeo() {
         ? homeSchema()
         : normalizedPath === '/faq'
           ? [faqSchema(), breadcrumbSchema(normalizedPath)]
-          : breadcrumbSchema(normalizedPath)
+          : storePage && isStoreIndexable && store
+            ? [storeSchema(store), breadcrumbSchema(normalizedPath, store.storeName)]
+            : categoryPage && category
+              ? breadcrumbSchema(normalizedPath, category.name)
+              : breadcrumbSchema(normalizedPath)
 
     document.title = title
     setMeta('description', description)
@@ -312,12 +337,12 @@ export function RouteSeo() {
     setMeta('og:type', productPage ? 'product' : 'website', 'property')
     setMeta('og:url', canonical, 'property')
     setMeta('og:site_name', 'RAGIZE', 'property')
-    setMeta('og:image', image ?? BRAND_LOGO_URL, 'property')
+    setMeta('og:image', image ?? `${SITE_URL}/icons/icon-512x512.png?v=20261122`, 'property')
     setMeta('og:image:alt', product?.name ?? store?.storeName ?? 'RAGIZE marketplace', 'property')
     setMeta('twitter:card', image ? 'summary_large_image' : 'summary')
     setMeta('twitter:title', title)
     setMeta('twitter:description', description)
-    setMeta('twitter:image', image ?? BRAND_LOGO_URL)
+    setMeta('twitter:image', image ?? `${SITE_URL}/icons/icon-512x512.png?v=20261122`)
     upsertJsonLd(structuredData)
   }, [category, categorySlug, location.pathname, location.search, product, productSlug, store, storeSlug])
 

@@ -92,12 +92,13 @@ export default function AccountOverviewPage() {
         }
       />
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-5">
         <StatCard label="Total orders" value={String(orders.length)} icon={<ShoppingBag className="h-4 w-4" />} />
         <StatCard label="In progress" value={String(inProgress)} icon={<Clock className="h-4 w-4" />} />
         <StatCard label="Delivered" value={String(delivered)} icon={<CheckCircle2 className="h-4 w-4" />} />
         <StatCard label="Wishlist items" value={String(entries.length)} icon={<Heart className="h-4 w-4" />} />
         <StatCard
+          className="col-span-2 xl:col-span-1"
           label="Total spent"
           value={formatCurrency(totalSpent)}
           hint="Excludes cancelled orders"

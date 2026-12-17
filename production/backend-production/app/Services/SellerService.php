@@ -237,7 +237,23 @@ final class SellerService
         });
 
         $this->audit->record($auth, 'seller.registered', 'seller', $sellerId, $request);
-        $this->notifications->notify($auth->id, 'seller', 'Store created', 'Your store has been created and is awaiting verification.', '/seller');
+        $this->notifications->notify(
+            $auth->id,
+            'seller',
+            'Store created',
+            'Your store has been created and is awaiting verification.',
+            '/seller',
+            null,
+            'seller-profile-created:' . $sellerId,
+        );
+        $this->notifications->notifyRole(
+            'admin',
+            'seller',
+            'Seller verification requested',
+            'A new seller store is awaiting verification.',
+            '/admin/sellers',
+            'seller-verification-requested:' . $sellerId,
+        );
 
         return Presenter::seller($this->sellers->findByIdWithPrivate($sellerId) ?? [], true);
     }

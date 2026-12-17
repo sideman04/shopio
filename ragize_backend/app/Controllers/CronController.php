@@ -15,6 +15,7 @@ use Shopio\Repositories\LoginAttemptRepository;
 use Shopio\Repositories\RateLimitRepository;
 use Shopio\Repositories\SessionRepository;
 use Shopio\Services\AnnouncementService;
+use Shopio\Services\EmailNotificationOutboxService;
 use Shopio\Services\NewsletterCampaignService;
 use Shopio\Support\Str;
 
@@ -39,6 +40,7 @@ final class CronController extends Controller
         private readonly LoginAttemptRepository $loginAttempts,
         private readonly NewsletterCampaignService $newsletterCampaigns,
         private readonly AnnouncementService $announcements,
+        private readonly EmailNotificationOutboxService $emailNotifications,
     ) {
     }
 
@@ -61,6 +63,9 @@ final class CronController extends Controller
             'announcements' => $this->announcements->processBatch(
                 Config::int('ANNOUNCEMENT_BATCH_SIZE', 5),
                 Config::int('ANNOUNCEMENT_SEND_DELAY_MS', 1000),
+            ),
+            'emailNotifications' => $this->emailNotifications->processBatch(
+                Config::int('EMAIL_NOTIFICATION_BATCH_SIZE', 25),
             ),
             'sessionsPurged' => $this->sessions->deleteExpired($now),
             'tokensPurged' => $this->tokens->deleteExpired($now),

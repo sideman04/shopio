@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import {
   Archive,
   Copy,
@@ -83,6 +83,7 @@ function downloadCsv(filename: string, rows: Array<Array<string | number>>) {
 
 export default function SellerProductsPage() {
   const { t } = useTranslation()
+  const [searchParams, setSearchParams] = useSearchParams()
   const user = useAuthStore((s) => s.session?.user)
   const sellerId = user?.sellerId ?? 1
   const products = useSellerProducts(sellerId)
@@ -103,6 +104,14 @@ export default function SellerProductsPage() {
   const [loadingProducts, setLoadingProducts] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [retry, setRetry] = useState(0)
+
+  useEffect(() => {
+    if (searchParams.get('bulkUpload') !== '1') return
+    setBulkOpen(true)
+    const next = new URLSearchParams(searchParams)
+    next.delete('bulkUpload')
+    setSearchParams(next, { replace: true })
+  }, [searchParams, setSearchParams])
 
   useEffect(() => {
     if (!sellerId) return

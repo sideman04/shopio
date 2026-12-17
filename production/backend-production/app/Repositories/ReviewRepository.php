@@ -368,6 +368,48 @@ final class ReviewRepository extends Repository
         return $this->db->affectedRows($statement) > 0;
     }
 
+    public function setHelpfulVote(int $reviewId, int $userId, int $vote): void
+    {
+        $this->db->execute(
+            'INSERT INTO review_votes (review_id,user_id,vote) VALUES (:review_id,:user_id,:vote)
+             ON DUPLICATE KEY UPDATE vote=VALUES(vote),updated_at=CURRENT_TIMESTAMP',
+            ['review_id'=>$reviewId,'user_id'=>$userId,'vote'=>$vote],
+        );
+    }
+
+    public function removeHelpfulVote(int $reviewId, int $userId): void
+    {
+        $this->db->execute('DELETE FROM review_votes WHERE review_id=:review_id AND user_id=:user_id',
+            ['review_id'=>$reviewId,'user_id'=>$userId]);
+    }
+
+    public function helpfulCount(int $reviewId): int
+    {
+        return (int)$this->db->scalar(
+            'SELECT COUNT(*) FROM review_votes WHERE review_id=:review_id AND vote=1',
+            ['review_id'=>$reviewId],
+        );
+    }
+
+    public function addImage(int $reviewId, int $userId, string $path, ?string $name, string $mime, int $size): void
+    {
+        $this->db->execute(
+            'INSERT INTO review_images (review_id,uploaded_by,file_path,original_name,mime_type,file_size)
+             VALUES (:review_id,:user_id,:path,:name,:mime,:size)',
+            ['review_id'=>$reviewId,'user_id'=>$userId,'path'=>$path,'name'=>$name,'mime'=>$mime,'size'=>$size],
+        );
+    }
+
+    public function addModerationLog(int $reviewId, int $moderatedBy, ?string $oldStatus, string $newStatus, ?string $reason): void
+    {
+        $this->db->execute(
+            'INSERT INTO review_moderation_logs (review_id,moderated_by,old_status,new_status,reason)
+             VALUES (:review_id,:moderated_by,:old_status,:new_status,:reason)',
+            ['review_id'=>$reviewId,'moderated_by'=>$moderatedBy,'old_status'=>$oldStatus,
+             'new_status'=>$newStatus,'reason'=>$reason],
+        );
+    }
+
     /**
      * Uses the supplied stored function so the definition stays single-sourced.
      */

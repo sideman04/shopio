@@ -1,30 +1,51 @@
 @import "tailwindcss";
 @config "../tailwind.config.js"; /* Adjust path if your config is located elsewhere */
 
+/*
+ * RAGIZE design system — global layer.
+ * Brand tokens live in tailwind.config.js (ink charcoal, Ragize gold, logo navy,
+ * sand). This file owns base guards, the page container, table scrolling,
+ * skeleton shimmer and the shared motion language. Pages should compose the
+ * shared primitives in src/components/ui instead of inventing local styles.
+ */
 
 @layer base {
   :root {
     color-scheme: light;
+    /* Brand gold from the official logo (#E8A317 family in tailwind.config). */
+    --ragize-gold: #e8a317;
+    --ragize-navy: #0b2c4c;
+    --ragize-ink: #111111;
   }
 
   html {
     -webkit-text-size-adjust: 100%;
     scroll-behavior: smooth;
+    /* Hard guard: no page-level horizontal overflow from 320px upward. */
+    overflow-x: clip;
   }
 
   body {
     @apply bg-white font-sans text-ink antialiased;
-    /* Guard against horizontal overflow on small screens. */
-    overflow-x: hidden;
+    overflow-x: clip;
+    -webkit-tap-highlight-color: transparent;
+    text-rendering: optimizeLegibility;
   }
 
-  /* Consistent, accessible focus ring across the app. */
+  /* Media never forces layout wider than the viewport. */
+  img,
+  video,
+  svg {
+    max-width: 100%;
+  }
+
+  /* Consistent, accessible focus ring across the app (gold-tinted, ink core). */
   :focus-visible {
     @apply outline-none ring-2 ring-ink/70 ring-offset-2 ring-offset-white;
   }
 
   ::selection {
-    @apply bg-ink text-white;
+    @apply bg-gold-500 text-ink;
   }
 
   h1,
@@ -33,6 +54,20 @@
   h4 {
     @apply text-ink;
     text-wrap: balance;
+  }
+
+  /* Thin, neutral scrollbars inside dashboard regions only. */
+  .nice-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(17, 17, 17, 0.22) transparent;
+  }
+  .nice-scroll::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  .nice-scroll::-webkit-scrollbar-thumb {
+    background: rgba(17, 17, 17, 0.18);
+    border-radius: 999px;
   }
 
   /* Respect users who prefer reduced motion. */
@@ -66,13 +101,29 @@
     display: none;
   }
 
-  /* Table wrapper so dashboard tables scroll instead of overflowing. */
+  /*
+   * Table wrapper: scrolls inside its card on small screens instead of
+   * causing page overflow. Add `data-card` handling in pages via the shared
+   * <Table> primitive; this remains the safe fallback for raw tables.
+   */
   .table-scroll {
     @apply w-full overflow-x-auto;
+    -webkit-overflow-scrolling: touch;
   }
 
   .link-underline {
     @apply underline decoration-ink/30 underline-offset-4 transition hover:decoration-ink;
+  }
+
+  /* Subtle desktop-only card lift. No transform on touch (hover:none). */
+  @media (hover: hover) and (pointer: fine) {
+    .card-hover {
+      transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 200ms ease, border-color 200ms ease;
+    }
+    .card-hover:hover {
+      transform: translateY(-2px);
+      @apply shadow-lift border-ink-300;
+    }
   }
 
   /* Shared motion language. Keeping these in CSS makes the interaction
@@ -81,14 +132,21 @@
     transition: color 160ms ease, background-color 160ms ease, transform 160ms ease;
   }
 
-  .dashboard-nav-link:not([aria-current='page']):hover {
-    transform: translateX(2px);
+  @media (hover: hover) and (pointer: fine) {
+    .dashboard-nav-link:not([aria-current='page']):hover {
+      transform: translateX(2px);
+    }
+
+    .page-transition .group:hover > svg,
+    .page-transition button:hover > svg,
+    .page-transition a:hover > svg {
+      transform: translateX(2px);
+    }
   }
 
-  .page-transition .group:hover > svg,
-  .page-transition button:hover > svg,
-  .page-transition a:hover > svg {
-    transform: translateX(2px);
+  /* Gold-dot unread marker shared by notification surfaces. */
+  .unread-dot {
+    @apply inline-block h-2 w-2 shrink-0 rounded-full bg-gold-500;
   }
 }
 
@@ -98,7 +156,7 @@
   }
   .skeleton {
     @apply relative isolate overflow-hidden bg-ink-100;
-    background-color: #EDEDED;
+    background-color: #ededed;
   }
   .skeleton::after {
     content: '';
@@ -133,4 +191,9 @@
 .recharts-wrapper:focus:not(:focus-visible),
 .recharts-surface:focus:not(:focus-visible) {
   outline: none;
+}
+
+/* Recharts must never overflow its card on narrow phones. */
+.recharts-responsive-container {
+  min-width: 0 !important;
 }

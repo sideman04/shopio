@@ -43,6 +43,9 @@ final class ProductRepository extends Repository
                 (SELECT COALESCE(SUM(GREATEST(i.quantity_on_hand - i.quantity_reserved, 0)), 0)
                    FROM product_variants v JOIN inventory i ON i.variant_id = v.id
                   WHERE v.product_id = p.id AND v.is_active = 1) AS available_stock,
+                                (SELECT v.sku FROM product_variants v
+                                    WHERE v.product_id = p.id AND v.is_active = 1
+                                    ORDER BY v.is_default DESC, v.id ASC LIMIT 1) AS default_sku,
                 (SELECT pi.image_url FROM product_images pi
                   WHERE pi.product_id = p.id
                   ORDER BY pi.is_primary DESC, pi.sort_order ASC, pi.id ASC LIMIT 1) AS primary_image';

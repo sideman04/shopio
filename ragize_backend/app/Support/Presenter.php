@@ -93,6 +93,7 @@ final class Presenter
             'brand' => $row['brand'] ?? null,
             'conditionType' => (string) $row['condition_type'],
             'currency' => (string) ($row['currency'] ?? 'TZS'),
+            'sku' => $row['default_sku'] ?? null,
             'categoryName' => $row['category_name'] ?? null,
             'categorySlug' => $row['category_slug'] ?? null,
             'sellerName' => $row['seller_name'] ?? null,

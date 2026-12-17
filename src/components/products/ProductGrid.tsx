@@ -19,6 +19,7 @@ interface ProductGridProps {
   emptyAction?: { label: string; to?: string; onClick?: () => void }
   skeletonCount?: number
   imageLoading?: 'eager' | 'lazy'
+  showSeller?: boolean
 }
 
 /** Responsive product grid with built-in loading and empty states. */
@@ -32,6 +33,7 @@ export function ProductGrid({
   emptyAction,
   skeletonCount = 8,
   imageLoading = 'lazy',
+  showSeller = false,
 }: ProductGridProps) {
   const { t } = useTranslation()
   const shouldReduceMotion = useReducedMotion()
@@ -90,7 +92,7 @@ export function ProductGrid({
             variants={shouldReduceMotion ? undefined : staggerItemVariants}
             transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
           >
-            <ProductCard product={product} imageLoading={imageLoading} />
+            <ProductCard product={product} imageLoading={imageLoading} showSeller={showSeller} />
           </motion.div>
         ))}
       </motion.div>

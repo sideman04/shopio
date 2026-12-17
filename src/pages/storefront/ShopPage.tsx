@@ -37,9 +37,10 @@ function activeFilterCount(filters: ProductFilters) {
 }
 
 /** Build a fresh query string from a filter object plus the current sort/page. */
-function buildParams(filters: ProductFilters, sort: SortKey, q: string, page: number) {
+function buildParams(filters: ProductFilters, sort: SortKey, q: string, page: number, sellerSlug: string) {
   const next = new URLSearchParams()
   if (q) next.set('q', q)
+  if (sellerSlug) next.set('seller', sellerSlug)
   if (sort !== 'popularity') next.set('sort', sort)
   filters.categories.forEach((c) => next.append('category', c))
   filters.colors.forEach((c) => next.append('color', c))
@@ -63,6 +64,7 @@ export default function ShopPage() {
   const [searchParams, setSearchParams] = useSearchParams()
 
   const q = searchParams.get('q') ?? ''
+  const sellerSlug = searchParams.get('seller') ?? ''
   const sort = (searchParams.get('sort') as SortKey) ?? 'popularity'
   const page = Number(searchParams.get('page') ?? 1)
   const searchKey = searchParams.toString()
@@ -95,11 +97,11 @@ export default function ShopPage() {
   const facets: FilterFacets = useMemo(() => productService.getFilterFacets(), [])
 
   const applyFilters = (next: ProductFilters) => {
-    setSearchParams(buildParams(next, sort, q, 1))
+    setSearchParams(buildParams(next, sort, q, 1, sellerSlug))
   }
 
-  const setSort = (value: SortKey) => setSearchParams(buildParams(filters, value, q, 1))
-  const setPage = (value: number) => setSearchParams(buildParams(filters, sort, q, value))
+  const setSort = (value: SortKey) => setSearchParams(buildParams(filters, value, q, 1, sellerSlug))
+  const setPage = (value: number) => setSearchParams(buildParams(filters, sort, q, value, sellerSlug))
 
   useEffect(() => {
     let cancelled = false
@@ -110,6 +112,7 @@ export default function ShopPage() {
         sort,
         page,
         pageSize: PAGE_SIZE,
+        sellerSlug: sellerSlug || undefined,
         categories: filters.categories,
         colors: filters.colors,
         brands: filters.brands,

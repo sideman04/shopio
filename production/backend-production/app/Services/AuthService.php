@@ -50,6 +50,7 @@ final class AuthService
         private readonly MailService $mail,
         private readonly AuditService $audit,
         private readonly NotificationService $notifications,
+        private readonly ReferralRewardsService $referralRewards,
         private readonly CategoryRepository $categories,
     ) {
     }
@@ -124,6 +125,12 @@ final class AuthService
                 }
             }
 
+            $this->referralRewards->registerCustomer(
+                $userId,
+                isset($data['referral_code']) ? (string) $data['referral_code'] : null,
+                $requireVerification,
+            );
+
             return $this->users->findById($userId) ?? [];
         });
 
@@ -152,7 +159,19 @@ final class AuthService
             'Welcome to RAGIZE',
             'Your account has been created. Complete your profile to get started.',
             '/account/profile',
+            null,
+            'user-registered:' . $userId,
         );
+        if (!$wantsSeller) {
+            $this->notifications->notifyRole(
+                'admin',
+                'account',
+                'New customer registration',
+                'A new customer account has registered.',
+                '/admin/users',
+                'customer-registered:' . $userId,
+            );
+        }
 
         $this->audit->record(null, 'auth.register', 'user', $userId, $request, ['seller' => $wantsSeller]);
 
@@ -345,9 +364,21 @@ final class AuthService
         }
 
         $this->users->markEmailVerified($userId);
+        $this->referralRewards->markRegistrationVerified($userId);
         $this->audit->record(null, 'auth.email_verified', 'user', $userId, $request);
 
-        return $this->presentUser($userId);
+        $user = $this->presentUser($userId);
+        if (!empty($user['email']) && !empty($user['fullName'])) {
+            try {
+                $this->mail->sendWelcome((string) $user['email'], (string) $user['fullName']);
+            } catch (\Throwable $e) {
+                \Shopio\Support\Logger::instance()->error('Welcome email failed', [
+                    'user_id' => $userId,
+                ]);
+            }
+        }
+
+        return $user;
     }
 
     /**

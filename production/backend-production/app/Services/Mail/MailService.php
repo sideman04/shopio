@@ -62,6 +62,25 @@ final class MailService
         return $this->mailer->send($to, $subject, $body, $name, $htmlBody);
     }
 
+    public function sendWelcome(string $to, string $name): bool
+    {
+        $loginUrl = $this->link('/login');
+        $body = "Hello " . trim(strip_tags($name)) . ",\n\n"
+            . "Welcome to RAGIZE. Your email address has been verified and your account is ready.\n\n"
+            . "Sign in: {$loginUrl}\n\n"
+            . "Use your RAGIZE account to manage orders, save preferences, track deliveries and support independent sellers.";
+        $html = $this->authEmailHtml(
+            'Welcome to RAGIZE',
+            'Your email address has been verified and your account is ready.',
+            'Sign in to RAGIZE',
+            $loginUrl,
+            'Your account is now active.',
+            'Use RAGIZE to manage orders, track deliveries and discover products from trusted sellers.',
+            $name,
+        );
+        return $this->mailer->send($to, 'Welcome to RAGIZE', $body, $name, $html);
+    }
+
     public function sendPasswordReset(string $to, string $name, string $token): bool
     {
         $url = $this->link('/reset-password', ['token' => $token]);
@@ -271,6 +290,16 @@ final class MailService
     /**
      * @param array<string,string> $details
      */
+    public function renderTransactionEmail(
+        string $headline,
+        string $name,
+        string $intro,
+        array $details,
+        string $followUp,
+    ): string {
+        return $this->transactionEmailHtml($headline, $name, $intro, $details, $followUp);
+    }
+
     private function transactionEmailHtml(
         string $headline,
         string $name,

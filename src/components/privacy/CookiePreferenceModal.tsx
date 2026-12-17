@@ -2,6 +2,7 @@ import { Button } from '@/components/ui'
 import { Modal } from '@/components/ui/Modal'
 import { useCookieConsent } from '@/context/CookieConsentContext'
 import { CookieCategoryToggle } from './CookieCategoryToggle'
+import { useOnboardingStore } from '@/context/onboardingStore'
 
 const categories = [
   {
@@ -37,15 +38,23 @@ export function CookiePreferenceModal() {
     rejectOptional,
     savePreferences,
   } = useCookieConsent()
+  const activeModal = useOnboardingStore((state) => state.activeModal)
+  const closeCoordinator = useOnboardingStore((state) => state.closeCookiePreferences)
+
+  const close = () => {
+    closePreferences()
+    closeCoordinator()
+  }
 
   return (
     <Modal
-      open={preferencesOpen}
-      onClose={closePreferences}
+      open={activeModal === 'cookie-preferences'}
+      onClose={close}
       title="Cookie preferences"
       description="Choose which optional cookies RAGIZE may use. You can change these choices at any time."
       size="lg"
       className="max-h-[92dvh]"
+      dataNosnippet
       footer={
         <div className="flex w-full flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <Button variant="ghost" onClick={rejectOptional} className="w-full sm:w-auto">

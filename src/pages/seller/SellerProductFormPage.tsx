@@ -10,6 +10,7 @@ import {
   Save,
   Star,
   Trash2,
+  Upload,
   X,
 } from 'lucide-react'
 import {
@@ -358,6 +359,12 @@ export default function SellerProductFormPage() {
         }
         actions={
           <>
+            {!isEdit && (
+              <Button variant="outline" to="/seller/products?bulkUpload=1">
+                <Upload className="h-4 w-4" aria-hidden="true" />
+                Bulk upload
+              </Button>
+            )}
             <Button variant="outline" to="/seller/products">
               Cancel
             </Button>
@@ -520,7 +527,7 @@ export default function SellerProductFormPage() {
                 accept="image/jpeg,image/png,image/webp"
                 multiple
                 label="Upload product photos from your device"
-                hint="JPG, PNG or WebP · up to 5 MB each"
+                hint="JPG, PNG or WebP · up to 10 MB each"
                 onFiles={async (files) => {
                   const uploaded = await Promise.all(files.map((file) => uploadImage(file)))
                   setImages((prev) => [...prev, ...uploaded.map((image) => image.url)])
@@ -645,7 +652,7 @@ export default function SellerProductFormPage() {
               )}
 
               <p className="text-xs text-ink-500">
-                Upload JPG, PNG or WebP files up to 5 MB.
+                Upload JPG, PNG or WebP files up to 10 MB.
               </p>
             </CardBody>
           </Card>
@@ -727,7 +734,9 @@ export default function SellerProductFormPage() {
                 <legend className="text-sm font-medium text-ink">Visibility when you save</legend>
                 {[
                   { value: 'draft', label: 'Save as draft', description: 'Only visible to you.' },
-                  { value: 'pending_review', label: 'Submit for review', description: 'RAGIZE reviews it before it goes live.' },
+                  ...(isEdit
+                    ? [{ value: 'pending_review', label: 'Submit for review', description: 'RAGIZE reviews it before it goes live.' }]
+                    : []),
                   { value: 'active', label: 'Publish now', description: 'Immediately visible to shoppers.' },
                 ].map((option) => (
                   <Radio

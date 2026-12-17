@@ -18,6 +18,7 @@ use Shopio\Repositories\OrderRepository;
 use Shopio\Repositories\ProductRepository;
 use Shopio\Repositories\SettingsRepository;
 use Shopio\Services\Mail\MailService;
+use Shopio\Services\EmailNotificationOutboxService;
 use Shopio\Support\Money;
 use Shopio\Support\Str;
 
@@ -47,6 +48,7 @@ final class CheckoutService
         private readonly AuditService $audit,
         private readonly SettingsRepository $settings,
         private readonly MailService $mail,
+        private readonly EmailNotificationOutboxService $emailNotifications,
         private readonly RewardsService $rewards,
     ) {
     }
@@ -226,12 +228,32 @@ final class CheckoutService
         $confirmationEnabled = $confirmationEnabled === true || $confirmationEnabled === 1 || $confirmationEnabled === 'true';
         if ($confirmationEnabled && !empty($order['customer_email'])) {
             try {
-                $this->mail->sendOrderConfirmation(
+                $orderNumber = (string) $order['order_number'];
+                $text = "Hello " . (string) $order['customer_name'] . ",\n\n"
+                    . "Thank you for your RAGIZE order {$orderNumber}.\n"
+                    . "Payment status: " . (string) $order['payment_status'] . "\n"
+                    . "Grand total: " . (string) $order['grand_total'] . " " . (string) $order['currency'] . "\n\n"
+                    . "View your order: " . rtrim(\Shopio\Config\Config::get('FRONTEND_URL', \Shopio\Config\Config::get('APP_URL', 'https://ragize.com') ?? 'https://ragize.com') ?? 'https://ragize.com', '/') . "/account/orders/{$orderId}";
+                $html = $this->mail->renderTransactionEmail(
+                    'Your order is confirmed',
+                    (string) $order['customer_name'],
+                    "Thank you for your RAGIZE order {$orderNumber}.",
+                    [
+                        'Order reference' => $orderNumber,
+                        'Payment status' => (string) $order['payment_status'],
+                        'Grand total' => (string) $order['grand_total'] . ' ' . (string) $order['currency'],
+                    ],
+                    'We will notify you as your order moves through the fulfillment process.',
+                );
+                $this->emailNotifications->enqueue(
+                    "order.confirmed:{$orderId}",
+                    'order.confirmed',
                     (string) $order['customer_email'],
                     (string) $order['customer_name'],
-                    (string) $order['order_number'],
-                    (string) $order['grand_total'],
-                    (string) $order['currency'],
+                    "RAGIZE order {$orderNumber} confirmed",
+                    $text,
+                    $html,
+                    ['order_id' => $orderId, 'order_number' => $orderNumber],
                 );
             } catch (\Throwable $e) {
                 \Shopio\Support\Logger::instance()->error('Order confirmation email failed', [

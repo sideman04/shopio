@@ -14,7 +14,7 @@
 /* Users, roles & auth                                                         */
 /* -------------------------------------------------------------------------- */
 
-export type RoleCode = 'customer' | 'seller' | 'admin'
+export type RoleCode = 'customer' | 'seller' | 'admin' | 'super_admin'
 
 export type UserStatus = 'pending' | 'active' | 'suspended' | 'disabled'
 
@@ -117,6 +117,7 @@ export interface Seller {
   totalSales?: number
   rating?: number
   reviewCount?: number
+  followerCount?: number
 }
 
 export type SellerDocumentType =
@@ -228,6 +229,7 @@ export interface Product {
   shortDescription: string | null
   description: string | null
   brand: string | null
+  sku?: string | null
   conditionType: ConditionType
   status: ProductStatus
   rejectionReason?: string | null
@@ -239,6 +241,10 @@ export interface Product {
   categorySlug?: string
   sellerName?: string
   sellerSlug?: string
+  sellerLogoUrl?: string | null
+  productUrl?: string
+  storeUrl?: string
+  publishedAt?: string | null
   images: ProductImage[]
   variants: ProductVariant[]
   optionTypes: ProductOptionType[]
@@ -251,6 +257,7 @@ export interface Product {
   primaryImage?: string | null
   minPrice?: number | null
   maxPrice?: number | null
+  compareAtPrice?: number | null
   availableStock?: number
   variantCount?: number
 }
@@ -495,9 +502,11 @@ export interface AppNotification {
   id: number
   userId: number
   type: string
+  category: string
   title: string
   message: string
   targetUrl: string | null
+  data?: Record<string, unknown> | null
   readAt: string | null
   createdAt: string
 }

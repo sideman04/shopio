@@ -347,7 +347,18 @@ final class AuthService
         $this->users->markEmailVerified($userId);
         $this->audit->record(null, 'auth.email_verified', 'user', $userId, $request);
 
-        return $this->presentUser($userId);
+        $user = $this->presentUser($userId);
+        if (!empty($user['email']) && !empty($user['fullName'])) {
+            try {
+                $this->mail->sendWelcome((string) $user['email'], (string) $user['fullName']);
+            } catch (\Throwable $e) {
+                \Shopio\Support\Logger::instance()->error('Welcome email failed', [
+                    'user_id' => $userId,
+                ]);
+            }
+        }
+
+        return $user;
     }
 
     /**

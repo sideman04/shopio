@@ -15,7 +15,9 @@ use Shopio\Repositories\LoginAttemptRepository;
 use Shopio\Repositories\RateLimitRepository;
 use Shopio\Repositories\SessionRepository;
 use Shopio\Services\AnnouncementService;
+use Shopio\Services\EmailNotificationOutboxService;
 use Shopio\Services\NewsletterCampaignService;
+use Shopio\Services\NotificationCampaignService;
 use Shopio\Support\Str;
 
 /**
@@ -39,6 +41,8 @@ final class CronController extends Controller
         private readonly LoginAttemptRepository $loginAttempts,
         private readonly NewsletterCampaignService $newsletterCampaigns,
         private readonly AnnouncementService $announcements,
+        private readonly EmailNotificationOutboxService $emailNotifications,
+        private readonly NotificationCampaignService $notificationCampaigns,
     ) {
     }
 
@@ -62,6 +66,14 @@ final class CronController extends Controller
                 Config::int('ANNOUNCEMENT_BATCH_SIZE', 5),
                 Config::int('ANNOUNCEMENT_SEND_DELAY_MS', 1000),
             ),
+            'emailNotifications' => $this->emailNotifications->processBatch(
+                Config::int('EMAIL_NOTIFICATION_BATCH_SIZE', 25),
+            ),
+            'notificationCampaigns' => $this->notificationCampaigns->processBatch(
+                Config::int('IN_APP_NOTIFICATION_CAMPAIGN_LIMIT', 10),
+                Config::int('IN_APP_NOTIFICATION_BATCH_SIZE', 100),
+            ),
+            'notificationsPurged' => $this->notificationCampaigns->purgeExpiredNotifications(),
             'sessionsPurged' => $this->sessions->deleteExpired($now),
             'tokensPurged' => $this->tokens->deleteExpired($now),
             'rateLimitsPurged' => $this->rateLimits->purgeExpired($now),

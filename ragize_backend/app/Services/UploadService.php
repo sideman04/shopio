@@ -55,7 +55,7 @@ final class UploadService
     {
         $validated = $this->validateFile(
             $file,
-            Config::int('UPLOAD_MAX_BYTES', 5_242_880),
+            Config::int('UPLOAD_MAX_BYTES', 10_485_760),
             Config::list('UPLOAD_ALLOWED_MIME', ['image/jpeg', 'image/png', 'image/webp']),
             self::MIME_EXTENSIONS,
             'Only JPEG, PNG or WebP images are allowed.',

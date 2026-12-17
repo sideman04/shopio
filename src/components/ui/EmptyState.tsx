@@ -29,19 +29,19 @@ export function EmptyState({
     <div
       className={cn(
         'flex flex-col items-center justify-center rounded-card border border-dashed border-ink-200 bg-ink-50/50 text-center',
-        size === 'sm' ? 'px-6 py-10' : 'px-6 py-16',
+        size === 'sm' ? 'px-4 py-10 sm:px-6' : 'px-4 py-12 sm:px-6 sm:py-16',
         className,
       )}
     >
       {icon && (
-        <span className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-white text-ink-400 shadow-card">
+        <span className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-gold-50 text-gold-700 shadow-card">
           {icon}
         </span>
       )}
       <h3 className="text-base font-semibold text-ink">{title}</h3>
       {description && <p className="mt-1.5 max-w-md text-sm text-ink-500">{description}</p>}
       {(action || secondaryAction) && (
-        <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+        <div className="mt-6 flex w-full flex-col items-stretch justify-center gap-2.5 sm:w-auto sm:flex-row sm:gap-3">
           {action && (
             <Button
               to={action.to}

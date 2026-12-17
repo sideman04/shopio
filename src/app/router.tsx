@@ -4,12 +4,13 @@ import { BrandLoader } from '@/components/ui/BrandLoader'
 import i18n from '@/i18n'
 
 /* Layouts */
-import { RequireAuth } from '@/components/auth/ProtectedRoute'
+import { ProtectedRoute, RequireAuth } from '@/components/auth/ProtectedRoute'
 import { StorefrontLayout } from '@/components/layouts/StorefrontLayout'
 import { AuthLayout } from '@/components/layouts/AuthLayout'
 import { CustomerLayout } from '@/components/layouts/CustomerLayout'
 import { SellerLayout } from '@/components/layouts/SellerLayout'
 import { AdminLayout } from '@/components/layouts/AdminLayout'
+import { SuperAdminLayout } from '@/components/layouts/SuperAdminLayout'
 
 /* Pages are fetched as their routes are visited and then cached by the worker. */
 const HomePage = lazy(() => import('@/pages/storefront/HomePage'))
@@ -20,6 +21,7 @@ const CategoryDetailPage = lazy(() => import('@/pages/storefront/CategoryDetailP
 const ProductDetailPage = lazy(() => import('@/pages/storefront/ProductDetailPage'))
 const SearchPage = lazy(() => import('@/pages/storefront/SearchPage'))
 const StorePage = lazy(() => import('@/pages/storefront/StorePage'))
+const FollowingFeedPage = lazy(() => import('@/pages/storefront/FollowingFeedPage'))
 const WishlistPage = lazy(() => import('@/pages/storefront/WishlistPage'))
 const ComparePage = lazy(() => import('@/pages/storefront/ComparePage'))
 const CartPage = lazy(() => import('@/pages/storefront/CartPage'))
@@ -52,6 +54,9 @@ const AccountReviewsPage = lazy(() => import('@/pages/customer/AccountReviewsPag
 const AccountNotificationsPage = lazy(() => import('@/pages/customer/AccountNotificationsPage'))
 const AccountSecurityPage = lazy(() => import('@/pages/customer/AccountSecurityPage'))
 const AccountRewardsPage = lazy(() => import('@/pages/customer/AccountRewardsPage'))
+const AccountReturnsPage = lazy(() => import('@/pages/customer/AccountReturnsPage'))
+const AccountMessagesPage = lazy(() => import('@/pages/customer/AccountMessagesPage'))
+const AccountFollowingPage = lazy(() => import('@/pages/customer/AccountFollowingPage'))
 const SellerDashboardPage = lazy(() => import('@/pages/seller/SellerDashboardPage'))
 const SellerProductsPage = lazy(() => import('@/pages/seller/SellerProductsPage'))
 const SellerProductFormPage = lazy(() => import('@/pages/seller/SellerProductFormPage'))
@@ -62,6 +67,8 @@ const SellerAnalyticsPage = lazy(() => import('@/pages/seller/SellerAnalyticsPag
 const SellerStorePage = lazy(() => import('@/pages/seller/SellerStorePage'))
 const SellerPayoutsPage = lazy(() => import('@/pages/seller/SellerPayoutsPage'))
 const SellerReviewsPage = lazy(() => import('@/pages/seller/SellerReviewsPage'))
+const SellerMessagesPage = lazy(() => import('@/pages/seller/SellerMessagesPage'))
+const SellerFollowersPage = lazy(() => import('@/pages/seller/SellerFollowersPage'))
 const SellerSettingsPage = lazy(() => import('@/pages/seller/SellerSettingsPage'))
 const AdminOverviewPage = lazy(() => import('@/pages/admin/AdminOverviewPage'))
 const AdminUsersPage = lazy(() => import('@/pages/admin/AdminUsersPage'))
@@ -80,6 +87,9 @@ const AdminActivityPage = lazy(() => import('@/pages/admin/AdminActivityPage'))
 const AdminMonitoringPage = lazy(() => import('@/pages/admin/AdminMonitoringPage'))
 const AdminRewardsPage = lazy(() => import('@/pages/admin/AdminRewardsPage'))
 const AdminAnnouncementsPage = lazy(() => import('@/pages/admin/AdminAnnouncementsPage'))
+const AdminNotificationManagementPage = lazy(() => import('@/pages/admin/AdminNotificationManagementPage'))
+const SuperAdminOverviewPage = lazy(() => import('@/pages/super-admin/SuperAdminOverviewPage'))
+const SuperAdminOperationsPage = lazy(() => import('@/pages/super-admin/SuperAdminOperationsPage'))
 
 class RouteErrorBoundary extends Component<
   { children: React.ReactNode },
@@ -158,6 +168,10 @@ export function AppRoutes() {
         <Route path="/product/:slug" element={renderPage(ProductDetailPage)} />
         <Route path="/search" element={renderPage(SearchPage)} />
         <Route path="/store/:slug" element={renderPage(StorePage)} />
+        <Route
+          path="/following"
+          element={<ProtectedRoute role="customer">{renderPage(FollowingFeedPage)}</ProtectedRoute>}
+        />
         <Route path="/wishlist" element={renderPage(WishlistPage)} />
         <Route path="/compare" element={renderPage(ComparePage)} />
         <Route path="/cart" element={renderPage(CartPage)} />
@@ -176,6 +190,7 @@ export function AppRoutes() {
         <Route path="/terms" element={renderPage(TermsPage)} />
 
         {/* Seller onboarding is public */}
+        <Route path="/become-a-seller" element={renderPage(SellLandingPage)} />
         <Route path="/sell" element={renderPage(SellLandingPage)} />
         <Route path="/seller/register" element={renderPage(SellerRegisterPage)} />
 
@@ -205,6 +220,10 @@ export function AppRoutes() {
         <Route path="reviews" element={renderPage(AccountReviewsPage)} />
         <Route path="notifications" element={renderPage(AccountNotificationsPage)} />
         <Route path="rewards" element={renderPage(AccountRewardsPage)} />
+        <Route path="returns" element={renderPage(AccountReturnsPage)} />
+        <Route path="messages" element={renderPage(AccountMessagesPage)} />
+        <Route path="following" element={renderPage(AccountFollowingPage)} />
+        <Route path="messages/:conversationId" element={renderPage(AccountMessagesPage)} />
         <Route path="security" element={renderPage(AccountSecurityPage)} />
       </Route>
 
@@ -222,6 +241,10 @@ export function AppRoutes() {
         <Route path="store" element={renderPage(SellerStorePage)} />
         <Route path="payouts" element={renderPage(SellerPayoutsPage)} />
         <Route path="reviews" element={renderPage(SellerReviewsPage)} />
+        <Route path="messages" element={renderPage(SellerMessagesPage)} />
+        <Route path="notifications" element={renderPage(AccountNotificationsPage)} />
+        <Route path="followers" element={renderPage(SellerFollowersPage)} />
+        <Route path="messages/:conversationId" element={renderPage(SellerMessagesPage)} />
         <Route path="verification" element={<Navigate to="/seller/settings?tab=verification" replace />} />
         <Route path="settings" element={renderPage(SellerSettingsPage)} />
       </Route>
@@ -242,10 +265,23 @@ export function AppRoutes() {
         <Route path="banners" element={renderPage(AdminBannersPage)} />
         <Route path="settings" element={renderPage(AdminSettingsPage)} />
         <Route path="activity" element={renderPage(AdminActivityPage)} />
+        <Route path="inbox" element={renderPage(AccountNotificationsPage)} />
         <Route path="monitoring" element={renderPage(AdminMonitoringPage)} />
         <Route path="rewards" element={renderPage(AdminRewardsPage)} />
         <Route path="newsletter" element={<Navigate to="/admin/announcements" replace />} />
         <Route path="announcements" element={renderPage(AdminAnnouncementsPage)} />
+        <Route path="notifications" element={renderPage(AdminNotificationManagementPage)} />
+      </Route>
+
+      {/* ---------------------------- Super Admin ----------------------------- */}
+      <Route path="/super-admin" element={<SuperAdminLayout />}>
+        <Route index element={renderPage(SuperAdminOverviewPage)} />
+        <Route path="monitoring" element={renderPage(AdminMonitoringPage)} />
+        <Route path="logs" element={renderPage(SuperAdminOperationsPage)} />
+        <Route path="database" element={renderPage(SuperAdminOperationsPage)} />
+        <Route path="security" element={renderPage(SuperAdminOperationsPage)} />
+        <Route path="audit" element={renderPage(SuperAdminOperationsPage)} />
+        <Route path="administrators" element={renderPage(SuperAdminOperationsPage)} />
       </Route>
     </Routes>
   )

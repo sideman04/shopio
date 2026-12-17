@@ -63,6 +63,75 @@ final class SellerRepository extends Repository
         );
     }
 
+    /**
+     * Public storefront data with aggregates from visible products and followers.
+     * A seller ID is accepted only from the authenticated principal for own-store
+     * preview; it is never read from a request parameter.
+     *
+     * @return array<string,mixed>|null
+     */
+    public function findStorefrontBySlug(string $slug, ?int $ownerSellerId = null): ?array
+    {
+        $visibility = $ownerSellerId === null
+            ? "s.status = 'active' AND s.verification_status = 'approved'
+               AND owner.status = 'active' AND owner.deleted_at IS NULL"
+            : "s.id = :owner_seller_id AND s.status <> 'closed'
+               AND owner.status = 'active' AND owner.deleted_at IS NULL";
+        $params = ['slug' => $slug];
+        if ($ownerSellerId !== null) {
+            $params['owner_seller_id'] = $ownerSellerId;
+        }
+
+        return $this->db->selectOne(
+            'SELECT ' . self::PUBLIC_COLUMNS . ',
+                    (SELECT COUNT(*) FROM products p
+                     WHERE s.status = \'active\' AND s.verification_status = \'approved\'
+                       AND p.seller_id = s.id AND p.status = \'active\'
+                       AND p.deleted_at IS NULL) AS product_count,
+                    (SELECT COALESCE(ROUND(AVG(r.rating), 2), 0.00)
+                     FROM product_reviews r
+                     INNER JOIN products reviewed_product ON reviewed_product.id = r.product_id
+                     WHERE s.status = \'active\' AND s.verification_status = \'approved\'
+                       AND reviewed_product.seller_id = s.id
+                       AND reviewed_product.status = \'active\'
+                       AND reviewed_product.deleted_at IS NULL
+                       AND r.status = \'published\') AS rating,
+                    (SELECT COUNT(*) FROM product_reviews r
+                     INNER JOIN products reviewed_product ON reviewed_product.id = r.product_id
+                     WHERE s.status = \'active\' AND s.verification_status = \'approved\'
+                       AND reviewed_product.seller_id = s.id
+                       AND reviewed_product.status = \'active\'
+                       AND reviewed_product.deleted_at IS NULL
+                       AND r.status = \'published\') AS review_count,
+                    (SELECT COUNT(*) FROM seller_followers sf
+                     INNER JOIN users follower ON follower.id = sf.buyer_id
+                     WHERE sf.seller_id = s.id
+                       AND follower.status = \'active\' AND follower.deleted_at IS NULL) AS follower_count
+             FROM seller_profiles s
+             INNER JOIN users owner ON owner.id = s.user_id
+             WHERE s.store_slug = :slug AND ' . $visibility . '
+             LIMIT 1',
+            $params,
+        );
+    }
+
+    /**
+     * @return list<array{store_slug:string}>
+     */
+    public function publicStoreSlugs(): array
+    {
+        return $this->db->select(
+            "SELECT store_slug FROM seller_profiles
+             WHERE status = 'active' AND verification_status = 'approved'
+               AND EXISTS (
+                   SELECT 1 FROM products p
+                   WHERE p.seller_id = seller_profiles.id
+                     AND p.status = 'active' AND p.deleted_at IS NULL
+               )
+             ORDER BY store_slug",
+        );
+    }
+
     public function slugExists(string $slug, ?int $exceptId = null): bool
     {
         $sql = 'SELECT 1 FROM seller_profiles WHERE store_slug = :slug';

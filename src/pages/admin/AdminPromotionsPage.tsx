@@ -239,7 +239,7 @@ export default function AdminPromotionsPage() {
         }
       />
 
-      <section aria-label="Promotion summary" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <section aria-label="Promotion summary" className="grid grid-cols-2 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-4">
         <StatCard label="Active coupons" value={formatNumber(stats.active)} icon={<Tag className="h-4 w-4" />} hint="redeemable now" />
         <StatCard label="Total redemptions" value={formatNumber(stats.redemptions)} icon={<Check className="h-4 w-4" />} hint="all time" />
         <StatCard label="Scheduled" value={formatNumber(stats.scheduled)} icon={<Tag className="h-4 w-4" />} hint="inactive campaigns" />

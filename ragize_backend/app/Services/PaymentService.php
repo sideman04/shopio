@@ -19,6 +19,8 @@ use Shopio\Repositories\WebhookEventRepository;
 use Shopio\Support\Logger;
 use Shopio\Support\Money;
 use Shopio\Support\Presenter;
+use Shopio\Services\EmailNotificationOutboxService;
+use Shopio\Services\Mail\MailService;
 
 /**
  * Payment lifecycle and provider webhooks.
@@ -39,6 +41,8 @@ final class PaymentService
         private readonly NotificationService $notifications,
         private readonly AuditService $audit,
         private readonly RewardsService $rewards,
+        private readonly EmailNotificationOutboxService $emailNotifications,
+        private readonly MailService $mail,
     ) {
     }
 
@@ -206,6 +210,37 @@ final class PaymentService
                 'Payment received',
                 'We have received your payment for order ' . $order['order_number'] . '.',
                 '/account/orders/' . $orderId,
+            );
+
+            $paidAmount = (string) ($payment['amount'] ?? $this->orders->totals($orderId)['grand_total'] ?? '0.00');
+            $currency = (string) ($payment['currency'] ?? $order['currency']);
+            $text = "Hello " . (string) $order['customer_name'] . ",\n\n"
+                . "Your payment for RAGIZE order " . (string) $order['order_number'] . " was successful.\n"
+                . "Reference: " . (string) ($event->providerReference ?? $payment['provider_reference'] ?? '-') . "\n"
+                . "Amount paid: {$paidAmount} {$currency}\n"
+                . "Payment method: " . (string) ($payment['payment_method'] ?? 'Available in your payment history') . "\n\n"
+                . "View your payment and order details in your RAGIZE account.";
+            $html = $this->mail->renderTransactionEmail(
+                'RAGIZE payment confirmed',
+                (string) $order['customer_name'],
+                'Your payment was successful.',
+                [
+                    'Order reference' => (string) $order['order_number'],
+                    'Payment reference' => (string) ($event->providerReference ?? $payment['provider_reference'] ?? '-'),
+                    'Amount paid' => "{$paidAmount} {$currency}",
+                    'Payment method' => (string) ($payment['payment_method'] ?? 'Unknown'),
+                ],
+                'View your payment and order details in your RAGIZE account.',
+            );
+            $this->emailNotifications->enqueue(
+                "payment.succeeded:{$payment['id']}",
+                'payment.confirmed',
+                (string) $order['customer_email'],
+                (string) $order['customer_name'],
+                'RAGIZE payment confirmed',
+                $text,
+                $html,
+                ['order_id' => $orderId, 'payment_id' => (int) $payment['id']],
             );
 
             $this->audit->record(null, 'payment.succeeded', 'payment', (int) $payment['id'], $request, ['order_id' => $orderId]);

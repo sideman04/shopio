@@ -182,7 +182,7 @@ final class ProductDiscoveryService
     public function frequentlyBoughtTogether(int $productId, int $limit): array
     {
         $rows = $this->db->select(
-            "SELECT p2.product_id, COUNT(DISTINCT oi1.order_id) AS pair_count
+            "SELECT p2.id AS product_id, COUNT(DISTINCT oi1.order_id) AS pair_count
              FROM order_items oi1
              JOIN order_items oi2 ON oi2.order_id=oi1.order_id AND oi2.id<>oi1.id
              JOIN product_variants v1 ON v1.id=oi1.variant_id
@@ -195,8 +195,8 @@ final class ProductDiscoveryService
                AND p2.id<>:product_id
                AND p2.status='active' AND p2.deleted_at IS NULL
                AND s.status='active' AND o.status NOT IN ('cancelled','refunded')
-             GROUP BY p2.product_id
-             ORDER BY pair_count DESC, p2.product_id DESC
+             GROUP BY p2.id
+             ORDER BY pair_count DESC, p2.id DESC
              LIMIT :limit",
             ['product_id' => $productId, 'limit' => $limit],
         );

@@ -31,7 +31,7 @@ const AXIS_PROPS = {
   axisLine: false,
 } as const
 
-const PALETTE = ['#111111', '#4B4B4B', '#C7A67F', '#E8B02E', '#8A8A8A', '#6B6B6B']
+const PALETTE = ['#111111', '#E8A317', '#0B2C4C', '#C7A67F', '#6B6B6B', '#8A8A8A']
 
 function ChartTooltip({
   active,
@@ -53,7 +53,7 @@ function ChartTooltip({
   }
 
   return (
-    <div className="rounded-lg border border-ink-200 bg-white px-3 py-2 shadow-lift">
+    <div className="rounded-lg border border-ink-200 bg-white px-3 py-2 shadow-dropdown">
       {label && <p className="mb-1 text-xs font-medium text-ink-500">{label}</p>}
       <ul className="space-y-0.5">
         {payload.map((entry, index) => (
@@ -80,7 +80,7 @@ export interface ChartCardProps {
 /** Card wrapper: title row plus a fixed-height chart body. */
 export function ChartCard({ title, description, action, children, className, height = 300 }: ChartCardProps) {
   return (
-    <section className={cn('rounded-card border border-ink-200 bg-white p-5 shadow-card', className)}>
+    <section className={cn('rounded-card border border-ink-200 bg-white p-4 shadow-card sm:p-5', className)}>
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-base font-semibold text-ink">{title}</h2>

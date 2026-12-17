@@ -240,7 +240,7 @@ export default function AdminBannersPage() {
         }
       />
 
-      <section aria-label="Banner summary" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <section aria-label="Banner summary" className="grid grid-cols-2 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-4">
         <StatCard label="Total banners" value={String(stats.total)} icon={<ImageIcon className="h-4 w-4" />} hint="all placements" />
         <StatCard label="Active" value={String(stats.active)} icon={<Check className="h-4 w-4" />} hint="live now" />
         <StatCard label="Drafts" value={String(stats.drafts)} icon={<ImageIcon className="h-4 w-4" />} hint="not published" />
@@ -360,7 +360,7 @@ export default function AdminBannersPage() {
             label="Upload banner image"
             value={imageUrl || null}
             onChange={(url) => setValue('imageUrl', url ?? '', { shouldDirty: true })}
-            hint="Wide JPG, PNG or WebP up to 5 MB"
+            hint="Wide JPG, PNG or WebP up to 10 MB"
             previewClassName="aspect-[16/6] w-full"
           />
           <Input

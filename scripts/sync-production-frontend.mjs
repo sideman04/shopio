@@ -1,10 +1,11 @@
-import { access, cp, rm } from 'node:fs/promises'
+import { access, copyFile, cp, rm } from 'node:fs/promises'
 import { constants } from 'node:fs'
 
 const buildOutput = new URL('../dist/', import.meta.url)
 const productionOutput = new URL('../production/frontend-dist/', import.meta.url)
 
 await access(new URL('index.html', buildOutput), constants.R_OK)
+await copyFile(new URL('../deployment/frontend.htaccess', import.meta.url), new URL('.htaccess', buildOutput))
 await rm(productionOutput, { recursive: true, force: true })
 await cp(buildOutput, productionOutput, { recursive: true })
 

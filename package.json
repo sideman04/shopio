@@ -6,10 +6,10 @@
   "description": "RAGIZE - Multi-role e-commerce marketplace frontend (React + Vite + Tailwind).",
   "scripts": {
     "dev": "vite",
-    "build": "node scripts/generate-pwa-icons.mjs && tsc -b && vite build && node scripts/generate-pwa-precache.mjs && node scripts/generate-sitemap.mjs && node scripts/sync-production-frontend.mjs",
+    "build": "node scripts/generate-pwa-icons.mjs && tsc -b && vite build && node scripts/generate-seo-pages.mjs && node scripts/generate-pwa-precache.mjs && node scripts/sync-production-frontend.mjs",
     "generate:pwa-icons": "node scripts/generate-pwa-icons.mjs",
     "generate:pwa-precache": "node scripts/generate-pwa-precache.mjs",
-    "generate:sitemap": "node scripts/generate-sitemap.mjs",
+    "generate:sitemap": "node scripts/generate-seo-pages.mjs",
     "preview": "vite preview",
     "typecheck": "tsc -b --noEmit",
     "lint": "tsc -b --noEmit"

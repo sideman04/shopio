@@ -263,7 +263,7 @@ export default function SellerStorePage() {
                 <div className="space-y-3">
                   <ImageUpload
                     label="Upload logo"
-                    hint="Square JPG, PNG or WebP up to 5 MB"
+                    hint="Square JPG, PNG or WebP up to 10 MB"
                     value={logoUrl || null}
                     onChange={(url) => setValue('logoUrl', url ?? '', { shouldDirty: true })}
                     previewClassName="aspect-square w-32"
@@ -278,7 +278,7 @@ export default function SellerStorePage() {
                 <div className="space-y-3">
                   <ImageUpload
                     label="Upload banner"
-                    hint="Wide JPG, PNG or WebP up to 5 MB"
+                    hint="Wide JPG, PNG or WebP up to 10 MB"
                     value={bannerUrl || null}
                     onChange={(url) => setValue('bannerUrl', url ?? '', { shouldDirty: true })}
                     previewClassName="aspect-[16/6] w-full"
@@ -333,7 +333,7 @@ export default function SellerStorePage() {
               </div>
 
               <p className="text-xs text-ink-500">
-                Upload JPG, PNG or WebP files up to 5 MB.
+                Upload JPG, PNG or WebP files up to 10 MB.
               </p>
             </CardBody>
           </Card>

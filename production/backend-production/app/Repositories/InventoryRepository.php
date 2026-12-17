@@ -51,7 +51,7 @@ final class InventoryRepository extends Repository
         ?string $referenceType = null,
         ?int $referenceId = null,
         ?string $note = null,
-    ): void {
+    ): int {
         $this->db->execute(
             'INSERT INTO inventory_movements
                 (variant_id, changed_by, movement_type, quantity_delta, reference_type, reference_id, note)
@@ -67,7 +67,9 @@ final class InventoryRepository extends Repository
                 'note' => $note,
             ],
         );
+        $movementId = $this->db->lastInsertId();
         $this->db->execute('DELETE FROM recommendation_cache');
+        return $movementId;
     }
 
     public function restock(int $variantId, int $quantity, int $actorId, ?string $note = null): void

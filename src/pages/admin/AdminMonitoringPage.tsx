@@ -164,7 +164,7 @@ function MonitoringContent({ snapshot, error, history, refreshing, onRefresh }: 
         </CardBody>
       </Card>
 
-      <section aria-label="Performance summary" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <section aria-label="Performance summary" className="grid grid-cols-2 gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-4">
         <StatCard label="API response" value={snapshot ? `${snapshot.responseTimeMs} ms` : '—'} icon={<Activity className="h-4 w-4" />} hint="admin check round trip" />
         <StatCard label="Session availability" value={availability} icon={<Gauge className="h-4 w-4" />} hint={`${successCount}/${history.length} checks passed in this session`} />
         <StatCard label="Server errors" value={snapshot ? String(snapshot.logs.failuresLastHour) : '—'} icon={<AlertTriangle className="h-4 w-4" />} hint="last hour" />

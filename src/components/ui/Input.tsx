@@ -54,8 +54,8 @@ export function Field({ label, hint, error, required, className, children }: Fie
 }
 
 const controlBase =
-  'w-full rounded-lg border bg-white px-3 text-sm text-ink placeholder:text-ink-400 transition-colors ' +
-  'focus:outline-none focus:ring-2 focus:ring-ink/70 focus:ring-offset-0 disabled:cursor-not-allowed disabled:bg-ink-50'
+  'w-full rounded-lg border bg-white px-3 text-base text-ink placeholder:text-ink-400 transition-colors sm:text-sm ' +
+  'focus:outline-none focus:ring-2 focus:ring-gold-500/60 focus:ring-offset-0 disabled:cursor-not-allowed disabled:bg-ink-50'
 
 const stateClasses = (invalid?: boolean) =>
   invalid

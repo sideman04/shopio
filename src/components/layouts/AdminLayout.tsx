@@ -2,8 +2,8 @@ import { useTranslation } from 'react-i18next'
 import {
   Activity,
   BarChart3,
+  Bell,
   FolderTree,
-  Gauge,
   Gift,
   Image,
   LayoutDashboard,
@@ -30,8 +30,8 @@ const NAV = [
     items: [
       { labelKey: 'overview', to: '/admin', icon: LayoutDashboard, end: true },
       { labelKey: 'analytics', to: '/admin/analytics', icon: BarChart3 },
-      { labelKey: 'monitoring', to: '/admin/monitoring', icon: Gauge },
       { labelKey: 'activity', to: '/admin/activity', icon: Activity },
+      { labelKey: 'notifications', to: '/admin/notifications', icon: Bell },
     ],
   },
   {

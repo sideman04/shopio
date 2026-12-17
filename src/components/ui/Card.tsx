@@ -14,7 +14,7 @@ export function Card({ className, children, ...props }: React.HTMLAttributes<HTM
 
 export function CardHeader({ className, children, ...props }: React.HTMLAttributes<HTMLDivElement>) {
   return (
-    <div className={cn('flex flex-wrap items-center justify-between gap-3 border-b border-ink-200 px-5 py-4', className)} {...props}>
+    <div className={cn('flex flex-wrap items-center justify-between gap-3 border-b border-ink-200 px-4 py-3.5 sm:px-5 sm:py-4', className)} {...props}>
       {children}
     </div>
   )
@@ -38,7 +38,7 @@ export function CardDescription({ className, children, ...props }: React.HTMLAtt
 
 export function CardBody({ className, children, ...props }: React.HTMLAttributes<HTMLDivElement>) {
   return (
-    <div className={cn('p-5', className)} {...props}>
+    <div className={cn('p-4 sm:p-5', className)} {...props}>
       {children}
     </div>
   )
@@ -46,7 +46,7 @@ export function CardBody({ className, children, ...props }: React.HTMLAttributes
 
 export function CardFooter({ className, children, ...props }: React.HTMLAttributes<HTMLDivElement>) {
   return (
-    <div className={cn('flex flex-wrap items-center gap-3 border-t border-ink-200 px-5 py-4', className)} {...props}>
+    <div className={cn('flex flex-wrap items-center gap-3 border-t border-ink-200 px-4 py-3.5 sm:px-5 sm:py-4', className)} {...props}>
       {children}
     </div>
   )

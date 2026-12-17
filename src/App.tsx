@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useLayoutEffect } from 'react'
 import { BrowserRouter } from 'react-router-dom'
 import { MotionConfig } from 'motion/react'
 import { AppRoutes } from '@/app/router'
@@ -10,12 +10,17 @@ import { CookieConsentProvider } from '@/context/CookieConsentContext'
 import { LanguageGate } from '@/components/i18n/LanguageGate'
 import { LanguageAnnouncer } from '@/components/i18n/LanguageAnnouncer'
 import { RouteSeo } from '@/components/seo/RouteSeo'
+import { OnboardingCoordinator } from '@/components/onboarding/OnboardingCoordinator'
 
 /**
  * Application root. Routes render immediately; session restoration and
  * background data hydration run independently.
  */
 export default function App() {
+  useLayoutEffect(() => {
+    document.getElementById('app-boot')?.remove()
+  }, [])
+
   useEffect(() => {
     void bootstrap()
   }, [])
@@ -24,6 +29,7 @@ export default function App() {
     <BrowserRouter>
       <MotionConfig reducedMotion="user">
         <CookieConsentProvider>
+          <OnboardingCoordinator />
           <RouteSeo />
           <NetworkStatus />
           <AppRoutes />

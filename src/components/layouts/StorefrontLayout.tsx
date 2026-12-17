@@ -48,7 +48,7 @@ export function StorefrontLayout() {
 
       <Header />
 
-      <main id="main" className="flex-1">
+      <main id="main" className="flex-1 pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0">
         <PageTransition>
           <Outlet />
         </PageTransition>

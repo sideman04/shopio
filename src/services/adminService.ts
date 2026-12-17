@@ -881,3 +881,142 @@ export async function fetchAnnouncementDetail(id: number): Promise<AnnouncementD
     }),
   }
 }
+
+/* ---------------------- In-app notification campaigns -------------------- */
+
+export type NotificationCampaignAudience = 'all' | 'customers' | 'sellers' | 'admins' | 'selected'
+export type NotificationCampaignStatus = 'draft' | 'scheduled' | 'publishing' | 'published' | 'cancelled' | 'failed'
+
+export interface NotificationCampaign {
+  id: number
+  title: string
+  message: string
+  targetUrl: string | null
+  targetType: NotificationCampaignAudience
+  status: NotificationCampaignStatus
+  scheduledAt: string | null
+  publishedAt: string | null
+  createdAt: string
+  recipientCount: number
+  sentCount: number
+  skippedCount: number
+  failedCount: number
+  readCount: number
+  unreadCount: number
+}
+
+export interface NotificationCategory {
+  categoryKey: string
+  label: string
+  enabled: boolean
+  essential: boolean
+  retentionDays: number
+  updatedAt: string
+}
+
+export interface NotificationProcessingLog {
+  id: number
+  eventKey: string | null
+  eventType: string
+  category: string
+  status: string
+  attempts: number
+  details: string | null
+  createdAt: string
+}
+
+function mapNotificationCampaign(row: Record<string, unknown>): NotificationCampaign {
+  return {
+    id: num(row.id),
+    title: String(row.title ?? ''),
+    message: String(row.message ?? ''),
+    targetUrl: row.target_url == null ? null : String(row.target_url),
+    targetType: String(row.target_type ?? 'all') as NotificationCampaignAudience,
+    status: String(row.status ?? 'draft') as NotificationCampaignStatus,
+    scheduledAt: row.scheduled_at == null ? null : String(row.scheduled_at),
+    publishedAt: row.published_at == null ? null : String(row.published_at),
+    createdAt: String(row.created_at ?? ''),
+    recipientCount: num(row.recipient_count),
+    sentCount: num(row.sent_count),
+    skippedCount: num(row.skipped_count),
+    failedCount: num(row.failed_count),
+    readCount: num(row.read_count),
+    unreadCount: num(row.unread_count),
+  }
+}
+
+export async function estimateNotificationRecipients(
+  targetType: NotificationCampaignAudience,
+  userIds: number[] = [],
+): Promise<number> {
+  const response = await api.post<{ estimatedRecipients: number }>('/admin/notification-campaigns/estimate', {
+    target_type: targetType,
+    user_ids: targetType === 'selected' ? userIds : undefined,
+  })
+  return num(response.data?.estimatedRecipients)
+}
+
+export async function fetchNotificationCampaigns(): Promise<NotificationCampaign[]> {
+  const response = await api.get<Record<string, unknown>[]>('/admin/notification-campaigns', {
+    query: { page: 1, per_page: 50 },
+  })
+  return (response.data ?? []).map(mapNotificationCampaign)
+}
+
+export async function createNotificationCampaign(input: {
+  title: string
+  message: string
+  target_url: string | null
+  target_type: NotificationCampaignAudience
+  scheduled_at: string | null
+  user_ids?: number[]
+  request_key: string
+}): Promise<NotificationCampaign> {
+  const response = await api.post<Record<string, unknown>>('/admin/notification-campaigns', input)
+  return mapNotificationCampaign(response.data ?? {})
+}
+
+export async function cancelNotificationCampaign(id: number): Promise<boolean> {
+  const response = await api.post<{ cancelled: boolean }>(`/admin/notification-campaigns/${id}/cancel`)
+  return Boolean(response.data?.cancelled)
+}
+
+export async function fetchNotificationCampaignStatistics(): Promise<Record<string, number>> {
+  const response = await api.get<Record<string, number>>('/admin/notification-campaigns/statistics')
+  return response.data ?? {}
+}
+
+export async function fetchNotificationProcessingLogs(): Promise<NotificationProcessingLog[]> {
+  const response = await api.get<Record<string, unknown>[]>('/admin/notification-processing-logs', {
+    query: { page: 1, per_page: 50 },
+  })
+  return (response.data ?? []).map((row) => ({
+    id: num(row.id),
+    eventKey: row.event_key == null ? null : String(row.event_key),
+    eventType: String(row.event_type ?? ''),
+    category: String(row.category ?? 'general'),
+    status: String(row.status ?? ''),
+    attempts: num(row.attempts),
+    details: row.details == null ? null : String(row.details),
+    createdAt: String(row.created_at ?? ''),
+  }))
+}
+
+export async function fetchNotificationCategories(): Promise<NotificationCategory[]> {
+  const response = await api.get<Record<string, unknown>[]>('/admin/notification-categories')
+  return (response.data ?? []).map((row) => ({
+    categoryKey: String(row.category_key ?? ''),
+    label: String(row.label ?? ''),
+    enabled: row.enabled === true || row.enabled === 1 || row.enabled === '1',
+    essential: row.essential === true || row.essential === 1 || row.essential === '1',
+    retentionDays: num(row.retention_days, 365),
+    updatedAt: String(row.updated_at ?? ''),
+  }))
+}
+
+export async function updateNotificationCategory(
+  category: string,
+  input: { enabled: boolean; retention_days: number },
+): Promise<void> {
+  await api.patch(`/admin/notification-categories/${encodeURIComponent(category)}`, input)
+}

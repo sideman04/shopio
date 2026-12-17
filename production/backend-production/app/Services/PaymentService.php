@@ -19,6 +19,8 @@ use Shopio\Repositories\WebhookEventRepository;
 use Shopio\Support\Logger;
 use Shopio\Support\Money;
 use Shopio\Support\Presenter;
+use Shopio\Services\EmailNotificationOutboxService;
+use Shopio\Services\Mail\MailService;
 
 /**
  * Payment lifecycle and provider webhooks.
@@ -39,6 +41,9 @@ final class PaymentService
         private readonly NotificationService $notifications,
         private readonly AuditService $audit,
         private readonly RewardsService $rewards,
+        private readonly ReferralRewardsService $referralRewards,
+        private readonly EmailNotificationOutboxService $emailNotifications,
+        private readonly MailService $mail,
     ) {
     }
 
@@ -190,6 +195,7 @@ final class PaymentService
 
             $eligibleTotal = (float) ($this->db->scalar('SELECT grand_total FROM v_order_totals WHERE order_id=:order_id', ['order_id' => $orderId]) ?? 0);
             $award = $this->rewards->awardPurchase((int) $order['user_id'], $orderId, $eligibleTotal);
+            $this->referralRewards->qualifyFromOrder((int) $order['user_id'], $orderId);
             if ((float) $award['points'] > 0) {
                 $this->notifications->notify(
                     (int) $order['user_id'],
@@ -197,15 +203,76 @@ final class PaymentService
                     'RAGIZE rewards earned',
                     $award['points'] . ' reward points were added to your wallet.',
                     '/account/rewards',
+                    null,
+                    'purchase-rewards-earned:' . $orderId,
                 );
             }
 
             $this->notifications->notify(
                 (int) $order['user_id'],
-                'order',
-                'Payment received',
-                'We have received your payment for order ' . $order['order_number'] . '.',
+                'payment',
+                'Payment confirmed',
+                'Payment for order ' . $order['order_number'] . ' has been confirmed.',
                 '/account/orders/' . $orderId,
+                ['orderId' => $orderId],
+                'order-payment-confirmed:' . $orderId,
+            );
+            $sellerUsers = $this->db->select(
+                'SELECT DISTINCT sp.user_id
+                 FROM order_items oi INNER JOIN seller_profiles sp ON sp.id = oi.seller_id
+                 WHERE oi.order_id = :order_id ORDER BY sp.user_id ASC',
+                ['order_id' => $orderId],
+            );
+            foreach ($sellerUsers as $sellerUser) {
+                $sellerUserId = (int) $sellerUser['user_id'];
+                $this->notifications->notify(
+                    $sellerUserId,
+                    'payment',
+                    'Payment confirmed',
+                    'Payment for order ' . (string) $order['order_number'] . ' has been confirmed.',
+                    '/seller/orders',
+                    ['orderId' => $orderId],
+                    'order-payment-confirmed:' . $orderId . ':seller:' . $sellerUserId,
+                );
+            }
+            $this->notifications->notifyRole(
+                'admin',
+                'payment',
+                'Order payment confirmed',
+                'Payment for order ' . (string) $order['order_number'] . ' has been confirmed.',
+                '/admin/orders/' . $orderId,
+                'order-payment-confirmed:' . $orderId . ':admin',
+            );
+
+            $paidAmount = (string) ($payment['amount'] ?? $this->orders->totals($orderId)['grand_total'] ?? '0.00');
+            $currency = (string) ($payment['currency'] ?? $order['currency']);
+            $text = "Hello " . (string) $order['customer_name'] . ",\n\n"
+                . "Your payment for RAGIZE order " . (string) $order['order_number'] . " was successful.\n"
+                . "Reference: " . (string) ($event->providerReference ?? $payment['provider_reference'] ?? '-') . "\n"
+                . "Amount paid: {$paidAmount} {$currency}\n"
+                . "Payment method: " . (string) ($payment['payment_method'] ?? 'Available in your payment history') . "\n\n"
+                . "View your payment and order details in your RAGIZE account.";
+            $html = $this->mail->renderTransactionEmail(
+                'RAGIZE payment confirmed',
+                (string) $order['customer_name'],
+                'Your payment was successful.',
+                [
+                    'Order reference' => (string) $order['order_number'],
+                    'Payment reference' => (string) ($event->providerReference ?? $payment['provider_reference'] ?? '-'),
+                    'Amount paid' => "{$paidAmount} {$currency}",
+                    'Payment method' => (string) ($payment['payment_method'] ?? 'Unknown'),
+                ],
+                'View your payment and order details in your RAGIZE account.',
+            );
+            $this->emailNotifications->enqueue(
+                "payment.succeeded:{$payment['id']}",
+                'payment.confirmed',
+                (string) $order['customer_email'],
+                (string) $order['customer_name'],
+                'RAGIZE payment confirmed',
+                $text,
+                $html,
+                ['order_id' => $orderId, 'payment_id' => (int) $payment['id']],
             );
 
             $this->audit->record(null, 'payment.succeeded', 'payment', (int) $payment['id'], $request, ['order_id' => $orderId]);
@@ -244,6 +311,7 @@ final class PaymentService
         }
 
         $this->rewards->reversePurchase((int) $refund['user_id'], (int) $refund['order_id'], 'Refund completed');
+        $this->referralRewards->invalidateOrder((int) $refund['order_id'], 'Qualifying order was refunded.');
         $this->db->execute(
             "UPDATE refunds SET status = 'succeeded', processed_at = UTC_TIMESTAMP() WHERE id = :id",
             ['id' => (int) $refund['id']],
@@ -264,6 +332,7 @@ final class PaymentService
         }
 
         $this->db->execute("UPDATE refunds SET status = 'failed', processed_at = UTC_TIMESTAMP() WHERE id = :id", ['id' => (int) $refund['id']]);
+        $this->referralRewards->reevaluateAfterRefund((int) $refund['order_id']);
 
         return 'processed';
     }

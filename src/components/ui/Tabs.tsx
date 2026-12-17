@@ -49,7 +49,7 @@ export function Tabs({ items, value, onChange, className, panels }: TabsProps) {
                 disabled={item.disabled}
                 onClick={() => select(item.id)}
                 className={cn(
-                  'inline-flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-4 py-3 text-sm font-medium transition-colors',
+                  'inline-flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-3 py-3 text-sm font-medium transition-colors sm:px-4',
                   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/70 focus-visible:ring-offset-1',
                   selected
                     ? 'border-ink text-ink'

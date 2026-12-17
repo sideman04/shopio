@@ -49,12 +49,14 @@ const ROLE_TONES: Record<RoleCode, 'neutral' | 'info' | 'dark'> = {
   customer: 'neutral',
   seller: 'info',
   admin: 'dark',
+  super_admin: 'dark',
 }
 
 const ROLE_LABELS: Record<RoleCode, string> = {
   customer: 'Customer',
   seller: 'Seller',
   admin: 'Admin',
+  super_admin: 'Super Admin',
 }
 
 function downloadCsv(filename: string, rows: Array<Array<string | number>>) {
@@ -227,7 +229,7 @@ export default function AdminUsersPage() {
         }
       />
 
-      <section aria-label="User summary" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+      <section aria-label="User summary" className="grid grid-cols-2 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3 xl:grid-cols-5">
         <StatCard label="Total users" value={formatNumber(stats.total)} icon={<UsersIcon className="h-4 w-4" />} hint="all accounts" />
         <StatCard label="Active" value={formatNumber(stats.active)} icon={<Check className="h-4 w-4" />} hint="can sign in" />
         <StatCard label="Pending" value={formatNumber(stats.pending)} icon={<ShieldCheck className="h-4 w-4" />} hint="email unverified" />

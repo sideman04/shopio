@@ -16,7 +16,7 @@
 
 const IS_DEV = new URL(self.location.href).searchParams.get('dev') === '1'
 // Bump this when shipping changes that must invalidate installed PWA caches.
-const VERSION = IS_DEV ? 'ragize-dev' : 'ragize-v9'
+const VERSION = IS_DEV ? 'ragize-dev' : 'ragize-v10'
 
 const STATIC_CACHE = `${VERSION}-static`
 const RUNTIME_CACHE = `${VERSION}-runtime`

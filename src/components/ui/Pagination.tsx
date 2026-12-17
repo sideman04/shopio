@@ -64,7 +64,7 @@ export function Pagination({
           onClick={() => onPageChange(page - 1)}
           disabled={page <= 1}
           aria-label={t('common.pagination.previousPage')}
-          className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-ink-200 text-ink transition hover:border-ink-400 hover:bg-ink-50 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-ink-200 disabled:hover:bg-transparent"
+          className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-ink-200 text-ink transition hover:border-ink-400 hover:bg-ink-50 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-ink-200 disabled:hover:bg-transparent sm:h-9 sm:w-9"
         >
           <ChevronLeft className="h-4 w-4" />
         </button>
@@ -81,7 +81,8 @@ export function Pagination({
                   aria-current={item === page ? 'page' : undefined}
                   aria-label={t('common.pagination.page', { page: item })}
                   className={cn(
-                    'inline-flex h-9 min-w-9 items-center justify-center rounded-lg px-2 text-sm font-medium transition',
+                    'inline-flex h-10 min-w-10 items-center justify-center rounded-lg px-2 text-sm font-medium transition sm:h-9 sm:min-w-9',
+                    item !== page && 'hidden min-[430px]:inline-flex',
                     item === page
                       ? 'bg-ink text-white'
                       : 'border border-ink-200 text-ink hover:border-ink-400 hover:bg-ink-50',

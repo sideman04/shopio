@@ -37,13 +37,14 @@ export function PageHeader({
   }
 
   return (
-    <div className={cn('flex flex-wrap items-end justify-between gap-4', className)}>
-      <div className="min-w-0">
+    <div className={cn('flex flex-wrap items-end justify-between gap-3 sm:gap-4', className)}>
+      <div className="min-w-0 flex-1">
         {breadcrumbs && <div className="mb-2">{breadcrumbs}</div>}
-        <h1 className="truncate text-xl font-bold tracking-tight sm:text-2xl">{title}</h1>
-        {description && <p className="mt-1 text-sm text-ink-500">{description}</p>}
+        <h1 className="text-xl font-bold tracking-tight sm:text-2xl">{title}</h1>
+        {description && <p className="mt-1 max-w-2xl text-sm text-ink-500">{description}</p>}
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+      {/* Actions wrap below the title on phones instead of squeezing it. */}
+      {actions && <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:shrink-0">{actions}</div>}
     </div>
   )
 }

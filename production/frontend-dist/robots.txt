@@ -2,22 +2,6 @@ User-agent: *
 Allow: /
 Allow: /seller/register
 
-Disallow: /login
-Disallow: /register
-Disallow: /verify-email
-Disallow: /email-verified
-Disallow: /seller/verify-email
-Disallow: /forgot-password
-Disallow: /reset-password
-Disallow: /account
-Disallow: /admin
-Disallow: /seller
-Disallow: /cart
-Disallow: /checkout
-Disallow: /wishlist
-Disallow: /order-confirmation/
-Disallow: /search
-
 Disallow: /api/v1/auth/
 Disallow: /api/v1/admin/
 Disallow: /api/v1/customers/

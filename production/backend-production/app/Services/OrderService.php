@@ -55,6 +55,8 @@ final class OrderService
         private readonly AuditService $audit,
         private readonly SettingsRepository $settings,
         private readonly RewardsService $rewards,
+        private readonly ReferralRewardsService $referralRewards,
+        private readonly NotificationService $notifications,
     ) {
     }
 
@@ -168,7 +170,7 @@ final class OrderService
 
     public function cancelByCustomer(AuthenticatedUser $auth, int $orderId, ?string $reason, Request $request): array
     {
-        return $this->db->transaction(function () use ($auth, $orderId, $reason, $request): array {
+        $result = $this->db->transaction(function () use ($auth, $orderId, $reason, $request): array {
             $order = $this->orders->lockById($orderId);
             if ($order === null || (int) $order['user_id'] !== $auth->id) {
                 throw new NotFoundException('The requested order does not exist.');
@@ -180,11 +182,23 @@ final class OrderService
             $this->orders->markCancelled($orderId);
             $this->orders->addHistory($orderId, $auth->id, (string) $order['status'], 'cancelled', $reason);
             $this->rewards->reversePurchase($auth->id, $orderId, 'Order cancelled');
+            $this->referralRewards->invalidateOrder($orderId, 'Qualifying order was cancelled.');
 
             $this->audit->record($auth, 'order.cancelled', 'order', $orderId, $request, ['reason' => $reason]);
 
             return $this->present($this->orders->findById($orderId) ?? $order);
         });
+        $this->notifyOrderStatus($orderId, 'cancelled');
+        $this->notifyOrderSellers($orderId, 'Order cancelled', 'Order ' . (string) ($result['orderNumber'] ?? $orderId) . ' was cancelled by the customer.');
+        $this->notifications->notifyRole(
+            'admin',
+            'order',
+            'Order cancelled',
+            'Order ' . (string) ($result['orderNumber'] ?? $orderId) . ' was cancelled by the customer.',
+            '/admin/orders/' . $orderId,
+            'order-cancelled:' . $orderId . ':admin',
+        );
+        return $result;
     }
 
     /**
@@ -192,7 +206,7 @@ final class OrderService
      */
     public function updateStatusByAdmin(AuthenticatedUser $auth, int $orderId, array $data, Request $request): array
     {
-        return $this->db->transaction(function () use ($auth, $orderId, $data, $request): array {
+        $result = $this->db->transaction(function () use ($auth, $orderId, $data, $request): array {
             $order = $this->orders->lockById($orderId);
             if ($order === null) {
                 throw new NotFoundException('The requested order does not exist.');
@@ -219,8 +233,13 @@ final class OrderService
                 } elseif ($target === 'cancelled') {
                     $this->orders->markCancelled($orderId);
                     $this->rewards->reversePurchase((int) $order['user_id'], $orderId, 'Order cancelled by administration');
+                    $this->referralRewards->invalidateOrder($orderId, 'Qualifying order was cancelled by administration.');
                 } else {
                     $this->orders->setStatus($orderId, $target);
+                }
+
+                if ($target !== 'cancelled') {
+                    $this->referralRewards->qualifyFromOrder((int) $order['user_id'], $orderId);
                 }
 
                 $this->orders->addHistory($orderId, $auth->id, (string) $order['status'], $target, $data['note'] ?? null);
@@ -252,6 +271,13 @@ final class OrderService
 
             return $this->present($this->orders->findById($orderId) ?? $order);
         });
+        if (isset($data['status'])) {
+            $this->notifyOrderStatus($orderId, (string) $data['status']);
+        }
+        if (($data['payment_status'] ?? null) === 'paid') {
+            $this->notifyOrderPaymentConfirmed($orderId);
+        }
+        return $result;
     }
 
     /**
@@ -263,7 +289,7 @@ final class OrderService
     {
         $sellerId = $this->sellerId($auth);
 
-        return $this->db->transaction(function () use ($auth, $orderId, $itemId, $sellerId, $data, $request): array {
+        $result = $this->db->transaction(function () use ($auth, $orderId, $itemId, $sellerId, $data, $request): array {
             $order = $this->orders->findForSeller($orderId, $sellerId);
             if ($order === null) {
                 throw new NotFoundException('The requested order does not exist.');
@@ -288,6 +314,8 @@ final class OrderService
 
             return $this->present($this->orders->findById($orderId) ?? $order, items: $this->orders->itemsForSeller($orderId, $sellerId));
         });
+        $this->notifyOrderItemStatus($orderId, $itemId, (string) $data['status']);
+        return $result;
     }
 
     /**
@@ -323,7 +351,7 @@ final class OrderService
         array $data,
         Request $request,
     ): array {
-        return $this->db->transaction(function () use ($auth, $orderId, $itemId, $data, $request): array {
+        $result = $this->db->transaction(function () use ($auth, $orderId, $itemId, $data, $request): array {
             $order = $this->orders->lockById($orderId);
             if ($order === null) {
                 throw new NotFoundException('The requested order does not exist.');
@@ -352,6 +380,8 @@ final class OrderService
 
             return $this->present($updated);
         });
+        $this->notifyOrderItemStatus($orderId, $itemId, (string) $data['status']);
+        return $result;
     }
 
     public function sellerId(AuthenticatedUser $auth): int
@@ -430,6 +460,93 @@ final class OrderService
             $this->orders->setStatus($orderId, $shipped === $total ? 'shipped' : 'partially_shipped');
         } else {
             $this->orders->setFulfillmentStatus($orderId, $lastStatus === 'processing' ? 'partial' : 'unfulfilled');
+        }
+
+        $userId = $this->db->scalar('SELECT user_id FROM orders WHERE id=:order_id', ['order_id' => $orderId]);
+        if ($userId !== null) {
+            $this->referralRewards->qualifyFromOrder((int) $userId, $orderId);
+        }
+    }
+
+    private function notifyOrderStatus(int $orderId, string $status): void
+    {
+        $order = $this->orders->findById($orderId);
+        if ($order === null) {
+            return;
+        }
+        $labels = [
+            'confirmed' => 'Order confirmed',
+            'processing' => 'Order processing',
+            'shipped' => 'Order shipped',
+            'partially_shipped' => 'Order partially shipped',
+            'delivered' => 'Order delivered',
+            'cancelled' => 'Order cancelled',
+        ];
+        $title = $labels[$status] ?? 'Order updated';
+        $this->notifications->notify(
+            (int) $order['user_id'],
+            'order',
+            $title,
+            'Order ' . (string) $order['order_number'] . ' is now ' . str_replace('_', ' ', $status) . '.',
+            '/account/orders/' . $orderId,
+            ['orderId' => $orderId, 'status' => $status],
+            'order-status:' . $orderId . ':' . $status,
+        );
+    }
+
+    private function notifyOrderPaymentConfirmed(int $orderId): void
+    {
+        $order = $this->orders->findById($orderId);
+        if ($order === null) {
+            return;
+        }
+        $this->notifications->notify(
+            (int) $order['user_id'],
+            'payment',
+            'Payment confirmed',
+            'Payment for order ' . (string) $order['order_number'] . ' has been confirmed.',
+            '/account/orders/' . $orderId,
+            ['orderId' => $orderId],
+            'order-payment-confirmed:' . $orderId,
+        );
+    }
+
+    private function notifyOrderItemStatus(int $orderId, int $itemId, string $status): void
+    {
+        $order = $this->orders->findById($orderId);
+        if ($order === null) {
+            return;
+        }
+        $this->notifications->notify(
+            (int) $order['user_id'],
+            'order',
+            'Order ' . str_replace('_', ' ', $status),
+            'An item in order ' . (string) $order['order_number'] . ' is now ' . str_replace('_', ' ', $status) . '.',
+            '/account/orders/' . $orderId,
+            ['orderId' => $orderId, 'orderItemId' => $itemId, 'status' => $status],
+            'order-item-status:' . $itemId . ':' . $status,
+        );
+    }
+
+    private function notifyOrderSellers(int $orderId, string $title, string $message): void
+    {
+        $sellerUsers = $this->db->select(
+            'SELECT DISTINCT sp.user_id
+             FROM order_items oi INNER JOIN seller_profiles sp ON sp.id = oi.seller_id
+             WHERE oi.order_id = :order_id ORDER BY sp.user_id ASC',
+            ['order_id' => $orderId],
+        );
+        foreach ($sellerUsers as $sellerUser) {
+            $userId = (int) $sellerUser['user_id'];
+            $this->notifications->notify(
+                $userId,
+                'order',
+                $title,
+                $message,
+                '/seller/orders',
+                ['orderId' => $orderId],
+                'order-cancelled:' . $orderId . ':seller:' . $userId,
+            );
         }
     }
 }

@@ -57,6 +57,18 @@ final class MailServiceTest extends TestCase
         self::assertStringContainsString('&lt;img src=x onerror=alert(1)&gt;', $mailer->message['html']);
     }
 
+    public function test_welcome_email_is_branded_and_escaped(): void
+    {
+        $mailer = new RecordingMailer();
+        $service = new MailService($mailer);
+
+        self::assertTrue($service->sendWelcome('customer@example.com', '<b>Amina</b>'));
+        self::assertSame('Welcome to RAGIZE', $mailer->message['subject']);
+        self::assertStringContainsString('https://ragize.example/login', $mailer->message['body']);
+        self::assertStringContainsString('&lt;b&gt;Amina&lt;/b&gt;', $mailer->message['html']);
+        self::assertStringNotContainsString('<b>Amina</b>', $mailer->message['html']);
+    }
+
     public function test_password_reset_email_has_single_use_link_and_plain_text_fallback(): void
     {
         $mailer = new RecordingMailer();

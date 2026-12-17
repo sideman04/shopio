@@ -1,13 +1,16 @@
 import { Link } from 'react-router-dom'
 import { Cookie } from 'lucide-react'
 import { useCookieConsent } from '@/context/CookieConsentContext'
+import { useOnboardingStore } from '@/context/onboardingStore'
 
 export function CookieConsentBanner() {
-  const { consent, preferencesOpen, saveError, openPreferences, acceptAll, rejectOptional } = useCookieConsent()
-  if (consent || preferencesOpen) return null
+  const { saveError, openPreferences, acceptAll, rejectOptional } = useCookieConsent()
+  const activeModal = useOnboardingStore((state) => state.activeModal)
+  if (activeModal !== 'cookie') return null
 
   return (
     <section
+      data-nosnippet
       role="dialog"
       aria-modal="false"
       aria-labelledby="cookie-consent-title"

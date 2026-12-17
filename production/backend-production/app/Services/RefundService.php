@@ -33,6 +33,8 @@ final class RefundService
         private readonly OrderRepository $orders,
         private readonly GatewayRegistry $gateways,
         private readonly AuditService $audit,
+        private readonly ReferralRewardsService $referralRewards,
+        private readonly NotificationService $notifications,
     ) {
     }
 
@@ -61,6 +63,7 @@ final class RefundService
 
         $refundId = $this->createWithinLimit($orderId, (int) $payment['id'], $auth->id, $amount, (string) $data['reason']);
         $this->audit->record($auth, 'refund.requested', 'refund', $refundId, $request, ['order_id' => $orderId]);
+        $this->notifyRefundRequested($refundId, $order);
 
         return Presenter::refund($this->refunds->findById($refundId) ?? []);
     }
@@ -95,6 +98,7 @@ final class RefundService
 
         $refundId = $this->createWithinLimit($orderId, (int) $payment['id'], $auth->id, $amount, (string) $data['reason']);
         $this->audit->record($auth, 'refund.created_by_admin', 'refund', $refundId, $request, ['order_id' => $orderId]);
+        $this->notifyRefundRequested($refundId, $order);
 
         return Presenter::refund($this->refunds->findById($refundId) ?? []);
     }
@@ -120,6 +124,9 @@ final class RefundService
                 // Intermediate/failed decisions are bookkeeping only. Money is
                 // moved exactly once, by the explicit 'succeeded' decision.
                 $this->refunds->updateStatus($refundId, $decision, $auth->id);
+                if (in_array($decision, ['rejected', 'failed'], true)) {
+                    $this->referralRewards->reevaluateAfterRefund((int) $refund['order_id']);
+                }
                 $this->audit->record($auth, 'refund.' . $decision, 'refund', $refundId, $request, ['note' => $data['note'] ?? null]);
 
                 return $this->refunds->findById($refundId) ?? $refund;
@@ -141,12 +148,29 @@ final class RefundService
 
             $this->refunds->updateStatus($refundId, 'succeeded', $auth->id, $result->providerReference);
             $this->reconcileOrderRefundState((int) $refund['order_id']);
+            $this->referralRewards->invalidateOrder((int) $refund['order_id'], 'Qualifying order was refunded.');
             $this->audit->record($auth, 'refund.succeeded', 'refund', $refundId, $request, ['note' => $data['note'] ?? null]);
 
             return $this->refunds->findById($refundId) ?? $refund;
         });
 
         $this->audit->record($auth, 'refund.decided', 'refund', $refundId, $request, ['status' => $decision]);
+        $order = $this->orders->findById((int) $refund['order_id']);
+        if ($order !== null) {
+            $title = $decision === 'succeeded' ? 'Refund processed' : 'Refund status updated';
+            $message = $decision === 'succeeded'
+                ? 'Your refund for order ' . (string) $order['order_number'] . ' has been processed.'
+                : 'Your refund request for order ' . (string) $order['order_number'] . ' is now ' . $decision . '.';
+            $this->notifications->notify(
+                (int) $order['user_id'],
+                'refund',
+                $title,
+                $message,
+                '/account/orders/' . (int) $order['id'],
+                ['refundId' => $refundId, 'status' => $decision],
+                'refund-status:' . $refundId . ':' . $decision,
+            );
+        }
 
         return Presenter::refund($refund);
     }
@@ -186,6 +210,7 @@ final class RefundService
     private function createWithinLimit(int $orderId, int $paymentId, ?int $requestedBy, string $amount, string $reason): int
     {
         return $this->db->transaction(function () use ($orderId, $paymentId, $requestedBy, $amount, $reason): int {
+            $this->db->selectOne('SELECT id FROM orders WHERE id=:order_id FOR UPDATE', ['order_id' => $orderId]);
             $payment = $this->payments->lockById($paymentId);
             if ($payment === null || $payment['status'] !== 'succeeded') {
                 throw new ConflictException('The associated payment is not in a refundable state.');
@@ -216,6 +241,52 @@ final class RefundService
 
         if ($fullyRefunded) {
             $this->orders->setStatus($orderId, 'refunded');
+        }
+    }
+
+    /** @param array<string,mixed> $order */
+    private function notifyRefundRequested(int $refundId, array $order): void
+    {
+        $orderId = (int) $order['id'];
+        $orderNumber = (string) $order['order_number'];
+        $customerId = (int) $order['user_id'];
+        $this->notifications->notify(
+            $customerId,
+            'refund',
+            'Refund request submitted',
+            'Your refund request for order ' . $orderNumber . ' was submitted for review.',
+            '/account/orders/' . $orderId,
+            ['refundId' => $refundId, 'orderId' => $orderId],
+            'refund-requested:' . $refundId . ':customer:' . $customerId,
+        );
+        $this->notifications->notifyRole(
+            'admin',
+            'refund',
+            'New refund request',
+            'A refund request was submitted for order ' . $orderNumber . '.',
+            '/admin/refunds',
+            'refund-requested:' . $refundId . ':admin',
+        );
+
+        $sellers = $this->db->select(
+            'SELECT DISTINCT sp.user_id
+             FROM order_items oi
+             INNER JOIN seller_profiles sp ON sp.id = oi.seller_id
+             WHERE oi.order_id = :order_id
+             ORDER BY sp.user_id ASC',
+            ['order_id' => $orderId],
+        );
+        foreach ($sellers as $seller) {
+            $sellerUserId = (int) $seller['user_id'];
+            $this->notifications->notify(
+                $sellerUserId,
+                'refund',
+                'Refund request received',
+                'A refund request was submitted for order ' . $orderNumber . '.',
+                '/seller/orders',
+                ['refundId' => $refundId, 'orderId' => $orderId],
+                'refund-requested:' . $refundId . ':seller:' . $sellerUserId,
+            );
         }
     }
 }

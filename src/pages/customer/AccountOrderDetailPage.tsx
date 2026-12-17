@@ -46,7 +46,7 @@ export default function AccountOrderDetailPage() {
 
   const [cancelOpen, setCancelOpen] = useState(false)
   const [cancelling, setCancelling] = useState(false)
-  const [documentOpen, setDocumentOpen] = useState<'invoice' | 'packing' | null>(null)
+  const [documentOpen, setDocumentOpen] = useState<'invoice' | 'receipt' | 'packing' | null>(null)
 
   const notFound = (
     <EmptyState
@@ -143,6 +143,11 @@ export default function AccountOrderDetailPage() {
             <Button variant="outline" onClick={() => setDocumentOpen('packing')}>
               <Package className="h-4 w-4" /> Packing slip
             </Button>
+            {(order.paymentStatus === 'paid' || order.paymentStatus === 'partially_refunded') && (
+              <Button variant="outline" onClick={() => setDocumentOpen('receipt')}>
+                <Download className="h-4 w-4" /> Payment receipt
+              </Button>
+            )}
             {canCancel && (
               <Button variant="danger" onClick={() => setCancelOpen(true)}>
                 <XCircle className="h-4 w-4" /> Cancel order
@@ -154,9 +159,21 @@ export default function AccountOrderDetailPage() {
 
       <DocumentPreview
         open={documentOpen !== null}
-        title={documentOpen === 'packing' ? 'Packing slip preview' : 'Tax invoice preview'}
-        path={documentOpen === 'packing' ? `/orders/${order.id}/packing-slip` : `/orders/${order.id}/invoice`}
-        filename={`ragize-${documentOpen === 'packing' ? 'packing-slip' : 'invoice'}-${order.orderNumber}.pdf`}
+        title={
+          documentOpen === 'packing'
+            ? 'Packing slip preview'
+            : documentOpen === 'receipt'
+              ? 'Payment receipt preview'
+              : 'Invoice preview'
+        }
+        path={
+          documentOpen === 'packing'
+            ? `/orders/${order.id}/packing-slip`
+            : documentOpen === 'receipt'
+              ? `/orders/${order.id}/receipt`
+              : `/orders/${order.id}/invoice`
+        }
+        filename={`ragize-${documentOpen ?? 'invoice'}-${order.orderNumber}.pdf`}
         onClose={() => setDocumentOpen(null)}
       />
 

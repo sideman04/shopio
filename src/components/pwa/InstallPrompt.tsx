@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { Download, Lock, Share, X } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { useInstallStore } from '@/context/installStore'
+import { useOnboardingStore } from '@/context/onboardingStore'
 
 /**
  * Small, dismissible install banner.
@@ -19,12 +20,25 @@ export function InstallPrompt() {
   const init = useInstallStore((s) => s.init)
   const dismiss = useInstallStore((s) => s.dismiss)
   const install = useInstallStore((s) => s.install)
+  const activeModal = useOnboardingStore((s) => s.activeModal)
+  const dismissOnboarding = useOnboardingStore((s) => s.dismissPwa)
 
   useEffect(() => {
     init()
   }, [init])
 
-  if (!initialized || !visible) return null
+  useEffect(() => {
+    if (activeModal === 'pwa') {
+      useInstallStore.getState().show()
+    }
+  }, [activeModal])
+
+  if (!initialized || !visible || activeModal !== 'pwa') return null
+
+  const dismissPrompt = () => {
+    dismiss()
+    dismissOnboarding()
+  }
 
   const description = !isSecure ? (
     <>
@@ -70,16 +84,23 @@ export function InstallPrompt() {
           <div className="mt-3 flex items-center gap-2">
             {useNativePrompt ? (
               <>
-                <Button size="sm" onClick={() => void install()}>
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    void install().then((outcome) => {
+                      if (outcome !== 'unavailable') dismissOnboarding()
+                    })
+                  }}
+                >
                   <Download className="h-3.5 w-3.5" aria-hidden="true" />
                   Install app
                 </Button>
-                <Button size="sm" variant="ghost" onClick={dismiss}>
+                <Button size="sm" variant="ghost" onClick={dismissPrompt}>
                   Not now
                 </Button>
               </>
             ) : (
-              <Button size="sm" variant="secondary" onClick={dismiss}>
+              <Button size="sm" variant="secondary" onClick={dismissPrompt}>
                 Got it
               </Button>
             )}
@@ -88,7 +109,7 @@ export function InstallPrompt() {
 
         <button
           type="button"
-          onClick={dismiss}
+          onClick={dismissPrompt}
           aria-label="Dismiss install prompt"
           className="absolute right-2 top-2 rounded p-1.5 text-ink-400 transition hover:bg-ink-100 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/70"
         >

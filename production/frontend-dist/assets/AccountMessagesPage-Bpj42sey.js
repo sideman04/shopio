@@ -1,0 +1,1 @@
+import{j as o}from"./index-CQKJKzP-.js";import{C as t}from"./ConversationInbox-16ZzQEZ0.js";import"./PageHeader-DIHKYT_-.js";import"./marketplaceService-BFTt-Syh.js";function n(){return o.jsx(t,{scope:"customer"})}export{n as default};
