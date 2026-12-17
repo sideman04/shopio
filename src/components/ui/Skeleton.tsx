@@ -30,6 +30,7 @@ export function ProductCardSkeleton({ className }: { className?: string }) {
         <Skeleton className="absolute right-2.5 top-2.5 h-9 w-9 rounded-full" />
       </div>
       <div className="mt-3 flex flex-1 flex-col">
+        <Skeleton className="mb-2 h-3 w-24" />
         <div className="min-h-10 space-y-1.5">
           <Skeleton className="h-3.5 w-[88%]" />
           <Skeleton className="h-3.5 w-[62%]" />

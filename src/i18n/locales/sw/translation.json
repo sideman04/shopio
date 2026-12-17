@@ -410,6 +410,7 @@
     "returnsPolicy": "Sera ya kurudisha bidhaa",
     "viewDeliveryReturns": "Tazama maelezo ya usafirishaji na kurudisha bidhaa",
     "soldBy": "Inauzwa na",
+    "viewSellerProfile": "Tazama wasifu wa muuzaji {{name}}",
     "visitStore": "Tembelea duka",
     "limitedOfflineTitle": "Mwonekano mdogo nje ya mtandao",
     "limitedOfflineDescription": "Ungana tena na mtandao ili kupakia chaguo zilizopo na stoo kamili kabla ya kuongeza bidhaa hii kwenye kikapu chako.",

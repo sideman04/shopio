@@ -1,1 +1,0 @@
-import{e as a}from"./index-CQKJKzP-.js";async function t(){return(await a.get("/super-admin/overview")).data}async function r(){return(await a.get("/super-admin/database")).data}async function o(e={}){return(await a.get("/super-admin/logs",{query:e})).data}export{r as a,o as b,t as f};

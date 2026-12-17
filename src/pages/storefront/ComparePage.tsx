@@ -1,9 +1,11 @@
-import { ArrowRight, Check, Package, Scale, Star, Trash2, X } from 'lucide-react'
+import { ArrowRight, Check, Package, Scale, Star, Trash2, X, type LucideIcon } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { Breadcrumbs } from '@/components/ui/Breadcrumbs'
 import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { SmartImage } from '@/components/ui/SmartImage'
+import { sellerProfileHref } from '@/components/products/SellerLink'
 import { useCompareStore } from '@/context/compareStore'
 import { formatCurrency } from '@/lib/utils'
 import type { Product } from '@/types'
@@ -26,7 +28,7 @@ function ProductSpecs({ product }: { product: Product }) {
     : (product.availableStock ?? 0)
   const condition = t(`compare.conditionValues.${product.conditionType}`)
 
-  const specs = [
+  const specs: Array<{ label: string; value: string; icon?: LucideIcon; positive?: boolean; href?: string }> = [
     { label: t('compare.brand'), value: product.brand || t('compare.notSpecified') },
     { label: t('compare.rating'), value: `${product.rating.toFixed(1)} · ${t('compare.reviews', { count: product.reviewCount })}`, icon: Star },
     {
@@ -35,19 +37,29 @@ function ProductSpecs({ product }: { product: Product }) {
       icon: stock > 0 ? Check : X,
       positive: stock > 0,
     },
-    { label: t('compare.seller'), value: product.sellerName || t('compare.notSpecified') },
+    { label: t('compare.seller'), value: product.sellerName || t('compare.notSpecified'), href: sellerProfileHref(product) },
     { label: t('compare.category'), value: product.categoryName || t('compare.notSpecified') },
     { label: t('compare.condition'), value: condition },
   ]
 
   return (
     <>
-      {specs.map(({ label, value, icon: Icon, positive }) => (
+      {specs.map(({ label, value, icon: Icon, positive, href }) => (
         <div key={label} className="flex min-w-0 items-center justify-between gap-3 border-t border-ink-100 py-3">
           <span className="shrink-0 text-xs text-ink-500 sm:text-sm">{label}</span>
           <span className={`flex min-w-0 items-center gap-1.5 text-right text-xs font-medium sm:text-sm ${positive === undefined ? 'text-ink-800' : positive ? 'text-emerald-700' : 'text-ink-500'}`}>
             {Icon && <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
-            <span className="truncate">{value}</span>
+            {href ? (
+              <Link
+                to={href}
+                aria-label={t('product.viewSellerProfile', { name: value })}
+                className="truncate rounded-sm hover:text-ink hover:underline hover:underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/70"
+              >
+                {value}
+              </Link>
+            ) : (
+              <span className="truncate">{value}</span>
+            )}
           </span>
         </div>
       ))}
@@ -206,7 +218,17 @@ export default function ComparePage() {
                       <div className="flex items-center px-4 py-3 text-sm font-medium text-ink-600">{t(`compare.${spec.key}`)}</div>
                       {products.map((product) => (
                         <div key={product.id} className="min-w-0 border-l border-ink-100 px-4 py-3 text-sm text-ink-800">
-                          {spec.getValue(product)}
+                          {spec.key === 'seller' && sellerProfileHref(product) ? (
+                            <Link
+                              to={sellerProfileHref(product)!}
+                              aria-label={t('product.viewSellerProfile', { name: product.sellerName ?? '' })}
+                              className="rounded-sm font-medium text-ink hover:underline hover:underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/70"
+                            >
+                              {spec.getValue(product)}
+                            </Link>
+                          ) : (
+                            spec.getValue(product)
+                          )}
                         </div>
                       ))}
                     </div>
