@@ -38,6 +38,7 @@ jobs:
         env:
           VITE_LOCAL_DEMO: 'false'
           VITE_API_BASE_URL: '/api/v1'
+          VITE_CSRF_COOKIE_NAME: 'ragize_staging_csrf'
           SKIP_PRODUCTION_SYNC: 'true'
         run: npm run build
 
