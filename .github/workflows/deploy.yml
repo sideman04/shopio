@@ -1,0 +1,179 @@
+
+name: Deploy Ragize to Netfasta
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ragize-production-deployment
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Build and Deploy Ragize
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: TypeScript validation
+        run: npm run typecheck
+
+      - name: Build production frontend
+        run: npm run build
+
+      - name: Verify build outputs
+        run: |
+          test -f dist/index.html
+          test -f production/frontend-dist/index.html
+          test -f production/backend-production/public/index.php
+
+      - name: Configure SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.CPANEL_SSH_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.CPANEL_KNOWN_HOSTS }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+
+      - name: Test Netfasta SSH connection
+        env:
+          HOST: ${{ secrets.CPANEL_HOST }}
+          PORT: ${{ secrets.CPANEL_PORT }}
+          USER: ${{ secrets.CPANEL_USER }}
+        run: |
+          ssh -i ~/.ssh/id_ed25519 \
+            -p "$PORT" \
+            -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes \
+            "$USER@$HOST" \
+            "test -d /home/ragizeco/public_html && test -d /home/ragizeco/ragize_backend"
+
+      - name: Create production backup
+        env:
+          HOST: ${{ secrets.CPANEL_HOST }}
+          PORT: ${{ secrets.CPANEL_PORT }}
+          USER: ${{ secrets.CPANEL_USER }}
+        run: |
+          ssh -i ~/.ssh/id_ed25519 \
+            -p "$PORT" \
+            -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes \
+            "$USER@$HOST" 'bash -s' <<'REMOTE'
+          set -e
+
+          STAMP=$(date -u +%Y%m%d-%H%M%S)
+          BACKUP="$HOME/deploy_backups/$STAMP"
+
+          mkdir -p "$BACKUP"
+
+          tar -czf "$BACKUP/frontend.tar.gz" \
+            -C "$HOME/public_html" \
+            --exclude='./api' \
+            --exclude='./.env' \
+            --exclude='./.htaccess' \
+            --exclude='./php.ini' \
+            --exclude='./.user.ini' \
+            --exclude='./.well-known' \
+            --exclude='./New Folder' \
+            --exclude='./New Folder.zip' \
+            .
+
+          tar -czf "$BACKUP/backend.tar.gz" \
+            -C "$HOME/ragize_backend" \
+            --exclude='./.env' \
+            --exclude='./.htaccess' \
+            --exclude='./.user.ini' \
+            --exclude='./storage' \
+            --exclude='./vendor' \
+            --exclude='./Backup' \
+            --exclude='./public/.htaccess' \
+            --exclude='./public/.user.ini' \
+            .
+
+          echo "Backup completed: $BACKUP"
+          REMOTE
+
+      - name: Deploy frontend
+        env:
+          HOST: ${{ secrets.CPANEL_HOST }}
+          PORT: ${{ secrets.CPANEL_PORT }}
+          USER: ${{ secrets.CPANEL_USER }}
+        run: |
+          rsync -az \
+            -e "ssh -i ~/.ssh/id_ed25519 -p $PORT -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes" \
+            --exclude='/api/' \
+            --exclude='/.env' \
+            --exclude='/.htaccess' \
+            --exclude='/php.ini' \
+            --exclude='/.user.ini' \
+            --exclude='/.well-known/' \
+            --exclude='/New Folder/' \
+            --exclude='/New Folder.zip' \
+            dist/ \
+            "$USER@$HOST:/home/ragizeco/public_html/"
+
+      - name: Deploy backend
+        env:
+          HOST: ${{ secrets.CPANEL_HOST }}
+          PORT: ${{ secrets.CPANEL_PORT }}
+          USER: ${{ secrets.CPANEL_USER }}
+        run: |
+          rsync -az \
+            -e "ssh -i ~/.ssh/id_ed25519 -p $PORT -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes" \
+            --exclude='/.env' \
+            --exclude='/.htaccess' \
+            --exclude='/.user.ini' \
+            --exclude='/storage/' \
+            --exclude='/vendor/' \
+            --exclude='/Backup/' \
+            --exclude='/.phpunit.cache/' \
+            --exclude='/tests/' \
+            --exclude='/docs/' \
+            --exclude='/public/.htaccess' \
+            --exclude='/public/.user.ini' \
+            production/backend-production/ \
+            "$USER@$HOST:/home/ragizeco/ragize_backend/"
+
+      - name: Verify production deployment
+        env:
+          HOST: ${{ secrets.CPANEL_HOST }}
+          PORT: ${{ secrets.CPANEL_PORT }}
+          USER: ${{ secrets.CPANEL_USER }}
+        run: |
+          ssh -i ~/.ssh/id_ed25519 \
+            -p "$PORT" \
+            -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes \
+            "$USER@$HOST" '
+              set -e
+              test -f /home/ragizeco/public_html/index.html
+              test -f /home/ragizeco/public_html/api/index.php
+              test -f /home/ragizeco/ragize_backend/public/index.php
+              test -f /home/ragizeco/ragize_backend/vendor/autoload.php
+              test -f /home/ragizeco/ragize_backend/.env
+              test -d /home/ragizeco/ragize_backend/storage
+              echo "RAGIZE DEPLOYMENT VERIFICATION PASSED"
+            '
