@@ -118,8 +118,12 @@ export function ProductCard({
         </Link>
         <div className="flex min-w-0 flex-1 flex-col">
           <p className="text-xs text-ink-500">{product.categoryName}</p>
-          {showSeller && <SellerLink product={product} className="mt-1" />}
-          <h3 className="mt-0.5 line-clamp-2 text-sm font-medium text-ink">
+          {showSeller && (
+            <div className="mt-1.5 flex h-8 items-center">
+              <SellerLink product={product} />
+            </div>
+          )}
+          <h3 className="mt-1 line-clamp-2 text-sm font-medium text-ink">
             <Link to={href} className="hover:underline">
               {product.name}
             </Link>
@@ -239,7 +243,11 @@ export function ProductCard({
       </div>
 
       <div className="mt-3 flex flex-1 flex-col">
-        {showSeller && <SellerLink product={product} className="mb-1" />}
+        {showSeller && (
+          <div className="mb-2.5 flex h-8 items-center">
+            <SellerLink product={product} />
+          </div>
+        )}
         <h3 className={cn('min-h-10 font-medium text-ink', layout === 'compact' ? 'line-clamp-2 text-sm' : 'line-clamp-2 text-sm sm:text-[15px]')}>
           <Link to={href} className="transition-colors hover:text-ink-600">
             {product.name}

@@ -53,7 +53,7 @@ export function ProductGrid({
   if (loading && products.length === 0) {
     return (
       <div aria-busy="true">
-        {showSkeleton && <ProductGridSkeleton count={skeletonCount} columns={columns} className={className} />}
+        {showSkeleton && <ProductGridSkeleton count={skeletonCount} columns={columns} className={className} showSeller={showSeller} />}
         <span className="sr-only" role="status">{t('common.labels.loadingProducts')}</span>
       </div>
     )

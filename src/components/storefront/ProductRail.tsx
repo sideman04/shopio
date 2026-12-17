@@ -84,7 +84,7 @@ export function ProductRail({
           {showSkeleton && (
             <>
               {Array.from({ length: 4 }).map((_, i) => (
-                <ProductCardSkeleton key={i} />
+                <ProductCardSkeleton key={i} showSeller={showSeller} />
               ))}
             </>
           )}
