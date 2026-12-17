@@ -314,6 +314,7 @@ export default function StorePage() {
               <ProductGrid
                 products={products}
                 loading={loading}
+                showSeller={false}
                 emptyTitle={t('store.emptyTitle')}
                 emptyDescription={t('store.emptyDescription')}
                 emptyAction={{ label: t('store.browseAll'), to: '/shop' }}

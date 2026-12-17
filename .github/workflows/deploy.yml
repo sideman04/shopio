@@ -2,9 +2,6 @@
 name: Deploy Ragize to Netfasta
 
 on:
-  push:
-    branches:
-      - main
   workflow_dispatch:
 
 permissions:
@@ -18,6 +15,7 @@ jobs:
   deploy:
     name: Build and Deploy Ragize
     runs-on: ubuntu-latest
+    environment: production
 
     steps:
       - name: Checkout repository
@@ -152,6 +150,7 @@ jobs:
             --exclude='/storage/' \
             --exclude='/vendor/' \
             --exclude='/Backup/' \
+            --exclude='/database/' \
             --exclude='/.phpunit.cache/' \
             --exclude='/tests/' \
             --exclude='/docs/' \

@@ -19,6 +19,7 @@ interface ProductGridProps {
   emptyAction?: { label: string; to?: string; onClick?: () => void }
   skeletonCount?: number
   imageLoading?: 'eager' | 'lazy'
+  /** Show the linked seller name on each card. Defaults to true. */
   showSeller?: boolean
 }
 
@@ -33,7 +34,7 @@ export function ProductGrid({
   emptyAction,
   skeletonCount = 8,
   imageLoading = 'lazy',
-  showSeller = false,
+  showSeller = true,
 }: ProductGridProps) {
   const { t } = useTranslation()
   const shouldReduceMotion = useReducedMotion()
@@ -52,7 +53,7 @@ export function ProductGrid({
   if (loading && products.length === 0) {
     return (
       <div aria-busy="true">
-        {showSkeleton && <ProductGridSkeleton count={skeletonCount} columns={columns} className={className} />}
+        {showSkeleton && <ProductGridSkeleton count={skeletonCount} columns={columns} className={className} showSeller={showSeller} />}
         <span className="sr-only" role="status">{t('common.labels.loadingProducts')}</span>
       </div>
     )

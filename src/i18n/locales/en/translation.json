@@ -410,6 +410,7 @@
     "returnsPolicy": "Returns policy",
     "viewDeliveryReturns": "View delivery and returns information",
     "soldBy": "Sold by",
+    "viewSellerProfile": "View {{name}} seller profile",
     "visitStore": "Visit store",
     "limitedOfflineTitle": "Limited offline view",
     "limitedOfflineDescription": "Reconnect to load the available options and exact stock before adding this item to your cart.",

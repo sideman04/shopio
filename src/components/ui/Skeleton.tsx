@@ -21,7 +21,7 @@ export function SkeletonText({ lines = 3, className }: { lines?: number; classNa
 }
 
 /** Product-card skeleton matching the square image and controls in ProductCard. */
-export function ProductCardSkeleton({ className }: { className?: string }) {
+export function ProductCardSkeleton({ className, showSeller = true }: { className?: string; showSeller?: boolean }) {
   return (
     <div className={cn('flex h-full flex-col', className)} aria-hidden="true">
       <div className="relative">
@@ -30,6 +30,7 @@ export function ProductCardSkeleton({ className }: { className?: string }) {
         <Skeleton className="absolute right-2.5 top-2.5 h-9 w-9 rounded-full" />
       </div>
       <div className="mt-3 flex flex-1 flex-col">
+        {showSeller && <Skeleton className="mb-2.5 h-8 w-36 rounded-full" />}
         <div className="min-h-10 space-y-1.5">
           <Skeleton className="h-3.5 w-[88%]" />
           <Skeleton className="h-3.5 w-[62%]" />
@@ -52,12 +53,14 @@ interface ProductGridSkeletonProps {
   count?: number
   columns?: 3 | 4
   className?: string
+  showSeller?: boolean
 }
 
 export function ProductGridSkeleton({
   count = 8,
   columns = 4,
   className,
+  showSeller = true,
 }: ProductGridSkeletonProps) {
   const { t } = useTranslation()
   return (
@@ -72,7 +75,7 @@ export function ProductGridSkeleton({
       aria-busy="true"
     >
       {Array.from({ length: count }).map((_, i) => (
-        <ProductCardSkeleton key={i} />
+        <ProductCardSkeleton key={i} showSeller={showSeller} />
       ))}
     </div>
   )

@@ -11,12 +11,18 @@ import { useWishlistStore } from '@/context/wishlistStore'
 import { toast } from '@/context/uiStore'
 import { cartService, productService } from '@/services'
 import { useCompareStore } from '@/context/compareStore'
+import { SellerLink } from './SellerLink'
 
 interface ProductCardProps {
   product: Product
   className?: string
   /** `grid` for catalog grids, `compact` for rails, `list` for horizontal rows. */
   layout?: 'grid' | 'compact' | 'list'
+  /**
+   * Show the seller name (linked to the seller profile) on the listing.
+   * Defaults to true; pass false only where the seller is already identified
+   * by the surrounding page (e.g. the seller's own storefront).
+   */
   showSeller?: boolean
   imageLoading?: 'eager' | 'lazy'
 }
@@ -25,7 +31,7 @@ export function ProductCard({
   product,
   className,
   layout = 'grid',
-  showSeller = false,
+  showSeller = true,
   imageLoading = 'lazy',
 }: ProductCardProps) {
   const { t } = useTranslation()
@@ -112,7 +118,12 @@ export function ProductCard({
         </Link>
         <div className="flex min-w-0 flex-1 flex-col">
           <p className="text-xs text-ink-500">{product.categoryName}</p>
-          <h3 className="mt-0.5 line-clamp-2 text-sm font-medium text-ink">
+          {showSeller && (
+            <div className="mt-1.5 flex h-8 items-center">
+              <SellerLink product={product} />
+            </div>
+          )}
+          <h3 className="mt-1 line-clamp-2 text-sm font-medium text-ink">
             <Link to={href} className="hover:underline">
               {product.name}
             </Link>
@@ -232,8 +243,10 @@ export function ProductCard({
       </div>
 
       <div className="mt-3 flex flex-1 flex-col">
-        {showSeller && product.sellerName && (
-          <p className="text-[11px] uppercase tracking-wide text-ink-400">{product.sellerName}</p>
+        {showSeller && (
+          <div className="mb-2.5 flex h-8 items-center">
+            <SellerLink product={product} />
+          </div>
         )}
         <h3 className={cn('min-h-10 font-medium text-ink', layout === 'compact' ? 'line-clamp-2 text-sm' : 'line-clamp-2 text-sm sm:text-[15px]')}>
           <Link to={href} className="transition-colors hover:text-ink-600">

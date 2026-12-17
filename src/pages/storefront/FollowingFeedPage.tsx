@@ -9,6 +9,7 @@ import { EmptyState } from '@/components/ui/EmptyState'
 import { LoadError } from '@/components/ui/LoadError'
 import { Breadcrumbs } from '@/components/ui/Breadcrumbs'
 import { ProductCard } from '@/components/products/ProductCard'
+import { sellerProfileHref } from '@/components/products/SellerLink'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { useCategories } from '@/context/catalogStore'
 import { errorMessage } from '@/services/apiClient'
@@ -305,12 +306,17 @@ export default function FollowingFeedPage() {
                   <div className="flex min-w-0 items-center gap-3">
                     <Avatar name={product.sellerName ?? ''} src={product.sellerLogoUrl} size="md" className="rounded-xl ring-2 ring-white" />
                     <div className="min-w-0">
-                      <Link
-                        to={product.storeUrl ?? `/store/${encodeURIComponent(product.sellerSlug ?? '')}`}
-                        className="block truncate text-sm font-semibold text-ink hover:underline"
-                      >
-                        {product.sellerName}
-                      </Link>
+                      {sellerProfileHref(product) ? (
+                        <Link
+                          to={sellerProfileHref(product)!}
+                          aria-label={t('product.viewSellerProfile', { name: product.sellerName ?? '' })}
+                          className="block truncate text-sm font-semibold text-ink hover:underline"
+                        >
+                          {product.sellerName}
+                        </Link>
+                      ) : (
+                        <span className="block truncate text-sm font-semibold text-ink">{product.sellerName}</span>
+                      )}
                       <p className="mt-1 flex items-center gap-1.5 text-[11px] text-ink-500 sm:text-xs">
                         <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
                         {t('sellerFollowing.publishedOn', {
@@ -330,13 +336,15 @@ export default function FollowingFeedPage() {
                       <Heart className="h-3.5 w-3.5 fill-current text-gold-600" aria-hidden="true" />
                       {t('sellerFollowing.following')}
                     </span>
-                    <Link
-                      to={product.storeUrl ?? `/store/${encodeURIComponent(product.sellerSlug ?? '')}`}
-                      className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-ink-200 bg-white px-3 text-xs font-semibold text-ink-700 transition hover:border-ink-400 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/70 sm:text-sm"
-                    >
-                      <Store className="h-4 w-4" aria-hidden="true" />
-                      {t('sellerFollowing.visitStore')}
-                    </Link>
+                    {sellerProfileHref(product) && (
+                      <Link
+                        to={sellerProfileHref(product)!}
+                        className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-ink-200 bg-white px-3 text-xs font-semibold text-ink-700 transition hover:border-ink-400 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/70 sm:text-sm"
+                      >
+                        <Store className="h-4 w-4" aria-hidden="true" />
+                        {t('sellerFollowing.visitStore')}
+                      </Link>
+                    )}
                   </div>
                 </div>
                 <div className="p-3 sm:p-4">

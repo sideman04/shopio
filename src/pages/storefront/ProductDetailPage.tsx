@@ -403,7 +403,15 @@ export default function ProductDetailPage() {
                 <Avatar name={seller.storeName} src={seller.logoUrl} size="lg" />
                 <div className="min-w-0 flex-1">
                   <p className="text-xs uppercase tracking-wide text-ink-400">{t('product.soldBy')}</p>
-                  <p className="truncate text-sm font-semibold text-ink">{seller.storeName}</p>
+                  <p className="truncate text-sm font-semibold text-ink">
+                    <Link
+                      to={`/store/${encodeURIComponent(seller.storeSlug)}`}
+                      aria-label={t('product.viewSellerProfile', { name: seller.storeName })}
+                      className="rounded-sm hover:underline hover:underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/70"
+                    >
+                      {seller.storeName}
+                    </Link>
+                  </p>
                   <div className="mt-1 flex items-center gap-2">
                     {seller.reviewCount && seller.reviewCount > 0 && seller.rating && seller.rating > 0 ? (
                       <Stars rating={seller.rating} size="sm" showValue reviewCount={seller.reviewCount} />

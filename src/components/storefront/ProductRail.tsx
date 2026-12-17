@@ -19,6 +19,8 @@ interface ProductRailProps {
   viewAllHref?: string
   className?: string
   imageLoading?: 'eager' | 'lazy'
+  /** Show the linked seller name on each card. Defaults to true. */
+  showSeller?: boolean
 }
 
 /**
@@ -34,6 +36,7 @@ export function ProductRail({
   viewAllHref,
   className,
   imageLoading = 'lazy',
+  showSeller = true,
 }: ProductRailProps) {
   const { t } = useTranslation()
   const shouldReduceMotion = useReducedMotion()
@@ -81,7 +84,7 @@ export function ProductRail({
           {showSkeleton && (
             <>
               {Array.from({ length: 4 }).map((_, i) => (
-                <ProductCardSkeleton key={i} />
+                <ProductCardSkeleton key={i} showSeller={showSeller} />
               ))}
             </>
           )}
@@ -108,7 +111,7 @@ export function ProductRail({
                 variants={shouldReduceMotion ? undefined : staggerItemVariants}
                 transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
               >
-                <ProductCard key={product.id} product={product} imageLoading={imageLoading} />
+                <ProductCard key={product.id} product={product} imageLoading={imageLoading} showSeller={showSeller} />
               </motion.div>
             ))}
           </motion.div>
