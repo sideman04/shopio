@@ -1,3 +1,8 @@
+if (process.env.SKIP_PRODUCTION_SYNC === 'true') {
+  console.info('Skipped production frontend synchronization.')
+  process.exit(0)
+}
+
 import { access, copyFile, cp, rm } from 'node:fs/promises'
 import { constants } from 'node:fs'
 

@@ -1,0 +1,161 @@
+name: Deploy Ragize to Staging
+
+on:
+  push:
+    branches:
+      - develop
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ragize-staging-deployment
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Build and Deploy Staging
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: TypeScript validation
+        run: npm run typecheck
+
+      - name: Build staging frontend
+        env:
+          VITE_LOCAL_DEMO: 'false'
+          VITE_API_BASE_URL: '/api/v1'
+          SKIP_PRODUCTION_SYNC: 'true'
+        run: npm run build
+
+      - name: Verify build
+        run: |
+          test -f dist/index.html
+          test -f production/backend-production/public/index.php
+
+      - name: Configure SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.CPANEL_SSH_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.CPANEL_KNOWN_HOSTS }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+
+      - name: Verify staging directories
+        env:
+          HOST: ${{ secrets.CPANEL_HOST }}
+          PORT: ${{ secrets.CPANEL_PORT }}
+          USER: ${{ secrets.CPANEL_USER }}
+        run: |
+          ssh -i ~/.ssh/id_ed25519 -p "$PORT" \
+            -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            "$USER@$HOST" \
+            "test -d /home/ragizeco/staging_html && test -d /home/ragizeco/ragize_staging_backend"
+
+      - name: Backup staging
+        env:
+          HOST: ${{ secrets.CPANEL_HOST }}
+          PORT: ${{ secrets.CPANEL_PORT }}
+          USER: ${{ secrets.CPANEL_USER }}
+        run: |
+          ssh -i ~/.ssh/id_ed25519 -p "$PORT" \
+            -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            "$USER@$HOST" 'bash -s' <<'REMOTE'
+          set -e
+          STAMP=$(date -u +%Y%m%d-%H%M%S)
+          BACKUP="$HOME/staging_deploy_backups/$STAMP"
+          mkdir -p "$BACKUP"
+
+          tar -czf "$BACKUP/frontend.tar.gz" \
+            -C "$HOME/staging_html" \
+            --exclude='./api' \
+            --exclude='./.htaccess' .
+
+          tar -czf "$BACKUP/backend.tar.gz" \
+            -C "$HOME/ragize_staging_backend" \
+            --exclude='./.env' \
+            --exclude='./.htaccess' \
+            --exclude='./storage' \
+            --exclude='./vendor' \
+            --exclude='./public/.htaccess' \
+            .
+
+          echo "Staging backup created: $BACKUP"
+          REMOTE
+
+      - name: Deploy staging frontend
+        env:
+          HOST: ${{ secrets.CPANEL_HOST }}
+          PORT: ${{ secrets.CPANEL_PORT }}
+          USER: ${{ secrets.CPANEL_USER }}
+        run: |
+          rsync -az \
+            -e "ssh -i ~/.ssh/id_ed25519 -p $PORT -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes" \
+            --exclude='/.htaccess' \
+            --exclude='/api/' \
+            --exclude='/.well-known/' \
+            dist/ \
+            "$USER@$HOST:/home/ragizeco/staging_html/"
+
+      - name: Deploy staging backend
+        env:
+          HOST: ${{ secrets.CPANEL_HOST }}
+          PORT: ${{ secrets.CPANEL_PORT }}
+          USER: ${{ secrets.CPANEL_USER }}
+        run: |
+          rsync -az \
+            -e "ssh -i ~/.ssh/id_ed25519 -p $PORT -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes" \
+            --exclude='/.env' \
+            --exclude='/.htaccess' \
+            --exclude='/.user.ini' \
+            --exclude='/storage/' \
+            --exclude='/vendor/' \
+            --exclude='/Backup/' \
+            --exclude='/database/' \
+            --exclude='/tests/' \
+            --exclude='/docs/' \
+            --exclude='/public/.htaccess' \
+            --exclude='/public/.user.ini' \
+            production/backend-production/ \
+            "$USER@$HOST:/home/ragizeco/ragize_staging_backend/"
+
+      - name: Verify staging deployment
+        env:
+          HOST: ${{ secrets.CPANEL_HOST }}
+          PORT: ${{ secrets.CPANEL_PORT }}
+          USER: ${{ secrets.CPANEL_USER }}
+        run: |
+          ssh -i ~/.ssh/id_ed25519 -p "$PORT" \
+            -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            "$USER@$HOST" '
+              set -e
+              test -f /home/ragizeco/staging_html/index.html
+              test -f /home/ragizeco/staging_html/api/index.php
+              test -f /home/ragizeco/ragize_staging_backend/public/index.php
+              test -f /home/ragizeco/ragize_staging_backend/vendor/autoload.php
+              test -f /home/ragizeco/ragize_staging_backend/.env
+              test -d /home/ragizeco/ragize_staging_backend/storage
+              echo "RAGIZE STAGING DEPLOYMENT PASSED"
+            '
+
+      - name: Check staging API
+        run: |
+          curl --fail --silent --show-error \
+            https://staging.ragize.com/api/v1/health
