@@ -228,12 +228,21 @@ final class PaymentService
     private function onPaymentSucceeded(WebhookEvent $event, Request $request): string
     {
         return $this->db->transaction(function () use ($event, $request): string {
-            $payment = $this->resolvePayment($event);
+            $resolvedPayment = $this->resolvePayment($event);
+            if ($resolvedPayment === null) {
+                throw new NotFoundException('Unknown payment reference.');
+            }
+
+            $payment = $this->payments->lockById((int) $resolvedPayment['id']);
             if ($payment === null) {
                 throw new NotFoundException('Unknown payment reference.');
             }
 
-            if ((string) $payment['provider'] === 'harakapay') {
+            if ((string) $payment['status'] === 'succeeded') {
+                return 'already_processed';
+            }
+
+            if (PaymentFinalization::requiresProviderVerification($payment)) {
                 $gateway = $this->gateways->resolve('harakapay');
                 $result = $gateway->capture(
                     (string) ($payment['provider_reference'] ?? $event->providerReference),
@@ -251,24 +260,27 @@ final class PaymentService
                 }
             }
 
-            if ($payment['status'] === 'succeeded') {
-                return 'already_processed';
-            }
-
             $orderId = (int) $payment['order_id'];
             $order = $this->orders->lockById($orderId);
             if ($order === null) {
                 throw new NotFoundException('Unknown order for payment.');
             }
 
-            $this->payments->markSucceeded(
+            $finalizationStatus = PaymentFinalization::markSucceeded(
+                fn (int $paymentId, ?string $reference, string $method, array $payload): bool =>
+                    $this->payments->markSucceeded($paymentId, $reference, $method, $payload),
+                fn (int $paymentId): ?array => $this->payments->lockById($paymentId),
+                fn (int $orderId): mixed => $this->orders->setPaymentStatus($orderId, 'paid'),
                 (int) $payment['id'],
+                $orderId,
                 $event->providerReference ?? ($payment['provider_reference'] !== null ? (string) $payment['provider_reference'] : null),
                 (string) ($payment['payment_method'] ?? 'unknown'),
                 $event->payload,
             );
+            if ($finalizationStatus === 'already_processed') {
+                return $finalizationStatus;
+            }
 
-            $this->orders->setPaymentStatus($orderId, 'paid');
             if ($order['status'] === 'pending') {
                 $this->orders->markConfirmed($orderId);
                 $this->orders->addHistory($orderId, null, 'pending', 'confirmed', 'Payment received');
