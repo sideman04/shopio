@@ -38,7 +38,8 @@ import { useAuthStore, useOrderById, useOrderStore } from '@/context'
 import { toast } from '@/context/uiStore'
 import { orderService } from '@/services'
 import type { OrderItem } from '@/types'
-import { formatCurrency, formatDate, relativeTime } from '@/lib/utils'
+import { formatCurrency, formatDate } from '@/lib/utils'
+import { RelativeTime } from '@/components/RelativeTime'
 
 const FULFILMENT_OPTIONS = [
   { label: 'Unfulfilled', value: 'unfulfilled' },
@@ -273,7 +274,7 @@ export default function SellerOrderDetailPage() {
                         {event.note ? ` — ${event.note}` : ''}
                       </p>
                       <p className="mt-0.5 text-xs text-ink-400">
-                        {formatDate(event.createdAt, 'time')} · {relativeTime(event.createdAt)}
+                        {formatDate(event.createdAt, 'time')} · <RelativeTime value={event.createdAt} />
                       </p>
                     </div>
                   </li>

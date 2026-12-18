@@ -360,9 +360,9 @@ export default function SellerProductFormPage() {
         actions={
           <>
             {!isEdit && (
-              <Button variant="outline" to="/seller/products?bulkUpload=1">
+              <Button variant="outline" to="/seller/products/bulk">
                 <Upload className="h-4 w-4" aria-hidden="true" />
-                Bulk upload
+                Bulk add products
               </Button>
             )}
             <Button variant="outline" to="/seller/products">
@@ -794,11 +794,6 @@ export default function SellerProductFormPage() {
               </dl>
             </CardBody>
           </Card>
-
-          <Alert tone="info" title="How saving works">
-            Changes are validated by the backend. Submitting a listing sends it for moderation before it goes
-            live.
-          </Alert>
 
           <Button variant="outline" fullWidth onClick={() => setPreviewOpen(true)}>
             <Eye className="h-4 w-4" aria-hidden="true" />

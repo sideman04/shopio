@@ -150,9 +150,10 @@ export default function AdminTransactionsPage() {
   const pagedPayouts = payoutList.slice((payoutSafePage - 1) * PAGE_SIZE, payoutSafePage * PAGE_SIZE)
 
   const stats = useMemo(() => {
-    const gross = txList.reduce((sum, t) => sum + t.amount, 0)
-    const commission = txList.reduce((sum, t) => sum + t.commission, 0)
-    const net = txList.reduce((sum, t) => sum + t.netToSeller, 0)
+    const paidTransactions = txList.filter((t) => t.status === 'paid')
+    const gross = paidTransactions.reduce((sum, t) => sum + t.amount, 0)
+    const commission = paidTransactions.reduce((sum, t) => sum + t.commission, 0)
+    const net = paidTransactions.reduce((sum, t) => sum + t.netToSeller, 0)
     const refunded = refundList.filter((r) => r.status === 'succeeded').reduce((sum, r) => sum + r.amount, 0)
     const pendingPayouts = payoutList
       .filter((p) => p.status === 'pending' || p.status === 'processing' || p.status === 'requested')

@@ -400,6 +400,24 @@ final class AdminController extends Controller
         return $this->paginated($result['items'], $result['total'], $this->page($request), $this->perPage($request), 'Transactions retrieved successfully', $request);
     }
 
+    public function payments(Request $request): Response
+    {
+        return $this->transactions($request);
+    }
+
+    /** @param array<string,string> $params */
+    public function payment(Request $request, array $params): Response
+    {
+        $payment = $this->admin->paymentDetail($this->intParam($params, 'id'));
+        return $this->success($payment, 'Payment retrieved successfully', 200, [], $request);
+    }
+
+    public function harakaPayBalance(Request $request): Response
+    {
+        $balance = $this->admin->harakaPayBalance();
+        return $this->success($balance, 'HarakaPay balance retrieved successfully', 200, [], $request);
+    }
+
     public function promotions(Request $request): Response
     {
         $result = $this->admin->coupons($this->filters($request, ['status', 'q']), $this->page($request), $this->perPage($request));

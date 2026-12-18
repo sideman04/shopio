@@ -314,8 +314,16 @@ final class ProductRepository extends Repository
     public function findForSeller(int $id, int $sellerId): ?array
     {
         return $this->db->selectOne(
-            'SELECT p.*, COALESCE(r.average_rating, 0.00) AS rating, COALESCE(r.review_count, 0) AS review_count
+            'SELECT p.*, c.name AS category_name, c.slug AS category_slug,
+                    COALESCE(r.average_rating, 0.00) AS rating, COALESCE(r.review_count, 0) AS review_count,
+                    (SELECT COALESCE(SUM(oi.quantity), 0)
+                       FROM order_items oi
+                       JOIN orders o ON o.id = oi.order_id
+                       JOIN product_variants pv ON pv.id = oi.variant_id
+                      WHERE pv.product_id = p.id
+                        AND o.status NOT IN (\'cancelled\', \'refunded\')) AS sold_count
              FROM products p
+             LEFT JOIN categories c ON c.id = p.category_id
              LEFT JOIN v_product_rating_summary r ON r.product_id = p.id
              WHERE p.id = :id AND p.seller_id = :seller_id AND p.deleted_at IS NULL
              LIMIT 1',
@@ -512,6 +520,12 @@ final class ProductRepository extends Repository
                     (SELECT COALESCE(SUM(GREATEST(i.quantity_on_hand - i.quantity_reserved, 0)), 0)
                        FROM product_variants v JOIN inventory i ON i.variant_id = v.id
                       WHERE v.product_id = p.id) AS available_stock,
+                    (SELECT COALESCE(SUM(oi.quantity), 0)
+                       FROM order_items oi
+                       JOIN orders o ON o.id = oi.order_id
+                       JOIN product_variants pv ON pv.id = oi.variant_id
+                      WHERE pv.product_id = p.id
+                        AND o.status NOT IN ('cancelled', 'refunded')) AS sold_count,
                     (SELECT pi.image_url FROM product_images pi WHERE pi.product_id = p.id
                       ORDER BY pi.is_primary DESC, pi.sort_order ASC, pi.id ASC LIMIT 1) AS primary_image
              FROM products p
@@ -568,10 +582,19 @@ final class ProductRepository extends Repository
                     p.rejection_reason, p.condition_type, p.currency,
                     p.created_at, p.updated_at, p.deleted_at, s.store_name AS seller_name,
                     c.name AS category_name, c.slug AS category_slug,
-                    (SELECT COUNT(*) FROM product_variants v WHERE v.product_id = p.id) AS variant_count
+                    COALESCE(r.average_rating, 0.00) AS rating,
+                    COALESCE(r.review_count, 0) AS review_count,
+                    (SELECT COUNT(*) FROM product_variants v WHERE v.product_id = p.id) AS variant_count,
+                    (SELECT COALESCE(SUM(oi.quantity), 0)
+                       FROM order_items oi
+                       JOIN orders o ON o.id = oi.order_id
+                       JOIN product_variants pv ON pv.id = oi.variant_id
+                      WHERE pv.product_id = p.id
+                        AND o.status NOT IN ('cancelled', 'refunded')) AS sold_count
              FROM products p
              JOIN seller_profiles s ON s.id = p.seller_id
              LEFT JOIN categories c ON c.id = p.category_id
+             LEFT JOIN v_product_rating_summary r ON r.product_id = p.id
              WHERE {$whereSql}
              ORDER BY p.updated_at DESC, p.id DESC
              LIMIT {$limit} OFFSET {$offset}",

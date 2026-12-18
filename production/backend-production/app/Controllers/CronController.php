@@ -18,6 +18,7 @@ use Shopio\Services\AnnouncementService;
 use Shopio\Services\EmailNotificationOutboxService;
 use Shopio\Services\NewsletterCampaignService;
 use Shopio\Services\NotificationCampaignService;
+use Shopio\Services\SecurityMonitoringService;
 use Shopio\Support\Str;
 
 /**
@@ -43,6 +44,7 @@ final class CronController extends Controller
         private readonly AnnouncementService $announcements,
         private readonly EmailNotificationOutboxService $emailNotifications,
         private readonly NotificationCampaignService $notificationCampaigns,
+        private readonly SecurityMonitoringService $securityMonitoring,
     ) {
     }
 
@@ -52,6 +54,7 @@ final class CronController extends Controller
 
         $now = gmdate('Y-m-d H:i:s');
         $released = 0;
+        $securityDataPurged = $this->securityMonitoring->purgeExpiredEvents();
 
         foreach ($this->inventory->expiredReservations(500) as $reservation) {
             $this->inventory->release((int) $reservation['variant_id'], (int) $reservation['quantity']);
@@ -79,6 +82,8 @@ final class CronController extends Controller
             'rateLimitsPurged' => $this->rateLimits->purgeExpired($now),
             'idempotencyKeysPurged' => $this->idempotency->purgeExpired($now),
             'loginAttemptsPurged' => $this->loginAttempts->purgeOlderThan(gmdate('Y-m-d H:i:s', time() - 30 * 86400)),
+            'securityEventsPurged' => $securityDataPurged['events'],
+            'securityEndpointMetricsPurged' => $securityDataPurged['metrics'],
         ];
 
         return $this->success($result, 'Maintenance completed', 200, [], $request);

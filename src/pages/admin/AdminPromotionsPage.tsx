@@ -26,7 +26,7 @@ import { errorMessage } from '@/services/apiClient'
 import { useCatalogStore } from '@/context/catalogStore'
 import { toast } from '@/context/uiStore'
 import type { Coupon } from '@/types'
-import { formatCurrency, formatDate, formatNumber } from '@/lib/utils'
+import { dateInputToIso, formatCurrency, formatDate, formatDateInput, formatNumber } from '@/lib/utils'
 
 interface CouponForm {
   code: string
@@ -56,7 +56,7 @@ const EMPTY_FORM: CouponForm = {
   status: 'active',
 }
 
-const toDateInput = (iso: string | null) => (iso ? new Date(iso).toISOString().slice(0, 10) : '')
+const toDateInput = (iso: string | null) => (iso ? formatDateInput(iso) : '')
 
 function couponToForm(coupon: Coupon): CouponForm {
   return {
@@ -139,8 +139,8 @@ export default function AdminPromotionsPage() {
       maximumDiscountAmount: values.maximumDiscountAmount ? Number(values.maximumDiscountAmount) : null,
       usageLimit: values.usageLimit ? Number(values.usageLimit) : null,
       perUserLimit: values.perUserLimit ? Number(values.perUserLimit) : null,
-      startsAt: values.startsAt ? new Date(values.startsAt).toISOString() : null,
-      expiresAt: values.expiresAt ? new Date(values.expiresAt).toISOString() : null,
+      startsAt: values.startsAt ? dateInputToIso(values.startsAt) : null,
+      expiresAt: values.expiresAt ? dateInputToIso(values.expiresAt) : null,
       status: values.status,
     }
 

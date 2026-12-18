@@ -162,7 +162,7 @@ final class RewardsService
         return $this->db->transaction(function () use ($userId, $orderId, $eligibleTotal, $rules, $sourceReference): array {
             $tier = $this->tierForPoints((float) $this->ensureAccount($userId, true)['qualifying_purchase_points']);
             $base = ($eligibleTotal / (float) $rules['purchase_spend_per_point']) * (float) $rules['points_per_purchase_unit'];
-            $bonus = $base * ((float) $tier['bonus_percent'] / 100);
+            $bonus = $base * ((float) $tier['bonusPercent'] / 100);
             $points = floor(($base + $bonus) * 10000 + 0.000001) / 10000;
             if ($points <= 0) return ['points' => '0.0000', 'reference' => null];
 

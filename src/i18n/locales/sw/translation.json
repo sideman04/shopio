@@ -548,6 +548,8 @@
     "sessionExpired": "Kipindi chako kimeisha, lakini kikapu chako kimehifadhiwa. Ingia ili kukamilisha kuweka oda.",
     "orderNotPlaced": "Oda haikuwekwa",
     "reviewDetails": "Tafadhali kagua maelezo yako na ujaribu tena.",
+    "methodMobileMoney": "Pesa za simu",
+    "methodMobileMoneyDescription": "Lipa kupitia ombi la pesa za simu linaloungwa mkono",
     "methodMpesa": "M-Pesa",
     "methodMpesaDescription": "Pesa za simu za Vodacom",
     "methodTigo": "Tigo Pesa",

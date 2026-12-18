@@ -10,11 +10,10 @@ import type {
   AnnouncementDetail,
 } from '@/services/adminService'
 import { errorMessage } from '@/services/apiClient'
+import { formatDateTime } from '@/lib/utils'
 
 function formatTime(value: string | null): string {
-  if (!value) return '—'
-  const date = new Date(value.replace(' ', 'T') + (value.includes('Z') ? '' : 'Z'))
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString()
+  return value ? formatDateTime(value) : '—'
 }
 
 function statusTone(status: Announcement['status']): 'neutral' | 'info' | 'success' | 'warning' | 'danger' {

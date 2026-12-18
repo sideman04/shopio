@@ -66,6 +66,15 @@ final class AuditRepository extends Repository
             $where[] = 'a.actor_user_id = :actor';
             $params['actor'] = (int) $filters['actor_user_id'];
         }
+        if (!empty($filters['q'])) {
+            $where[] = '(a.action LIKE :q ESCAPE \'\\\\\' OR a.entity_type LIKE :q_entity ESCAPE \'\\\\\'
+                         OR u.full_name LIKE :q_actor ESCAPE \'\\\\\' OR u.email LIKE :q_email ESCAPE \'\\\\\')';
+            $needle = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], (string) $filters['q']) . '%';
+            $params['q'] = $needle;
+            $params['q_entity'] = $needle;
+            $params['q_actor'] = $needle;
+            $params['q_email'] = $needle;
+        }
 
         if (!empty($filters['date_from'])) {
             $where[] = 'a.created_at >= :date_from';

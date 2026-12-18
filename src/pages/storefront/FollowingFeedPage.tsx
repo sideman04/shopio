@@ -15,7 +15,7 @@ import { useCategories } from '@/context/catalogStore'
 import { errorMessage } from '@/services/apiClient'
 import { followingFeedService, sellerFollowingService } from '@/services'
 import type { FollowingStore } from '@/services/sellerFollowingService'
-import { formatNumber } from '@/lib/utils'
+import { formatDate, formatNumber } from '@/lib/utils'
 
 const PAGE_SIZE = 12
 
@@ -321,11 +321,7 @@ export default function FollowingFeedPage() {
                         <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
                         {t('sellerFollowing.publishedOn', {
                           date: product.publishedAt
-                            ? new Date(product.publishedAt).toLocaleDateString(undefined, {
-                                year: 'numeric',
-                                month: 'short',
-                                day: 'numeric',
-                              })
+                            ? formatDate(product.publishedAt)
                             : '',
                         })}
                       </p>

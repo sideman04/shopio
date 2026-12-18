@@ -43,7 +43,8 @@ import {
 import { toast } from '@/context/uiStore'
 import { reviewService, sellerService } from '@/services'
 import type { Product, ProductVariant, Review } from '@/types'
-import { formatCurrency, formatDate, formatNumber, relativeTime } from '@/lib/utils'
+import { formatCurrency, formatDate, formatNumber } from '@/lib/utils'
+import { RelativeTime } from '@/components/RelativeTime'
 
 interface RestockTarget {
   product: Product
@@ -376,7 +377,7 @@ export default function SellerDashboardPage() {
                       <Stars rating={review.rating} size="sm" />
                       <span className="text-sm font-medium text-ink">{review.customerName}</span>
                     </div>
-                    <span className="text-xs text-ink-400">{relativeTime(review.createdAt)}</span>
+                    <RelativeTime value={review.createdAt} className="text-xs text-ink-400" />
                   </div>
                   <p className="break-words text-sm text-ink-600">{review.reviewText}</p>
                   <div className="flex items-center justify-between gap-3">

@@ -18,12 +18,13 @@ import {
   Wallet,
   type LucideIcon,
 } from 'lucide-react'
-import { cn, relativeTime } from '@/lib/utils'
+import { cn } from '@/lib/utils'
 import { useNotificationsFor, useUnreadCount } from '@/context/systemStore'
 import { accountService } from '@/services'
 import { toast } from '@/context/uiStore'
 import { errorMessage } from '@/services/apiClient'
 import type { AppNotification } from '@/types'
+import { RelativeTime } from '@/components/RelativeTime'
 
 /** Icon per notification category/type; gold chip for seller-follow product alerts. */
 function notificationIcon(item: AppNotification): { icon: LucideIcon; gold: boolean } {
@@ -222,7 +223,7 @@ export function NotificationBell({
                               {unreadItem && <span className="unread-dot" aria-label={t('dashboard.unread', { defaultValue: 'Unread' })} />}
                             </span>
                             <span className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-ink-500">{item.message}</span>
-                            <span className="mt-1 block text-[11px] text-ink-400">{relativeTime(item.createdAt)}</span>
+                            <RelativeTime value={item.createdAt} className="mt-1 block text-[11px] text-ink-400" />
                           </span>
                         </button>
                       </li>

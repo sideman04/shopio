@@ -548,6 +548,8 @@
     "sessionExpired": "Your session expired, but your cart is saved. Sign in to finish placing the order.",
     "orderNotPlaced": "Order not placed",
     "reviewDetails": "Please review your details and try again.",
+    "methodMobileMoney": "Mobile money",
+    "methodMobileMoneyDescription": "Pay through a supported Tanzanian mobile-money request",
     "methodMpesa": "M-Pesa",
     "methodMpesaDescription": "Vodacom mobile money",
     "methodTigo": "Tigo Pesa",

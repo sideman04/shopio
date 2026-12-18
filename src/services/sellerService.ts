@@ -232,6 +232,60 @@ export async function createSellerProduct(values: ProductFormValues): Promise<Pr
   return product
 }
 
+export interface BulkProductPreviewRow {
+  row: number
+  data: {
+    name: string
+    category: string
+    price: string
+    stock: string
+    sku: string | null
+  }
+  valid: boolean
+  errors: Array<{ field: string; message: string; suggestion: string }>
+}
+
+export interface BulkProductPreview {
+  importId: number
+  totalRows: number
+  validRows: number
+  invalidRows: number
+  preview: BulkProductPreviewRow[]
+}
+
+export interface BulkProductImportResult {
+  importId: number
+  totalRows: number
+  successful: number
+  failed: number
+  results: Array<{
+    row: number
+    name: string
+    status: 'pending_moderation' | 'rejected' | 'failed'
+    productId: number | null
+    productStatus: Product['status'] | null
+    errors: Record<string, string[]> | string[]
+  }>
+}
+
+export async function previewBulkSellerProducts(file: File): Promise<BulkProductPreview> {
+  const form = new FormData()
+  form.append('file', file)
+  const response = await api.upload<BulkProductPreview>('/sellers/products/bulk/preview', form, {
+    timeout: 120_000,
+  })
+  return response.data
+}
+
+export async function confirmBulkSellerProducts(importId: number): Promise<BulkProductImportResult> {
+  const response = await api.post<BulkProductImportResult>(
+    `/sellers/products/bulk/${importId}/confirm`,
+    {},
+    { headers: { 'Idempotency-Key': `bulk-import-confirm-${importId}` }, timeout: 120_000 },
+  )
+  return response.data
+}
+
 export async function updateSellerProduct(id: number, values: Partial<ProductFormValues>): Promise<Product> {
   const current = await getSellerProduct(id)
 

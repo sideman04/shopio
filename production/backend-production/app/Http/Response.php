@@ -36,6 +36,7 @@ final class Response
      */
     public static function json(array $payload, int $status = 200, array $headers = []): self
     {
+        $payload = self::normalizeTimestamps($payload);
         $json = json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
         if ($json === false) {
             $json = '{"success":false,"message":"Encoding error"}';
@@ -43,6 +44,60 @@ final class Response
         }
 
         return new self($status, $json, array_merge(['Content-Type' => 'application/json; charset=utf-8'], $headers));
+    }
+
+    private static function normalizeTimestamps(mixed $value, ?string $key = null): mixed
+    {
+        if (is_array($value)) {
+            foreach ($value as $childKey => $childValue) {
+                $value[$childKey] = self::normalizeTimestamps($childValue, (string) $childKey);
+            }
+
+            return $value;
+        }
+
+        if (
+            !is_string($value)
+            || $key === null
+            || !preg_match('/(?:At|_at|DateTime|_datetime|Time|_time)$/', $key)
+            || !preg_match(
+                '/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2})(?:\.(\d{1,6}))?(Z|[+-]\d{2}:?\d{2})?$/i',
+                $value,
+                $matches,
+            )
+        ) {
+            return $value;
+        }
+
+        [$year, $month, $day] = array_map('intval', explode('-', $matches[1]));
+        [$hour, $minute, $second] = array_map('intval', explode(':', $matches[2]));
+        if (!checkdate($month, $day, $year) || $hour > 23 || $minute > 59 || $second > 59) {
+            return $value;
+        }
+
+        $fraction = $matches[3] ?? '';
+        $fraction = $fraction === '' ? '' : '.' . str_pad($fraction, 6, '0');
+        $zone = $matches[4] ?? '';
+        if ($zone !== '' && strtoupper($zone) !== 'Z' && preg_match('/^[+-]\d{4}$/', $zone)) {
+            $zone = substr($zone, 0, 3) . ':' . substr($zone, 3, 2);
+        }
+
+        try {
+            $date = new \DateTimeImmutable(
+                $matches[1] . 'T' . $matches[2] . $fraction . ($zone === '' ? 'Z' : $zone),
+                new \DateTimeZone('UTC'),
+            );
+        } catch (\Throwable) {
+            return $value;
+        }
+
+        $utc = $date->setTimezone(new \DateTimeZone('UTC'));
+        $formatted = $utc->format('Y-m-d\TH:i:s');
+        if ($utc->format('u') !== '000000') {
+            $formatted .= '.' . rtrim($utc->format('u'), '0');
+        }
+
+        return $formatted . 'Z';
     }
 
     /**

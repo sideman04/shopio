@@ -17,6 +17,7 @@ import { adminService } from '@/services'
 import type { MonitoringSnapshot } from '@/services/adminService'
 import { errorMessage } from '@/services/apiClient'
 import { LOCAL_DEMO } from '@/services/localDemo'
+import { formatDateTime, formatTime as formatLocalTime } from '@/lib/utils'
 
 interface ProbeSample {
   label: string
@@ -38,8 +39,7 @@ function formatBytes(bytes: number | null): string {
 }
 
 function formatTime(value: string): string {
-  const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString()
+  return formatDateTime(value)
 }
 
 function StatusMark({ healthy }: { healthy: boolean }) {
@@ -332,7 +332,7 @@ export default function AdminMonitoringPage() {
       setHistory((previous) => [
         ...previous,
         {
-          label: new Date().toLocaleTimeString(),
+          label: formatLocalTime(new Date()),
           responseTimeMs: result.responseTimeMs,
           healthy: result.status === 'healthy',
         },
@@ -341,7 +341,7 @@ export default function AdminMonitoringPage() {
       setError(errorMessage(reason))
       setHistory((previous) => [
         ...previous,
-        { label: new Date().toLocaleTimeString(), responseTimeMs: null, healthy: false },
+        { label: formatLocalTime(new Date()), responseTimeMs: null, healthy: false },
       ].slice(-12))
     } finally {
       inFlight.current = false

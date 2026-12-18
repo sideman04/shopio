@@ -217,7 +217,17 @@ final class CheckoutService
 
         $payment = null;
         if (!empty($data['payment_provider'])) {
-            $payment = $this->payments->initiate($orderId, (string) $data['payment_provider'], $data['payment_method'] ?? null, $request);
+            $metadata = (string) $data['payment_provider'] === 'harakapay'
+                ? ['phone' => (string) ($shipping['customer_phone'] ?? '')]
+                : [];
+            $payment = $this->payments->initiate(
+                $orderId,
+                (string) $data['payment_provider'],
+                $data['payment_method'] ?? null,
+                $request,
+                null,
+                $metadata,
+            );
         }
 
         $order = $this->orders->findById($orderId);

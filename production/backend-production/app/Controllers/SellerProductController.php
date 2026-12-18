@@ -25,6 +25,12 @@ final class SellerProductController extends Controller
     {
     }
 
+    public function bulkCreate(Request $request): Response
+    {
+        $result = $this->bulk->createBatch($this->seller($request), $request->body(), $request);
+        return $this->success($result, 'Bulk product submission processed.', 200, [], $request);
+    }
+
     public function bulkTemplate(Request $request): Response
     {
         $this->seller($request);
@@ -37,9 +43,10 @@ final class SellerProductController extends Controller
         return $this->success($result, 'Bulk product preview generated.', 200, [], $request);
     }
 
+    /** @param array<string,string> $params */
     public function bulkConfirm(Request $request, array $params): Response
     {
-        $result = $this->bulk->confirm($this->seller($request), $this->intParam($params, 'id'));
+        $result = $this->bulk->confirm($this->seller($request), $this->intParam($params, 'id'), $request);
         return $this->success($result, 'Bulk products imported for moderation.', 200, [], $request);
     }
 

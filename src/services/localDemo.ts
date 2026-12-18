@@ -6,6 +6,7 @@ import {
   removeDemoRecord,
   setDemoRecord,
 } from './demoStorage'
+import { parseDateTime } from '@/lib/utils'
 
 /**
  * Small browser-only API adapter used for presentations.
@@ -535,7 +536,10 @@ async function handleLocalRequest<T>(
     const allRows: Row[] = resourceRows(path)
       .filter((item) => Number(item.user_id ?? item.userId ?? userId) === userId)
       .map((item): Row => ({ ...item, user_id: Number(item.user_id ?? item.userId ?? userId) }))
-      .sort((a, b) => new Date(String(b.created_at ?? '')).getTime() - new Date(String(a.created_at ?? '')).getTime())
+      .sort((a, b) =>
+        (parseDateTime(String(b.created_at ?? ''))?.getTime() ?? 0)
+        - (parseDateTime(String(a.created_at ?? ''))?.getTime() ?? 0),
+      )
     const unread = allRows.filter((item) => !item.read_at).length
     const filtered = allRows.filter((item) =>
       (!query?.status || query.status === 'all' || (query.status === 'unread' ? !item.read_at : Boolean(item.read_at)))

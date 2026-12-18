@@ -11,6 +11,7 @@ use Shopio\Exceptions\ConflictException;
 use Shopio\Exceptions\NotFoundException;
 use Shopio\Exceptions\ValidationException;
 use Shopio\Http\Request;
+use Shopio\Payments\GatewayRegistry;
 use Shopio\Repositories\AuditRepository;
 use Shopio\Repositories\BannerRepository;
 use Shopio\Repositories\CategoryRepository;
@@ -55,6 +56,7 @@ final class AdminService
         private readonly RoleRepository $roles,
         private readonly NotificationService $notifications,
         private readonly AuditService $audit,
+        private readonly GatewayRegistry $gateways,
     ) {
     }
 
@@ -879,11 +881,47 @@ final class AdminService
         $items = array_map(static function (array $row): array {
             $payment = Presenter::payment($row);
             $payment['customerName'] = $row['customer_name'] ?? null;
+            $payment['sellerName'] = $row['seller_name'] ?? null;
+            $payment['commission'] = (float) ($row['commission'] ?? 0);
+            $payment['netToSeller'] = max(
+                0,
+                (float) ($row['amount'] ?? 0) - (float) ($row['commission'] ?? 0),
+            );
 
             return $payment;
         }, $result['rows']);
 
         return ['items' => $items, 'total' => $result['total']];
+    }
+
+    /** @return array<string,mixed> */
+    public function paymentDetail(int $paymentId): array
+    {
+        $payment = $this->payments->findById($paymentId);
+        if ($payment === null) {
+            throw new NotFoundException('The requested payment does not exist.');
+        }
+
+        $order = $this->orders->findById((int) $payment['order_id']);
+        $presented = Presenter::payment($payment);
+        if ($order !== null) {
+            $presented['orderNumber'] = (string) $order['order_number'];
+            $presented['customerName'] = (string) $order['customer_name'];
+        }
+
+        return $presented;
+    }
+
+    /** @return array<string,mixed> */
+    public function harakaPayBalance(): array
+    {
+        $gateway = $this->gateways->resolve('harakapay');
+        if (!method_exists($gateway, 'balance')) {
+            throw new ConflictException('HarakaPay balance lookup is unavailable.');
+        }
+
+        $balance = $gateway->balance();
+        return is_array($balance) ? $balance : [];
     }
 
     /**

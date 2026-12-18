@@ -179,6 +179,70 @@ final class PaymentRepository extends Repository
         );
     }
 
+    public function findForCustomer(int $paymentId, int $customerId): ?array
+    {
+        return $this->db->selectOne(
+            'SELECT pay.* FROM payments pay
+             INNER JOIN orders o ON o.id = pay.order_id
+             WHERE pay.id = :id AND o.user_id = :customer_id LIMIT 1',
+            ['id' => $paymentId, 'customer_id' => $customerId],
+        );
+    }
+
+    public function setProviderOrder(int $paymentId, ?string $providerOrderId, ?array $payload = null): void
+    {
+        $this->db->execute(
+            'UPDATE payments
+             SET provider_order_id = COALESCE(:provider_order_id, provider_order_id),
+                 provider_reference = COALESCE(:provider_reference, provider_reference),
+                 provider_payload = COALESCE(:payload, provider_payload)
+             WHERE id = :id',
+            [
+                'provider_order_id' => $providerOrderId,
+                'provider_reference' => $providerOrderId,
+                'payload' => $payload === null ? null : json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE),
+                'id' => $paymentId,
+            ],
+        );
+    }
+
+    public function markVerified(int $paymentId, string $providerStatus, ?array $payload = null): void
+    {
+        $this->db->execute(
+            'UPDATE payments
+             SET provider_verified_at = UTC_TIMESTAMP(), provider_status = :provider_status,
+                 provider_payload = COALESCE(:payload, provider_payload),
+                 last_reconciliation_at = UTC_TIMESTAMP(),
+                 reconciliation_attempts = reconciliation_attempts + 1
+             WHERE id = :id',
+            [
+                'provider_status' => mb_substr($providerStatus, 0, 60),
+                'payload' => $payload === null ? null : json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE),
+                'id' => $paymentId,
+            ],
+        );
+    }
+
+    public function recordEvent(int $paymentId, string $eventType, string $source, ?string $providerStatus = null, ?string $amount = null, ?string $currency = null, ?string $providerReference = null, ?array $metadata = null): void
+    {
+        $this->db->execute(
+            'INSERT INTO payment_events
+             (payment_id, event_type, source, provider_status, provider_amount, provider_currency, provider_reference, metadata)
+             VALUES
+             (:payment_id, :event_type, :source, :provider_status, :provider_amount, :provider_currency, :provider_reference, :metadata)',
+            [
+                'payment_id' => $paymentId,
+                'event_type' => mb_substr($eventType, 0, 80),
+                'source' => mb_substr($source, 0, 40),
+                'provider_status' => $providerStatus,
+                'provider_amount' => $amount,
+                'provider_currency' => $currency,
+                'provider_reference' => $providerReference,
+                'metadata' => $metadata === null ? null : json_encode($metadata, JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE),
+            ],
+        );
+    }
+
     /**
      * @return array{rows:list<array<string,mixed>>,total:int}
      */
@@ -213,7 +277,17 @@ final class PaymentRepository extends Repository
         $rows = $this->db->select(
             "SELECT pay.id, pay.order_id, pay.provider, pay.provider_reference, pay.amount, pay.currency,
                     pay.status, pay.payment_method, pay.paid_at, pay.failure_code, pay.created_at,
-                    o.order_number, o.customer_name
+                    o.order_number, o.customer_name,
+                    (SELECT GROUP_CONCAT(DISTINCT sp.store_name SEPARATOR ', ')
+                       FROM order_items oi
+                       JOIN seller_profiles sp ON sp.id = oi.seller_id
+                      WHERE oi.order_id = pay.order_id) AS seller_name,
+                    (SELECT COALESCE(SUM(
+                        ((oi.quantity * oi.unit_price) - oi.discount_amount)
+                        * oi.seller_commission_rate / 100
+                    ), 0)
+                       FROM order_items oi
+                      WHERE oi.order_id = pay.order_id) AS commission
              FROM payments pay
              JOIN orders o ON o.id = pay.order_id
              WHERE {$whereSql}

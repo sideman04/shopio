@@ -39,6 +39,20 @@ final class SuperAdminService
              AND created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 24 HOUR)",
         );
 
+        $recentEvents = $this->db->select(
+            'SELECT event_id, category, severity, description, created_at
+             FROM system_events ORDER BY created_at DESC, id DESC LIMIT 20',
+        );
+        if (count($recentEvents) === 0) {
+            $recentEvents = array_map(static fn (array $row): array => [
+                'event_id' => 'AUD-' . str_pad((string) $row['id'], 8, '0', STR_PAD_LEFT),
+                'category' => 'audit',
+                'severity' => 'INFO',
+                'description' => (string) $row['action'],
+                'created_at' => $row['created_at'],
+            ], $this->audits->recent(20));
+        }
+
         return [
             'totalUsers' => (int) $this->db->scalar('SELECT COUNT(*) FROM users WHERE deleted_at IS NULL'),
             'totalSellers' => (int) $this->db->scalar(
@@ -55,10 +69,7 @@ final class SuperAdminService
             ),
             'activeSessions' => $activeSessions,
             'securityAlerts24h' => $securityAlerts,
-            'recentEvents' => $this->db->select(
-                'SELECT event_id, category, severity, description, created_at
-                 FROM system_events ORDER BY created_at DESC, id DESC LIMIT 20',
-            ),
+            'recentEvents' => $recentEvents,
             'recentAudit' => $this->audits->recent(20),
         ];
     }
@@ -66,6 +77,47 @@ final class SuperAdminService
     public function logs(array $filters, int $page, int $perPage): array
     {
         $result = $this->events->paginate($filters, $page, $perPage);
+        if ($result['total'] === 0) {
+            $auditResult = $this->audits->paginate([], $page, $perPage);
+            $rows = array_map(static function (array $row): array {
+                return [
+                    'id' => (int) $row['id'],
+                    'event_id' => 'AUD-' . str_pad((string) $row['id'], 8, '0', STR_PAD_LEFT),
+                    'category' => 'audit',
+                    'severity' => 'INFO',
+                    'description' => (string) $row['action'],
+                    'actor_user_id' => $row['actor_user_id'] === null ? null : (int) $row['actor_user_id'],
+                    'actor_name' => $row['actor_name'] ?? null,
+                    'actor_email' => $row['actor_email'] ?? null,
+                    'ip_address' => $row['ip_address'] ?? null,
+                    'user_agent' => $row['user_agent'] ?? null,
+                    'request_id' => null,
+                    'metadata' => $row['details'] ?? null,
+                    'created_at' => $row['created_at'],
+                ];
+            }, $auditResult['rows']);
+            return [
+                'items' => array_map(static function (array $row): array {
+                    $metadata = is_string($row['metadata'] ?? null) ? json_decode((string) $row['metadata'], true) : null;
+                    return [
+                        'id' => (int) $row['id'],
+                        'eventId' => (string) $row['event_id'],
+                        'category' => (string) $row['category'],
+                        'severity' => (string) $row['severity'],
+                        'description' => (string) $row['description'],
+                        'actorUserId' => $row['actor_user_id'] === null ? null : (int) $row['actor_user_id'],
+                        'actorName' => $row['actor_name'] ?? null,
+                        'actorEmail' => $row['actor_email'] ?? null,
+                        'ipAddress' => $row['ip_address'] ?? null,
+                        'userAgent' => $row['user_agent'] ?? null,
+                        'requestId' => null,
+                        'metadata' => is_array($metadata) ? Redactor::clean($metadata) : [],
+                        'timestamp' => $row['created_at'],
+                    ];
+                }, $rows),
+                'total' => $auditResult['total'],
+            ];
+        }
         $rows = array_map(static function (array $row): array {
             $metadata = is_string($row['metadata'] ?? null) ? json_decode((string) $row['metadata'], true) : null;
             return [
@@ -114,7 +166,7 @@ final class SuperAdminService
             $params,
         );
 
-        $total = (int) $this->db->scalar('SELECT COUNT(*) FROM login_attempts');
+        $total = (int) $this->db->scalar("SELECT COUNT(*) FROM login_attempts l WHERE {$sqlWhere}", $params);
         $items = array_map(static fn (array $row): array => [
             'id' => (int) $row['id'],
             'successful' => (bool) $row['successful'],
@@ -124,6 +176,31 @@ final class SuperAdminService
         ], $attempts);
 
         return ['items' => $items, 'total' => $total];
+    }
+
+    public function audit(array $filters, int $page, int $perPage): array
+    {
+        $result = $this->audits->paginate($filters, $page, $perPage);
+        $items = array_map(static function (array $row): array {
+            $details = $row['details'] ?? null;
+            if (is_string($details)) {
+                $details = json_decode($details, true);
+            }
+            return [
+                'id' => (int) $row['id'],
+                'actorUserId' => $row['actor_user_id'] === null ? null : (int) $row['actor_user_id'],
+                'actorName' => $row['actor_name'] ?? null,
+                'actorEmail' => $row['actor_email'] ?? null,
+                'action' => (string) $row['action'],
+                'entityType' => (string) $row['entity_type'],
+                'entityId' => $row['entity_id'] === null ? null : (int) $row['entity_id'],
+                'ipAddress' => $row['ip_address'] ?? null,
+                'details' => is_array($details) ? Redactor::clean($details) : [],
+                'timestamp' => $row['created_at'],
+            ];
+        }, $result['rows']);
+
+        return ['items' => $items, 'total' => $result['total']];
     }
 
     public function database(): array
@@ -178,7 +255,6 @@ final class SuperAdminService
 
     public function administrators(array $filters, int $page, int $perPage): array
     {
-        $filters = $filters + ['role' => 'admin'];
         $admin = $this->users->paginate($filters, $page, $perPage);
         $items = array_map(static function (array $row): array {
             $roles = $row['roles'] === null ? [] : explode(',', (string) $row['roles']);

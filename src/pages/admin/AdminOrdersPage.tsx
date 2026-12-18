@@ -108,11 +108,12 @@ export default function AdminOrdersPage() {
   const paged = filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE)
 
   const stats = useMemo(() => {
-    const revenue = orders.reduce((sum, o) => sum + o.grandTotal, 0)
+    const paidOrders = orders.filter((o) => o.paymentStatus === 'paid')
+    const revenue = paidOrders.reduce((sum, o) => sum + o.grandTotal, 0)
     return {
       total: orders.length,
       revenue,
-      aov: orders.length ? Math.round(revenue / orders.length) : 0,
+      aov: paidOrders.length ? Math.round(revenue / paidOrders.length) : 0,
       pending: orders.filter((o) => o.status === 'pending').length,
       delivered: orders.filter((o) => o.status === 'delivered').length,
       closed: orders.filter((o) => o.status === 'refunded' || o.status === 'cancelled').length,

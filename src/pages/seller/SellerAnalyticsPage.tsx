@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Download } from 'lucide-react'
 import { downloadDocument } from '@/services/documentService'
-import { Link } from 'react-router-dom'
 import { Package, TrendingUp, Users, Wallet } from 'lucide-react'
 import {
   Button,
@@ -13,7 +12,6 @@ import {
   EmptyState,
   PageHeader,
   StatCard,
-  Stars,
   Table,
   TBody,
   TD,
@@ -82,17 +80,13 @@ export default function SellerAnalyticsPage() {
   }, [products])
 
   const topProducts = useMemo(() => {
-    const rows = products.map((product) => ({
-      product,
-      units: product.soldCount,
-      revenue: product.soldCount * (product.variants[0]?.price ?? 0),
-    }))
+    const rows = analytics?.topProducts ?? []
     const total = rows.reduce((sum, row) => sum + row.revenue, 0)
-    return rows
-      .sort((a, b) => b.revenue - a.revenue)
-      .slice(0, 8)
-      .map((row) => ({ ...row, share: total > 0 ? Math.round((row.revenue / total) * 100) : 0 }))
-  }, [products])
+    return rows.slice(0, 8).map((row) => ({
+      ...row,
+      share: total > 0 ? Math.round((row.revenue / total) * 100) : 0,
+    }))
+  }, [analytics])
 
   const averageOrderValue = orders.length ? Math.round(sellerRevenue / orders.length) : 0
 
@@ -234,17 +228,16 @@ export default function SellerAnalyticsPage() {
               </TR>
             </THead>
             <TBody>
-              {topProducts.map(({ product, units, revenue, share }) => (
-                <TR key={product.id}>
+              {topProducts.map(({ name, sku, units, revenue, share }) => (
+                <TR key={`${name}-${sku}`}>
                   <TD className="max-w-[16rem]">
-                    <Link to={`/seller/products/${product.id}/edit`} className="truncate font-medium text-ink hover:underline">
-                      {product.name}
-                    </Link>
+                    <span className="block truncate font-medium text-ink">{name}</span>
+                    {sku && <span className="block text-xs text-ink-500">{sku}</span>}
                   </TD>
                   <TD>{formatNumber(units)}</TD>
                   <TD className="whitespace-nowrap font-medium text-ink">{formatCurrency(revenue)}</TD>
                   <TD>
-                    <Stars rating={product.rating} size="sm" showValue />
+                    <span className="text-sm text-ink-500">—</span>
                   </TD>
                   <TD>
                     <div className="flex items-center gap-3">

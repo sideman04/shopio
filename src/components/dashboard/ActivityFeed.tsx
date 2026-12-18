@@ -1,6 +1,7 @@
 import type { ActivityLog } from '@/types'
-import { cn, relativeTime } from '@/lib/utils'
+import { cn } from '@/lib/utils'
 import { Avatar } from '@/components/ui/Avatar'
+import { RelativeTime } from '@/components/RelativeTime'
 
 /** Compact activity feed used on the admin overview and activity log page. */
 export function ActivityFeed({ items, className }: { items: ActivityLog[]; className?: string }) {
@@ -17,9 +18,7 @@ export function ActivityFeed({ items, className }: { items: ActivityLog[]; class
               {item.entityLabel} · <span className="capitalize">{item.entityType}</span>
             </p>
           </div>
-          <time dateTime={item.createdAt} className="shrink-0 text-xs text-ink-400">
-            {relativeTime(item.createdAt)}
-          </time>
+          <RelativeTime value={item.createdAt} className="shrink-0 text-xs text-ink-400" />
         </li>
       ))}
     </ol>

@@ -19,7 +19,8 @@ import { toast, useAuthStore, useNotificationsFor, useUnreadCount } from '@/cont
 import { accountService } from '@/services'
 import type { NotificationPreferences } from '@/services/accountService'
 import { errorMessage } from '@/services/apiClient'
-import { cn, relativeTime } from '@/lib/utils'
+import { cn } from '@/lib/utils'
+import { RelativeTime } from '@/components/RelativeTime'
 
 function iconFor(type: string): LucideIcon {
   switch (type) {
@@ -307,7 +308,7 @@ export default function AccountNotificationsPage() {
                       </div>
                       <p className="mt-0.5 whitespace-pre-wrap text-sm text-ink-500">{notification.message}</p>
                       <p className="mt-1 text-xs text-ink-400">
-                        {relativeTime(notification.createdAt)} · {notification.category.replace(/_/g, ' ')}
+                        <RelativeTime value={notification.createdAt} /> · {notification.category.replace(/_/g, ' ')}
                       </p>
                     </div>
                     <div className="flex shrink-0 flex-wrap items-center gap-1.5 sm:justify-end">

@@ -129,6 +129,10 @@ Apply the existing migrations first, then apply:
 0014_seller_following.sql
 0015_following_feed_indexes.sql
 0016_referrals_rewards_management.sql
+0017_in_app_notification_system.sql
+0018_super_admin_control_center.sql
+0019_harakapay_payment_enforcement.sql
+0020_security_monitoring_center.sql
 ```
 
 For a new database, importing `production/database/production.sql` includes all required fresh-install tables. Do not reapply migrations already recorded in `schema_migrations`.
@@ -140,6 +144,20 @@ Migration `0013` creates the customer-seller conversation tables along with retu
 Migration `0014` adds persistent buyer-to-seller follows. It is included in the fresh-install SQL dump; apply it to existing databases after `0013`. See `ragize_backend/docs/seller-following.md` for the protected endpoints, privacy rules, and response contract.
 
 Migration `0016` extends the existing rewards wallet with referral attribution, reward approval and points-to-money conversion requests. See `ragize_backend/docs/referrals-rewards.md` for endpoint contracts, rollout steps and payout processing boundaries.
+
+### Security monitoring and response
+
+Apply `production/database/migrations/0020_security_monitoring_center.sql` to existing installations before deploying the security-center backend. Fresh installations using `production/database/production.sql` already include the event, IP-rule, and configuration tables.
+
+The shared API boundary records conservative attack indicators (including SQL injection, XSS, traversal, command injection, SSRF, XXE, and executable-upload filename patterns) and selected security-relevant HTTP responses. These are heuristic indicators, not exploit proof or comprehensive detection. It uses `Request::clientIp()` and the configured `TRUSTED_PROXIES`; never populate that setting with untrusted networks. The monitor records request metadata and parameter names only: request bodies and query values are deliberately not retained. Endpoint request/error counts are aggregated in hourly buckets and retained for the configured period; repeated generic response signals are sampled per source/rule/minute to avoid event floods, while aggregate request/error counts continue to accrue. Unmatched endpoints are grouped together to avoid storing arbitrary paths. Existing authentication, authorization, CSRF, body-size checks, and route rate limits remain the security boundaries.
+
+The Super Admin security center provides event investigation, IP block/allowlist rules, response summaries, endpoint/middleware coverage, and monitored settings. Each protected configuration change is written to the audit trail. Manual IP blocks default to a one-hour expiry; automatic blocking is disabled by default and requires repeated high-confidence signals. Detection signals can be false positives and are not proof that an endpoint was exploited. Review alerts and verify the source address before taking action.
+
+Protected endpoints are `GET /api/v1/super-admin/security/overview`, `GET /security/events`, `GET /security/events/{id}`, `GET|POST /security/ip-rules`, `DELETE /security/ip-rules/{id}`, `GET /security/coverage`, and `GET|PUT /security/settings` (all paths are under `/api/v1/super-admin`). They require an authenticated `super_admin`; writes also retain the existing CSRF protection.
+
+The `event_retention_days` setting is applied by the existing token-authenticated `/api/v1/internal/maintenance` job. Keep that scheduled job enabled. Automatic blocking does not replace account/session authorization and should remain disabled unless the operator has reviewed the thresholds and tested the impact in their environment.
+
+This is in-application heuristic monitoring, not a third-party threat-intelligence feed, WAF, or proof that the marketplace is secure against every attack.
 
 ### Document generation
 

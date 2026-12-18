@@ -5,10 +5,10 @@ import { Badge, Button, Card, CardBody, CardHeader, CardTitle, Input, PageHeader
 import { adminService } from '@/services'
 import type { NewsletterCampaign, NewsletterDashboard } from '@/services/adminService'
 import { errorMessage } from '@/services/apiClient'
+import { formatDateTime } from '@/lib/utils'
 
 function formatTime(value: string): string {
-  const date = new Date(value.replace(' ', 'T') + (value.includes('Z') ? '' : 'Z'))
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString()
+  return formatDateTime(value)
 }
 
 function campaignTone(status: NewsletterCampaign['status']): 'neutral' | 'info' | 'success' | 'warning' {

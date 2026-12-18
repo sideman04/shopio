@@ -22,7 +22,8 @@ import { useSystemStore } from '@/context/systemStore'
 import { toast } from '@/context/uiStore'
 import { adminService } from '@/services'
 import type { ActivityLog } from '@/types'
-import { formatDate, formatNumber, relativeTime, titleCase } from '@/lib/utils'
+import { formatDate, formatNumber, titleCase } from '@/lib/utils'
+import { RelativeTime } from '@/components/RelativeTime'
 
 const PAGE_SIZE = 12
 
@@ -207,7 +208,7 @@ export default function AdminActivityPage() {
                       </div>
                       <div className="shrink-0 text-right">
                         <p className="text-xs text-ink-500">{formatDate(entry.createdAt, 'time')}</p>
-                        <p className="text-xs text-ink-400">{relativeTime(entry.createdAt)}</p>
+                        <RelativeTime value={entry.createdAt} className="text-xs text-ink-400" />
                       </div>
                     </li>
                   ))}
@@ -245,7 +246,7 @@ export default function AdminActivityPage() {
                   </TD>
                   <TD className="whitespace-nowrap">
                     <p className="text-ink-600">{formatDate(entry.createdAt, 'time')}</p>
-                    <p className="text-xs text-ink-400">{relativeTime(entry.createdAt)}</p>
+                    <RelativeTime value={entry.createdAt} className="text-xs text-ink-400" />
                   </TD>
                 </TR>
               ))}

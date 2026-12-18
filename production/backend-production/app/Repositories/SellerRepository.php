@@ -72,13 +72,11 @@ final class SellerRepository extends Repository
      */
     public function findStorefrontBySlug(string $slug, ?int $ownerSellerId = null): ?array
     {
-        $visibility = $ownerSellerId === null
-            ? "s.status = 'active' AND s.verification_status = 'approved'
-               AND owner.status = 'active' AND owner.deleted_at IS NULL"
-            : "s.id = :owner_seller_id AND s.status <> 'closed'
-               AND owner.status = 'active' AND owner.deleted_at IS NULL";
+        $visibility = "s.status = 'active' AND s.verification_status = 'approved'";
         $params = ['slug' => $slug];
         if ($ownerSellerId !== null) {
+            $visibility = '(' . $visibility . "
+                OR (s.id = :owner_seller_id AND s.status <> 'closed'))";
             $params['owner_seller_id'] = $ownerSellerId;
         }
 
@@ -110,6 +108,7 @@ final class SellerRepository extends Repository
              FROM seller_profiles s
              INNER JOIN users owner ON owner.id = s.user_id
              WHERE s.store_slug = :slug AND ' . $visibility . '
+               AND owner.status = \'active\' AND owner.deleted_at IS NULL
              LIMIT 1',
             $params,
         );
