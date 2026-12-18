@@ -28,7 +28,8 @@ import { Alert } from '@/components/ui/Alert'
 import { ProductDetailsSkeleton } from '@/components/ui/Skeleton'
 import { SellerFollowControl } from '@/components/storefront/SellerFollowControl'
 import { LoadError } from '@/components/ui/LoadError'
-import { formatCurrency, formatDate, relativeTime } from '@/lib/utils'
+import { formatCurrency, formatDate } from '@/lib/utils'
+import { RelativeTime } from '@/components/RelativeTime'
 import { useCatalogStore, useProductBySlug } from '@/context/catalogStore'
 import { usePeopleStore, useSeller } from '@/context/peopleStore'
 import { useWishlistStore } from '@/context/wishlistStore'
@@ -554,7 +555,7 @@ export default function ProductDetailPage() {
                           <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <p className="text-sm font-semibold text-ink">{review.customerName ?? t('product.ragizeCustomer')}</p>
-                              <span className="text-xs text-ink-500">{relativeTime(review.createdAt)}</span>
+                              <RelativeTime value={review.createdAt} className="text-xs text-ink-500" />
                             </div>
                             <Stars rating={review.rating} size="sm" className="mt-1" />
                             {review.title && <p className="mt-2 text-sm font-medium text-ink">{review.title}</p>}

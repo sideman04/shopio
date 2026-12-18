@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import {
   Archive,
   Copy,
@@ -40,8 +40,6 @@ import { SORT_OPTIONS } from '@/components/products/SortDropdown'
 import { useAuthStore, useCategories, useSellerProducts, type ProductFormValues } from '@/context'
 import { toast } from '@/context/uiStore'
 import { sellerService } from '@/services'
-import { api } from '@/services/apiClient'
-import { downloadDocument } from '@/services/documentService'
 import type { Product, ProductStatus, SortKey } from '@/types'
 import { cn, formatCurrency, formatNumber } from '@/lib/utils'
 
@@ -83,7 +81,6 @@ function downloadCsv(filename: string, rows: Array<Array<string | number>>) {
 
 export default function SellerProductsPage() {
   const { t } = useTranslation()
-  const [searchParams, setSearchParams] = useSearchParams()
   const user = useAuthStore((s) => s.session?.user)
   const sellerId = user?.sellerId ?? 1
   const products = useSellerProducts(sellerId)
@@ -94,9 +91,6 @@ export default function SellerProductsPage() {
   const [categoryId, setCategoryId] = useState('all')
   const [sort, setSort] = useState<SortKey>('newest')
   const [page, setPage] = useState(1)
-  const [bulkOpen, setBulkOpen] = useState(false)
-  const [bulkPreview, setBulkPreview] = useState<{ importId: number; totalRows: number; validRows: number; invalidRows: number; preview: Array<{ row: number; valid: boolean; errors: string[]; data: Record<string, unknown> }> } | null>(null)
-  const [bulkUploading, setBulkUploading] = useState(false)
   const [selected, setSelected] = useState<number[]>([])
   const [deleteTarget, setDeleteTarget] = useState<Product | null>(null)
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false)
@@ -104,14 +98,6 @@ export default function SellerProductsPage() {
   const [loadingProducts, setLoadingProducts] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [retry, setRetry] = useState(0)
-
-  useEffect(() => {
-    if (searchParams.get('bulkUpload') !== '1') return
-    setBulkOpen(true)
-    const next = new URLSearchParams(searchParams)
-    next.delete('bulkUpload')
-    setSearchParams(next, { replace: true })
-  }, [searchParams, setSearchParams])
 
   useEffect(() => {
     if (!sellerId) return
@@ -185,33 +171,6 @@ export default function SellerProductsPage() {
 
   const toggleOne = (id: number) => {
     setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
-  }
-
-  const previewBulkFile = async (file: File) => {
-    setBulkUploading(true)
-    try {
-      const form = new FormData()
-      form.append('file', file)
-      const response = await api.upload<typeof bulkPreview>('/sellers/products/bulk/preview', form)
-      setBulkPreview(response.data)
-    } catch (error) {
-      toast.error('Could not preview spreadsheet', error instanceof Error ? error.message : 'Upload a valid XLSX file.')
-    } finally {
-      setBulkUploading(false)
-    }
-  }
-
-  const confirmBulkImport = async () => {
-    if (!bulkPreview) return
-    try {
-      await api.post(`/sellers/products/bulk/${bulkPreview.importId}/confirm`, {})
-      toast.success('Bulk import confirmed', 'Valid rows were submitted for seller moderation.')
-      setBulkOpen(false)
-      setBulkPreview(null)
-      await sellerService.fetchSellerProducts({ pageSize: 100 })
-    } catch (error) {
-      toast.error('Could not confirm import', error instanceof Error ? error.message : 'Please try again.')
-    }
   }
 
   const exportCsv = () => {
@@ -314,11 +273,8 @@ export default function SellerProductsPage() {
         description="Manage your catalogue, pricing and publishing status."
         actions={
           <>
-            <Button variant="outline" onClick={() => void downloadDocument('/sellers/products/bulk/template', 'ragize-product-import-template.xlsx')}>
-              <Download className="h-4 w-4" aria-hidden="true" /> Template
-            </Button>
-            <Button variant="outline" onClick={() => setBulkOpen(true)}>
-              <Upload className="h-4 w-4" aria-hidden="true" /> Bulk upload
+            <Button variant="outline" to="/seller/products/bulk">
+              <Upload className="h-4 w-4" aria-hidden="true" /> Bulk add products
             </Button>
             <Button variant="outline" onClick={exportCsv}>
               <Download className="h-4 w-4" aria-hidden="true" />
@@ -331,37 +287,6 @@ export default function SellerProductsPage() {
           </>
         }
       />
-
-      <Modal open={bulkOpen} onClose={() => { setBulkOpen(false); setBulkPreview(null) }} title="Bulk product upload" size="lg">
-        <div className="space-y-4">
-          <input type="file" accept="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,.xlsx" disabled={bulkUploading} onChange={(event) => {
-            const file = event.target.files?.[0]
-            if (file) void previewBulkFile(file)
-            event.target.value = ''
-          }} />
-          {bulkPreview && (
-            <>
-              <div className="grid grid-cols-3 gap-3">
-                <Card><CardBody><p className="text-xs text-ink-500">Rows</p><p className="text-xl font-bold">{bulkPreview.totalRows}</p></CardBody></Card>
-                <Card><CardBody><p className="text-xs text-ink-500">Valid</p><p className="text-xl font-bold text-success-700">{bulkPreview.validRows}</p></CardBody></Card>
-                <Card><CardBody><p className="text-xs text-ink-500">Invalid</p><p className="text-xl font-bold text-danger-700">{bulkPreview.invalidRows}</p></CardBody></Card>
-              </div>
-              <div className="max-h-72 overflow-auto rounded-card border border-ink-200">
-                {bulkPreview.preview.map((item) => (
-                  <div key={item.row} className="border-b border-ink-100 p-3 last:border-0">
-                    <p className="font-medium">Row {item.row}: {String(item.data.name ?? 'Unnamed product')}</p>
-                    {item.errors.length > 0 && <p className="mt-1 text-xs text-danger-700">{item.errors.join(' ')}</p>}
-                  </div>
-                ))}
-              </div>
-              <div className="flex justify-end gap-2">
-                <Button variant="outline" onClick={() => setBulkPreview(null)}>Choose another file</Button>
-                <Button disabled={bulkPreview.validRows === 0} onClick={() => void confirmBulkImport()}>Confirm import</Button>
-              </div>
-            </>
-          )}
-        </div>
-      </Modal>
 
       {selected.length > 0 && (
         <div className="flex flex-wrap items-center gap-3 rounded-card border border-ink-200 bg-sand-50 px-4 py-3">

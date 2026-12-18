@@ -11,11 +11,103 @@ use Shopio\Auth\AuthenticatedUser;
 use Shopio\Database\Database;
 use Shopio\Exceptions\ValidationException;
 use Shopio\Support\Str;
+use Shopio\Http\Request;
+use Shopio\Validators\CatalogValidator;
 
 final class BulkProductImportService
 {
-    public function __construct(private readonly Database $db)
+    public function __construct(
+        private readonly Database $db,
+        private readonly ProductService $products,
+    )
     {
+    }
+
+    /**
+     * Create up to 20 products independently while preserving partial-success reporting.
+     *
+     * @param array<string,mixed> $body
+     * @return array<string,mixed>
+     */
+    public function createBatch(AuthenticatedUser $auth, array $body, Request $request): array
+    {
+        $sellerId = $auth->sellerId;
+        if ($sellerId === null) {
+            throw new \Shopio\Exceptions\AuthorizationException('An approved seller account is required.');
+        }
+
+        $items = $body['products'] ?? null;
+        if (!is_array($items) || count($items) === 0) {
+            throw new ValidationException(['products' => ['At least one product is required.']]);
+        }
+        if (count($items) > 20) {
+            throw new ValidationException(['products' => ['Submit no more than 20 products at once.']]);
+        }
+
+        $results = [];
+        $successful = 0;
+        $rejected = 0;
+        $seenSkus = [];
+
+        foreach (array_values($items) as $index => $rawItem) {
+            $reference = trim((string) (($rawItem['clientReference'] ?? $rawItem['client_reference'] ?? '')));
+            $reference = $reference !== '' ? $reference : 'product-' . ($index + 1);
+
+            if (!is_array($rawItem)) {
+                $rejected++;
+                $results[] = ['reference' => $reference, 'status' => 'rejected', 'errors' => ['Product data is invalid.']];
+                continue;
+            }
+
+            try {
+                $data = CatalogValidator::productCreate($rawItem);
+                foreach ($data['variants'] ?? [] as $variant) {
+                    $sku = trim((string) ($variant['sku'] ?? ''));
+                    if ($sku !== '' && isset($seenSkus[$sku])) {
+                        throw new ValidationException(['variants' => ['Duplicate SKU "' . $sku . '" in this batch.']]);
+                    }
+                    if ($sku !== '') {
+                        $seenSkus[$sku] = true;
+                    }
+                }
+
+                $product = $this->products->create($auth, $data, $request);
+                $product = $this->products->submitForReview($auth, (int) $product['id'], $request);
+                $successful++;
+                $results[] = [
+                    'reference' => $reference,
+                    'status' => 'pending_moderation',
+                    'productId' => (int) $product['id'],
+                    'product' => $product,
+                ];
+            } catch (\Shopio\Exceptions\ValidationException $error) {
+                $rejected++;
+                $results[] = [
+                    'reference' => $reference,
+                    'status' => 'rejected',
+                    'errors' => $error->errors(),
+                ];
+            } catch (\Throwable $error) {
+                $rejected++;
+                $results[] = [
+                    'reference' => $reference,
+                    'status' => 'failed',
+                    'errors' => ['The product could not be created.'],
+                ];
+                \Shopio\Support\Logger::instance()->error('Bulk product create failed', [
+                    'seller_id' => $sellerId,
+                    'reference' => $reference,
+                    'error' => $error->getMessage(),
+                ]);
+            }
+        }
+
+        return [
+            'batchSize' => count($items),
+            'successful' => $successful,
+            'rejected' => $rejected,
+            'results' => $results,
+        ];
     }
 
     public function template(): string

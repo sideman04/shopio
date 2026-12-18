@@ -10,6 +10,7 @@ import type {
 } from '@/services/adminService'
 import { errorMessage } from '@/services/apiClient'
 import type { User } from '@/types'
+import { formatDateTime } from '@/lib/utils'
 
 const AUDIENCE_OPTIONS = [
   { label: 'All buyers and sellers', value: 'all' },
@@ -20,9 +21,7 @@ const AUDIENCE_OPTIONS = [
 ]
 
 function formatTime(value: string | null): string {
-  if (!value) return '—'
-  const parsed = new Date(value.replace(' ', 'T') + (value.endsWith('Z') ? '' : 'Z'))
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString()
+  return value ? formatDateTime(value) : '—'
 }
 
 function tone(status: NotificationCampaign['status']): 'neutral' | 'info' | 'success' | 'warning' | 'danger' {

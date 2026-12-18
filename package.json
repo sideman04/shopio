@@ -11,6 +11,7 @@
     "generate:pwa-precache": "node scripts/generate-pwa-precache.mjs",
     "generate:sitemap": "node scripts/generate-seo-pages.mjs",
     "preview": "vite preview",
+    "test:date-time": "node --test tests/dateTime.test.mjs",
     "typecheck": "tsc -b --noEmit",
     "lint": "tsc -b --noEmit"
   },

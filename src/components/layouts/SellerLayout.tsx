@@ -38,7 +38,8 @@ const NAV = [
     labelKey: 'catalog',
     items: [
       { labelKey: 'products', to: '/seller/products', icon: ShoppingBag },
-      { labelKey: 'addProduct', to: '/seller/products/new', icon: PlusCircle },
+    { label: 'Bulk add products', to: '/seller/products/bulk', icon: PlusCircle },
+    { labelKey: 'addProduct', to: '/seller/products/new', icon: PlusCircle },
       { labelKey: 'inventory', to: '/seller/inventory', icon: Boxes },
     ],
   },
@@ -107,7 +108,10 @@ export function SellerLayout() {
   const groups: NavGroup[] = NAV.map((group) => ({
     label: t(`seller.nav.${group.labelKey}`),
     items: group.items.map((item) => {
-      const translated = { ...item, label: t(`seller.nav.${item.labelKey}`) }
+      const translated = {
+        ...item,
+        label: 'label' in item ? item.label : t(`seller.nav.${item.labelKey}`),
+      }
       if (item.to === '/seller/products') return { ...translated, count: products.length }
       if (item.to === '/seller/orders') return { ...translated, count: pendingOrders }
       if (item.to === '/seller/inventory') return { ...translated, count: lowStock }

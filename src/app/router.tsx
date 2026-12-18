@@ -27,6 +27,7 @@ const ComparePage = lazy(() => import('@/pages/storefront/ComparePage'))
 const CartPage = lazy(() => import('@/pages/storefront/CartPage'))
 const CheckoutPage = lazy(() => import('@/pages/storefront/CheckoutPage'))
 const OrderConfirmationPage = lazy(() => import('@/pages/storefront/OrderConfirmationPage'))
+const PaymentPage = lazy(() => import('@/pages/storefront/PaymentPage'))
 const AboutPage = lazy(() => import('@/pages/storefront/AboutPage'))
 const ContactPage = lazy(() => import('@/pages/storefront/ContactPage'))
 const LoginPage = lazy(() => import('@/pages/auth/LoginPage'))
@@ -60,6 +61,7 @@ const AccountFollowingPage = lazy(() => import('@/pages/customer/AccountFollowin
 const SellerDashboardPage = lazy(() => import('@/pages/seller/SellerDashboardPage'))
 const SellerProductsPage = lazy(() => import('@/pages/seller/SellerProductsPage'))
 const SellerProductFormPage = lazy(() => import('@/pages/seller/SellerProductFormPage'))
+const SellerBulkProductsPage = lazy(() => import('@/pages/seller/SellerBulkProductsPage'))
 const SellerOrdersPage = lazy(() => import('@/pages/seller/SellerOrdersPage'))
 const SellerOrderDetailPage = lazy(() => import('@/pages/seller/SellerOrderDetailPage'))
 const SellerInventoryPage = lazy(() => import('@/pages/seller/SellerInventoryPage'))
@@ -180,6 +182,10 @@ export function AppRoutes() {
           element={<RequireAuth>{renderPage(CheckoutPage)}</RequireAuth>}
         />
         <Route path="/order-confirmation/:orderId" element={renderPage(OrderConfirmationPage)} />
+        <Route
+          path="/payment/:orderId"
+          element={<RequireAuth>{renderPage(PaymentPage)}</RequireAuth>}
+        />
         <Route path="/about" element={renderPage(AboutPage)} />
         <Route path="/contact" element={renderPage(ContactPage)} />
 
@@ -232,6 +238,7 @@ export function AppRoutes() {
         <Route index element={renderPage(SellerDashboardPage)} />
         <Route path="dashboard" element={renderPage(SellerDashboardPage)} />
         <Route path="products" element={renderPage(SellerProductsPage)} />
+        <Route path="products/bulk" element={renderPage(SellerBulkProductsPage)} />
         <Route path="products/new" element={renderPage(SellerProductFormPage)} />
         <Route path="products/:id/edit" element={renderPage(SellerProductFormPage)} />
         <Route path="orders" element={renderPage(SellerOrdersPage)} />

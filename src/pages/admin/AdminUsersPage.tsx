@@ -41,7 +41,8 @@ import { errorMessage } from '@/services/apiClient'
 import { usePeopleStore } from '@/context/peopleStore'
 import { toast } from '@/context/uiStore'
 import type { RoleCode, User, UserStatus } from '@/types'
-import { formatDate, formatNumber, relativeTime } from '@/lib/utils'
+import { formatDate, formatNumber } from '@/lib/utils'
+import { RelativeTime } from '@/components/RelativeTime'
 
 const PAGE_SIZE = 8
 
@@ -381,7 +382,9 @@ export default function AdminUsersPage() {
                       <StatusBadge status={user.status} kind="user" />
                     </TD>
                     <TD className="whitespace-nowrap">{formatDate(user.createdAt)}</TD>
-                    <TD className="whitespace-nowrap">{user.lastLoginAt ? relativeTime(user.lastLoginAt) : 'Never'}</TD>
+                    <TD className="whitespace-nowrap">
+                      {user.lastLoginAt ? <RelativeTime value={user.lastLoginAt} /> : 'Never'}
+                    </TD>
                     <TD className="text-right">
                       <RowActions
                         label={`Actions for ${user.fullName}`}

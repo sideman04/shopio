@@ -6,6 +6,7 @@ namespace Shopio\Controllers;
 
 use Shopio\Http\Request;
 use Shopio\Http\Response;
+use Shopio\Exceptions\ValidationException;
 use Shopio\Policies\OrderPolicy;
 use Shopio\Repositories\GeoRepository;
 use Shopio\Services\CheckoutService;
@@ -79,6 +80,43 @@ final class OrderController extends Controller
      *
      * @param array<string,string> $params
      */
+    public function collectHarakaPay(Request $request): Response
+    {
+        $body = $request->body();
+        $orderId = isset($body['order_id']) ? (int) $body['order_id'] : 0;
+        if ($orderId <= 0) {
+            throw new ValidationException(['order_id' => ['A valid order ID is required.']]);
+        }
+
+        $auth = $this->auth($request);
+        $order = $this->orders->detailForUser($auth, $orderId);
+        (new OrderPolicy($auth))->assertCustomerOwns(['user_id' => $order['userId'] ?? null]);
+
+        $phone = isset($body['phone']) && is_string($body['phone']) ? trim($body['phone']) : '';
+        $idempotencyKey = CommerceValidator::idempotencyKey($request->header('idempotency-key'));
+        $payment = $this->payments->initiate(
+            $orderId,
+            'harakapay',
+            'mobile_money',
+            $request,
+            $idempotencyKey,
+            ['phone' => $phone],
+        );
+
+        return $this->created($payment, 'Payment initiated successfully', [], $request);
+    }
+
+    public function paymentStatus(Request $request, array $params): Response
+    {
+        $payment = $this->payments->statusForCustomer(
+            $this->intParam($params, 'id'),
+            $this->auth($request),
+            $request,
+        );
+
+        return $this->success($payment, 'Payment status retrieved successfully', 200, [], $request);
+    }
+
     public function pay(Request $request, array $params): Response
     {
         $auth = $this->auth($request);
@@ -97,7 +135,9 @@ final class OrderController extends Controller
         $method = isset($body['payment_method']) && is_string($body['payment_method']) ? $body['payment_method'] : null;
         $idempotencyKey = CommerceValidator::idempotencyKey($request->header('idempotency-key'));
 
-        $payment = $this->payments->initiate($orderId, $provider, $method, $request, $idempotencyKey);
+        $phone = isset($body['phone']) && is_string($body['phone']) ? trim($body['phone']) : null;
+        $metadata = $provider === 'harakapay' ? ['phone' => $phone] : [];
+        $payment = $this->payments->initiate($orderId, $provider, $method, $request, $idempotencyKey, $metadata);
 
         return $this->created($payment, 'Payment initiated successfully', [], $request);
     }

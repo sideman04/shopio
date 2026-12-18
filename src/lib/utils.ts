@@ -1,6 +1,19 @@
 import { clsx, type ClassValue } from 'clsx'
 import { twMerge } from 'tailwind-merge'
 import { currentLocale } from '@/i18n'
+import {
+  dateInputToIso as dateInputToIsoValue,
+  formatDate as formatDateValue,
+  formatDateInput as formatDateInputValue,
+  formatDateTime as formatDateTimeValue,
+  formatTime as formatTimeValue,
+  parseDateTime,
+  relativeTime as relativeTimeValue,
+  type DateInput,
+} from './dateTime'
+
+export { parseDateTime }
+export type { DateInput }
 
 /** Merge conditional class names with Tailwind conflict resolution. */
 export function cn(...inputs: ClassValue[]) {
@@ -52,30 +65,28 @@ export function discountPercent(price: number, compareAt?: number | null) {
 /* Dates                                                                       */
 /* -------------------------------------------------------------------------- */
 
-export function formatDate(input: string | number | Date, style: 'short' | 'long' | 'time' = 'short') {
-  const date = input instanceof Date ? input : new Date(input)
-  if (Number.isNaN(date.getTime())) return '—'
-  if (style === 'time') {
-    return new Intl.DateTimeFormat(currentLocale(), { dateStyle: 'medium', timeStyle: 'short' }).format(date)
-  }
-  return new Intl.DateTimeFormat(currentLocale(), {
-    dateStyle: style === 'long' ? 'long' : 'medium',
-  }).format(date)
+export function formatDate(input: DateInput, style: 'short' | 'long' | 'time' = 'short') {
+  return formatDateValue(input, style, { locale: currentLocale() })
 }
 
-export function relativeTime(input: string | number | Date) {
-  const date = input instanceof Date ? input : new Date(input)
-  if (Number.isNaN(date.getTime())) return '—'
-  const diff = Date.now() - date.getTime()
-  const minutes = Math.round(diff / 60000)
-  const rtf = new Intl.RelativeTimeFormat(currentLocale(), { numeric: 'auto' })
-  if (Math.abs(minutes) < 60) return rtf.format(-minutes, 'minute')
-  const hours = Math.round(minutes / 60)
-  if (Math.abs(hours) < 24) return rtf.format(-hours, 'hour')
-  const days = Math.round(hours / 24)
-  if (Math.abs(days) < 30) return rtf.format(-days, 'day')
-  const months = Math.round(days / 30)
-  return rtf.format(-months, 'month')
+export function formatDateTime(input: DateInput) {
+  return formatDateTimeValue(input, { locale: currentLocale() })
+}
+
+export function formatTime(input: DateInput) {
+  return formatTimeValue(input, { locale: currentLocale() })
+}
+
+export function formatDateInput(input: DateInput) {
+  return formatDateInputValue(input)
+}
+
+export function dateInputToIso(input: string, endOfDay = false) {
+  return dateInputToIsoValue(input, endOfDay)
+}
+
+export function relativeTime(input: DateInput, now: number | Date = Date.now()) {
+  return relativeTimeValue(input, now, currentLocale())
 }
 
 /* -------------------------------------------------------------------------- */

@@ -22,7 +22,8 @@ import { useAuthStore, useCatalogStore, useSellerProducts } from '@/context'
 import { toast } from '@/context/uiStore'
 import { reviewService, sellerService } from '@/services'
 import type { Review } from '@/types'
-import { formatNumber, relativeTime } from '@/lib/utils'
+import { formatNumber } from '@/lib/utils'
+import { RelativeTime } from '@/components/RelativeTime'
 
 const PAGE_SIZE = 6
 
@@ -250,7 +251,7 @@ export default function SellerReviewsPage() {
                         <p className="text-sm font-medium text-ink">{review.customerName}</p>
                         <div className="mt-0.5 flex items-center gap-2">
                           <Stars rating={review.rating} size="sm" />
-                          <span className="text-xs text-ink-400">{relativeTime(review.createdAt)}</span>
+                          <RelativeTime value={review.createdAt} className="text-xs text-ink-400" />
                         </div>
                       </div>
                     </div>

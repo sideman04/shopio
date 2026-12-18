@@ -21,7 +21,7 @@ import { useCatalogStore } from '@/context/catalogStore'
 import { toast } from '@/context/uiStore'
 import { PHOTOS, imgWide } from '@/content/images'
 import type { Banner } from '@/types'
-import { formatDate } from '@/lib/utils'
+import { dateInputToIso, formatDate, formatDateInput } from '@/lib/utils'
 
 interface BannerForm {
   title: string
@@ -68,14 +68,7 @@ const IMAGE_SUGGESTIONS = [
   ...PHOTOS.fashion.slice(0, 2),
 ].map((id) => imgWide(id, 1600))
 
-const toDateInput = (iso: string | null) => {
-  if (!iso) return ''
-  const date = new Date(iso)
-  const year = date.getFullYear()
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  const day = String(date.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
-}
+const toDateInput = (iso: string | null) => (iso ? formatDateInput(iso) : '')
 
 function bannerToForm(banner: Banner): BannerForm {
   return {
@@ -154,8 +147,8 @@ export default function AdminBannersPage() {
       buttonText: values.buttonText.trim() || null,
       targetUrl: values.targetUrl.trim() || null,
       placement: values.placement,
-      startsAt: values.startsAt ? new Date(`${values.startsAt}T00:00:00`).toISOString() : null,
-      endsAt: values.endsAt ? new Date(`${values.endsAt}T23:59:59`).toISOString() : null,
+      startsAt: values.startsAt ? dateInputToIso(values.startsAt) : null,
+      endsAt: values.endsAt ? dateInputToIso(values.endsAt, true) : null,
       sortOrder: Number(values.sortOrder) || 1,
       status: values.status,
     }

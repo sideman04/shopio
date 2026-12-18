@@ -115,6 +115,8 @@ return static function (Router $r): void {
     $r->get('/orders', [OrderController::class, 'index'], $auth);
     $r->post('/orders', [OrderController::class, 'store'], array_merge($authCsrf, ['mw.ratelimit.checkout', 'mw.idempotency']));
     $r->get('/orders/{id}', [OrderController::class, 'show'], $auth);
+    $r->post('/payments/harakapay/collect', [OrderController::class, 'collectHarakaPay'], array_merge($authCsrf, $write, ['mw.ratelimit.checkout', 'mw.idempotency']));
+    $r->get('/payments/{id}', [OrderController::class, 'paymentStatus'], $auth);
     $r->post('/orders/{id}/cancel', [OrderController::class, 'cancel'], array_merge($authCsrf, $write));
     $r->post('/orders/{id}/payments', [OrderController::class, 'pay'], array_merge($authCsrf, $write, ['mw.idempotency']));
     $r->get('/orders/{id}/refunds', [OrderController::class, 'refunds'], $auth);
@@ -212,6 +214,7 @@ return static function (Router $r): void {
     $r->get('/sellers/conversations', [MarketplaceController::class, 'conversations'], $approvedSeller);
 
     // --- Seller: catalogue & inventory ---------------------------------------
+    $r->post('/sellers/products/bulk', [SellerProductController::class, 'bulkCreate'], array_merge($approvedSellerWrite, ['mw.idempotency', 'mw.ratelimit.upload']));
     $r->get('/sellers/products/bulk/template', [SellerProductController::class, 'bulkTemplate'], $approvedSeller);
     $r->post('/sellers/products/bulk/preview', [SellerProductController::class, 'bulkPreview'], array_merge($approvedSellerWrite, ['mw.ratelimit.upload']));
     $r->post('/sellers/products/bulk/{id}/confirm', [SellerProductController::class, 'bulkConfirm'], array_merge($approvedSellerWrite, ['mw.ratelimit.upload']));
@@ -279,6 +282,9 @@ return static function (Router $r): void {
     $r->patch('/admin/orders/{id}/items/{itemId}', [AdminController::class, 'fulfillOrderItem'], $admin);
     $r->post('/admin/orders/{id}/refunds', [AdminController::class, 'createOrderRefund'], $admin);
     $r->get('/admin/transactions', [AdminController::class, 'transactions'], ['mw.auth', 'mw.role.admin']);
+    $r->get('/admin/payments', [AdminController::class, 'payments'], ['mw.auth', 'mw.role.admin']);
+    $r->get('/admin/payments/harakapay/balance', [AdminController::class, 'harakaPayBalance'], ['mw.auth', 'mw.role.admin']);
+    $r->get('/admin/payments/{id}', [AdminController::class, 'payment'], ['mw.auth', 'mw.role.admin']);
     $r->get('/admin/promotions', [AdminController::class, 'promotions'], ['mw.auth', 'mw.role.admin']);
     $r->post('/admin/promotions', [AdminController::class, 'createPromotion'], $admin);
     $r->patch('/admin/promotions/{id}', [AdminController::class, 'updatePromotion'], $admin);
@@ -316,11 +322,20 @@ return static function (Router $r): void {
     $r->get('/super-admin/overview', [SuperAdminController::class, 'overview'], ['mw.auth', 'mw.role.super_admin']);
     $r->get('/super-admin/logs', [SuperAdminController::class, 'logs'], ['mw.auth', 'mw.role.super_admin']);
     $r->get('/super-admin/security', [SuperAdminController::class, 'security'], ['mw.auth', 'mw.role.super_admin']);
+    $r->get('/super-admin/security/overview', [SuperAdminController::class, 'securityOverview'], ['mw.auth', 'mw.role.super_admin']);
+    $r->get('/super-admin/security/events', [SuperAdminController::class, 'securityEvents'], ['mw.auth', 'mw.role.super_admin']);
+    $r->get('/super-admin/security/events/{id}', [SuperAdminController::class, 'securityEvent'], ['mw.auth', 'mw.role.super_admin']);
+    $r->get('/super-admin/security/ip-rules', [SuperAdminController::class, 'securityIpRules'], ['mw.auth', 'mw.role.super_admin']);
+    $r->post('/super-admin/security/ip-rules', [SuperAdminController::class, 'createSecurityIpRule'], $superAdmin);
+    $r->delete('/super-admin/security/ip-rules/{id}', [SuperAdminController::class, 'deleteSecurityIpRule'], $superAdmin);
+    $r->get('/super-admin/security/coverage', [SuperAdminController::class, 'securityCoverage'], ['mw.auth', 'mw.role.super_admin']);
+    $r->get('/super-admin/security/settings', [SuperAdminController::class, 'securitySettings'], ['mw.auth', 'mw.role.super_admin']);
+    $r->put('/super-admin/security/settings', [SuperAdminController::class, 'updateSecuritySettings'], $superAdmin);
     $r->get('/super-admin/database', [SuperAdminController::class, 'database'], ['mw.auth', 'mw.role.super_admin']);
     $r->get('/super-admin/administrators', [SuperAdminController::class, 'administrators'], ['mw.auth', 'mw.role.super_admin']);
     $r->put('/super-admin/administrators/{id}/roles', [SuperAdminController::class, 'updateAdministratorRoles'], $superAdmin);
     $r->get('/super-admin/monitoring', [MonitoringController::class, 'show'], ['mw.auth', 'mw.role.super_admin']);
-    $r->get('/super-admin/audit', [AdminController::class, 'activity'], ['mw.auth', 'mw.role.super_admin']);
+    $r->get('/super-admin/audit', [SuperAdminController::class, 'audit'], ['mw.auth', 'mw.role.super_admin']);
     $r->get('/admin/returns', [MarketplaceController::class, 'adminReturns'], ['mw.auth', 'mw.role.admin']);
     $r->get('/admin/returns/{id}', [MarketplaceController::class, 'adminReturn'], ['mw.auth', 'mw.role.admin']);
     $r->patch('/admin/returns/{id}', [MarketplaceController::class, 'decideReturn'], $admin);

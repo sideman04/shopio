@@ -34,11 +34,7 @@ interface CheckoutForm {
 }
 
 const PAYMENT_METHODS = [
-  { id: 'M-Pesa', labelKey: 'methodMpesa', descriptionKey: 'methodMpesaDescription', icon: Smartphone },
-  { id: 'Tigo Pesa', labelKey: 'methodTigo', descriptionKey: 'methodTigoDescription', icon: Smartphone },
-  { id: 'Airtel Money', labelKey: 'methodAirtel', descriptionKey: 'methodAirtelDescription', icon: Smartphone },
-  { id: 'Card', labelKey: 'methodCard', descriptionKey: 'methodCardDescription', icon: CreditCard },
-  { id: 'Bank transfer', labelKey: 'methodBank', descriptionKey: 'methodBankDescription', icon: Lock },
+  { id: 'Mobile Money', labelKey: 'methodMobileMoney', descriptionKey: 'methodMobileMoneyDescription', icon: Smartphone },
 ] as const
 
 /** Checkout: contact, delivery, payment and order review. */
@@ -93,7 +89,7 @@ export default function CheckoutPage() {
       cityId: '',
       postalCode: '',
       instructions: '',
-      paymentMethod: 'M-Pesa',
+      paymentMethod: 'Mobile Money',
       customerNote: '',
     },
   })
@@ -196,7 +192,7 @@ export default function CheckoutPage() {
         t('checkout.orderPlaced'),
         t('checkout.orderPlacedDescription', { number: result.order.orderNumber }),
       )
-      navigate(`/order-confirmation/${result.order.id}`)
+      navigate(`/payment/${result.order.id}`)
     } catch (error) {
       // The session can expire while the checkout page is open. Send the
       // shopper back through sign-in instead of leaving them with a dead

@@ -22,7 +22,9 @@ use Shopio\Middleware\OptionalAuthMiddleware;
 use Shopio\Middleware\RateLimitMiddleware;
 use Shopio\Middleware\RequireRoleMiddleware;
 use Shopio\Middleware\SecurityHeadersMiddleware;
+use Shopio\Middleware\SecurityMonitoringMiddleware;
 use Shopio\Payments\GatewayRegistry;
+use Shopio\Payments\HarakaPayGateway;
 use Shopio\Payments\SandboxGateway;
 use Shopio\Repositories\IdempotencyRepository;
 use Shopio\Services\Mail\LogMailer;
@@ -51,6 +53,7 @@ final class Kernel
 
     public static function boot(string $rootDir): self
     {
+        date_default_timezone_set('UTC');
         Config::boot($rootDir);
 
         Logger::boot(
@@ -65,6 +68,7 @@ final class Kernel
         self::registerNamedMiddleware($container);
 
         $router = new Router($container);
+        $container->instance(Router::class, $router);
 
         /** @var callable(Router):void $registerRoutes */
         $registerRoutes = require $rootDir . '/routes/api.php';
@@ -87,6 +91,9 @@ final class Kernel
         $container->factory(GatewayRegistry::class, static function (Container $c): GatewayRegistry {
             $registry = new GatewayRegistry();
             $registry->register(new SandboxGateway());
+            if (Config::bool('HARAKAPAY_ENABLED', false)) {
+                $registry->register(new HarakaPayGateway());
+            }
 
             return $registry;
         });
@@ -188,7 +195,10 @@ final class Kernel
         $requestId = $this->requestId($request);
         $request->setAttribute('request_id', $requestId);
 
-        $response = $this->dispatch($request, $requestId);
+        $response = $this->container->get(SecurityMonitoringMiddleware::class)->__invoke(
+            $request,
+            fn (Request $monitoredRequest): Response => $this->dispatch($monitoredRequest, $requestId),
+        );
 
         return $this->finalise($request, $response);
     }

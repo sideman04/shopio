@@ -50,7 +50,7 @@ final class PaymentService
     /**
      * @return array<string,mixed>
      */
-    public function initiate(int $orderId, string $provider, ?string $paymentMethod, Request $request, ?string $idempotencyKey = null): array
+    public function initiate(int $orderId, string $provider, ?string $paymentMethod, Request $request, ?string $idempotencyKey = null, array $metadata = []): array
     {
         $order = $this->orders->findById($orderId);
         if ($order === null) {
@@ -74,6 +74,13 @@ final class PaymentService
             }
         }
 
+        $latest = $this->payments->latestForOrder($orderId);
+        if ($latest !== null
+            && strtolower((string) $latest['provider']) === strtolower($provider)
+            && in_array((string) $latest['status'], ['initiated', 'pending'], true)) {
+            return Presenter::payment($latest);
+        }
+
         $gateway = $this->gateways->resolve($provider);
 
         $result = $gateway->createIntent(new PaymentIntent(
@@ -84,6 +91,7 @@ final class PaymentService
             idempotencyKey: $idempotencyKey,
             paymentMethod: $paymentMethod,
             customerEmail: (string) $order['customer_email'],
+            metadata: $metadata,
         ));
 
         $paymentId = $this->payments->create(
@@ -98,7 +106,24 @@ final class PaymentService
             $result->raw,
         );
 
-        $this->orders->setPaymentStatus($orderId, $result->succeeded() ? 'paid' : 'pending');
+        if ($gateway->name() === 'harakapay') {
+            $this->payments->setProviderOrder($paymentId, $result->providerReference, $result->raw);
+            $this->payments->recordEvent(
+                $paymentId,
+                'collection_requested',
+                'server',
+                $result->pending() ? 'pending' : ($result->succeeded() ? 'completed' : 'failed'),
+                $amount,
+                (string) $order['currency'],
+                $result->providerReference,
+                ['provider_response' => 'normalized'],
+            );
+        }
+
+        $this->orders->setPaymentStatus(
+            $orderId,
+            $result->succeeded() ? 'paid' : ($result->status === 'failed' ? 'failed' : 'pending'),
+        );
         $this->audit->record(null, 'payment.initiated', 'payment', $paymentId, $request, ['provider' => $gateway->name()]);
 
         $payment = $this->payments->findById($paymentId) ?? [];
@@ -107,6 +132,46 @@ final class PaymentService
             'client_secret' => $result->clientSecret,
             'redirect_url' => $result->redirectUrl,
         ]);
+    }
+
+    /** @return array<string,mixed> */
+    public function statusForCustomer(int $paymentId, \Shopio\Auth\AuthenticatedUser $auth, Request $request): array
+    {
+        $payment = $this->payments->findForCustomer($paymentId, $auth->id);
+        if ($payment === null) {
+            throw new NotFoundException('The requested payment does not exist.');
+        }
+
+        if (in_array((string) $payment['status'], ['initiated', 'pending'], true)
+            && (string) $payment['provider'] === 'harakapay'
+            && !empty($payment['provider_reference'])) {
+            $gateway = $this->gateways->resolve('harakapay');
+            $result = $gateway->capture(
+                (string) $payment['provider_reference'],
+                (string) $payment['amount'],
+                (string) $payment['currency'],
+            );
+            $this->payments->markVerified((int) $payment['id'], $result->raw['status'] ?? $result->status, $result->raw);
+
+            if ($result->succeeded()) {
+                $event = new WebhookEvent(
+                    provider: 'harakapay',
+                    eventId: 'status:' . (string) $payment['provider_reference'],
+                    type: 'payment.succeeded',
+                    payload: $result->raw,
+                    providerReference: (string) $payment['provider_reference'],
+                    amount: (string) $payment['amount'],
+                );
+                $this->onPaymentSucceeded($event, $request);
+            } elseif ($result->failureCode !== null && in_array($result->failureCode, ['failed', 'declined', 'cancelled', 'canceled', 'expired', 'amount_mismatch', 'reference_mismatch'], true)) {
+                $this->payments->markFailed((int) $payment['id'], $result->failureCode, $result->failureMessage, $result->raw);
+                $this->orders->setPaymentStatus((int) $payment['order_id'], 'failed');
+            }
+
+            $payment = $this->payments->findById((int) $payment['id']) ?? $payment;
+        }
+
+        return Presenter::payment($payment);
     }
 
     /**
@@ -122,7 +187,8 @@ final class PaymentService
         // Throws (400) when the signature or timestamp is invalid.
         $event = $gateway->parseWebhook($rawBody, $headers);
 
-        $record = $this->webhooks->record($gateway->name(), $event->eventId, $event->type, $rawBody, true);
+        $unsignedHarakaPay = $gateway->name() === 'harakapay';
+        $record = $this->webhooks->record($gateway->name(), $event->eventId, $event->type, $rawBody, !$unsignedHarakaPay);
         if ($record['duplicate']) {
             return ['status' => 'duplicate', 'event_id' => $event->eventId];
         }
@@ -152,7 +218,7 @@ final class PaymentService
     {
         return match ($event->type) {
             'payment.succeeded' => $this->onPaymentSucceeded($event, $request),
-            'payment.failed' => $this->onPaymentFailed($event),
+            'payment.failed' => $this->onPaymentFailed($event, $request),
             'refund.succeeded' => $this->onRefundSucceeded($event),
             'refund.failed' => $this->onRefundFailed($event),
             default => 'ignored',
@@ -165,6 +231,24 @@ final class PaymentService
             $payment = $this->resolvePayment($event);
             if ($payment === null) {
                 throw new NotFoundException('Unknown payment reference.');
+            }
+
+            if ((string) $payment['provider'] === 'harakapay') {
+                $gateway = $this->gateways->resolve('harakapay');
+                $result = $gateway->capture(
+                    (string) ($payment['provider_reference'] ?? $event->providerReference),
+                    (string) $payment['amount'],
+                    (string) $payment['currency'],
+                );
+                $this->payments->markVerified((int) $payment['id'], $result->raw['status'] ?? $result->status, $result->raw);
+                if (!$result->succeeded()) {
+                    if ($result->status === 'failed') {
+                        $this->payments->markFailed((int) $payment['id'], $result->failureCode, $result->failureMessage, $result->raw);
+                        $this->orders->setPaymentStatus((int) $payment['order_id'], 'failed');
+                        return 'processed';
+                    }
+                    return 'pending_verification';
+                }
             }
 
             if ($payment['status'] === 'succeeded') {
@@ -281,11 +365,27 @@ final class PaymentService
         });
     }
 
-    private function onPaymentFailed(WebhookEvent $event): string
+    private function onPaymentFailed(WebhookEvent $event, Request $request): string
     {
         $payment = $this->resolvePayment($event);
         if ($payment === null) {
             throw new NotFoundException('Unknown payment reference.');
+        }
+
+        if ((string) $payment['provider'] === 'harakapay') {
+            $gateway = $this->gateways->resolve('harakapay');
+            $result = $gateway->capture(
+                (string) ($payment['provider_reference'] ?? $event->providerReference),
+                (string) $payment['amount'],
+                (string) $payment['currency'],
+            );
+            $this->payments->markVerified((int) $payment['id'], $result->raw['status'] ?? $result->status, $result->raw);
+            if ($result->pending()) {
+                return 'pending_verification';
+            }
+            if ($result->succeeded()) {
+                return $this->onPaymentSucceeded($event, $request);
+            }
         }
 
         $this->payments->markFailed(

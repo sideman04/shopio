@@ -25,6 +25,12 @@ final class SellerProductController extends Controller
     {
     }
 
+    public function bulkCreate(Request $request): Response
+    {
+        $result = $this->bulk->createBatch($this->seller($request), $request->body(), $request);
+        return $this->success($result, 'Bulk product submission processed.', 200, [], $request);
+    }
+
     public function bulkTemplate(Request $request): Response
     {
         $this->seller($request);

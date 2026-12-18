@@ -97,12 +97,26 @@ final class Router
     }
 
     /**
-     * @return list<array{method:string,path:string}>
+     * @return list<array{method:string,path:string,authenticated:bool,middleware:list<string>}>
      */
     public function definitions(): array
     {
         return array_map(
-            static fn (array $route): array => ['method' => $route['method'], 'path' => $route['path']],
+            static fn (array $route): array => [
+                'method' => $route['method'],
+                'path' => $route['path'],
+                'authenticated' => in_array('mw.auth', $route['middleware'], true)
+                    || in_array('mw.role.admin', $route['middleware'], true)
+                    || in_array('mw.role.super_admin', $route['middleware'], true)
+                    || in_array('mw.role.seller', $route['middleware'], true)
+                    || in_array('mw.role.admin_or_seller', $route['middleware'], true),
+                'middleware' => array_values(array_map(
+                    static fn (mixed $middleware): string => is_string($middleware)
+                        ? $middleware
+                        : (is_array($middleware) ? implode('::', array_map('strval', $middleware)) : 'custom'),
+                    $route['middleware'],
+                )),
+            ],
             $this->routes,
         );
     }
@@ -143,6 +157,7 @@ final class Router
      */
     private function run(Request $request, array $route, array $params): Response
     {
+        $request->setAttribute('route_template', $route['path']);
         $handler = function (Request $request) use ($route, $params): Response {
             [$controllerClass, $action] = $route['handler'];
             $controller = $this->container->get($controllerClass);

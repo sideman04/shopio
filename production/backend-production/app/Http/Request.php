@@ -112,6 +112,7 @@ final class Request
     {
         $clone = clone $this;
         $clone->path = '/' . ltrim($path, '/');
+        $clone->attributes =& $this->attributes;
 
         return $clone;
     }

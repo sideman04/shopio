@@ -4,7 +4,7 @@ import { useCartStore } from '@/context/cartStore'
 import { useCatalogStore } from '@/context/catalogStore'
 import { useOrderStore } from '@/context/orderStore'
 import { api } from './apiClient'
-import { mapOrder, mapRefund, paginate } from './mappers'
+import { mapOrder, mapPayment, mapRefund, paginate } from './mappers'
 import { trackBehavior } from './behaviorTrackingService'
 
 /**
@@ -72,6 +72,22 @@ export async function getOrder(id: number, scope: OrderScope = activeRole()): Pr
   } catch {
     return undefined
   }
+}
+
+export async function initiateHarakaPay(orderId: number, phone: string): Promise<import('@/types').Payment> {
+  const key = typeof crypto !== 'undefined' && 'randomUUID' in crypto
+    ? crypto.randomUUID()
+    : `haraka-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`
+  const response = await api.post<Record<string, unknown>>('/payments/harakapay/collect', {
+    order_id: orderId,
+    phone,
+  }, { headers: { 'Idempotency-Key': key } })
+  return mapPayment(response.data)
+}
+
+export async function getPaymentStatus(paymentId: number): Promise<import('@/types').Payment> {
+  const response = await api.get<Record<string, unknown>>(`/payments/${paymentId}`)
+  return mapPayment(response.data)
 }
 
 export async function getSellerOrder(id: number) {

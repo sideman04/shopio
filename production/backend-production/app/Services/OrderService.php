@@ -78,13 +78,18 @@ final class OrderService
      */
     public function listForSeller(AuthenticatedUser $auth, array $filters, int $page, int $perPage): array
     {
-        $result = $this->orders->paginateForSeller($this->sellerId($auth), $filters, $page, $perPage);
+        $sellerId = $this->sellerId($auth);
+        $result = $this->orders->paginateForSeller($sellerId, $filters, $page, $perPage);
 
         return [
-            'items' => array_map(static function (array $row): array {
+            'items' => array_map(function (array $row) use ($sellerId): array {
                 $summary = Presenter::orderSummary($row);
                 $summary['sellerSubtotal'] = (string) ($row['seller_subtotal'] ?? '0.00');
                 $summary['sellerItemCount'] = (int) ($row['seller_item_count'] ?? 0);
+                $summary['items'] = array_map(
+                    [Presenter::class, 'orderItem'],
+                    $this->orders->itemsForSeller((int) $row['id'], $sellerId),
+                );
 
                 return $summary;
             }, $result['rows']),
@@ -100,7 +105,14 @@ final class OrderService
         $result = $this->orders->paginateForAdmin($filters, $page, $perPage);
 
         return [
-            'items' => array_map(static fn (array $row): array => Presenter::orderSummary($row, true), $result['rows']),
+            'items' => array_map(function (array $row): array {
+                $summary = Presenter::orderSummary($row, true);
+                $summary['items'] = array_map(
+                    [Presenter::class, 'orderItem'],
+                    $this->orders->items((int) $row['id']),
+                );
+                return $summary;
+            }, $result['rows']),
             'total' => $result['total'],
         ];
     }
