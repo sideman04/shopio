@@ -232,42 +232,58 @@ export async function createSellerProduct(values: ProductFormValues): Promise<Pr
   return product
 }
 
-export interface BulkProductDraftPayload {
-  clientReference: string
-  name: string
-  category_id: number | null
-  short_description: string | null
-  description: string | null
-  brand: string | null
-  condition_type: Product['conditionType']
-  variants: Array<Record<string, unknown>>
-  images: Array<Record<string, unknown>>
+export interface BulkProductPreviewRow {
+  row: number
+  data: {
+    name: string
+    category: string
+    price: string
+    stock: string
+    sku: string | null
+  }
+  valid: boolean
+  errors: Array<{ field: string; message: string; suggestion: string }>
 }
 
-export interface BulkProductSubmitResult {
-  batchSize: number
+export interface BulkProductPreview {
+  importId: number
+  totalRows: number
+  validRows: number
+  invalidRows: number
+  preview: BulkProductPreviewRow[]
+}
+
+export interface BulkProductImportResult {
+  importId: number
+  totalRows: number
   successful: number
-  rejected: number
+  failed: number
   results: Array<{
-    reference: string
+    row: number
+    name: string
     status: 'pending_moderation' | 'rejected' | 'failed'
-    productId?: number
-    product?: Product
-    errors?: unknown
+    productId: number | null
+    productStatus: Product['status'] | null
+    errors: Record<string, string[]> | string[]
   }>
 }
 
-export async function submitBulkSellerProducts(products: BulkProductDraftPayload[]): Promise<BulkProductSubmitResult> {
-  const idempotencyKey =
-    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-      ? crypto.randomUUID()
-      : `bulk-${Date.now()}-${Math.random().toString(36).slice(2)}`
-  const response = await api.post<Record<string, unknown>>(
-    '/sellers/products/bulk',
-    { products },
-    { headers: { 'Idempotency-Key': idempotencyKey } },
+export async function previewBulkSellerProducts(file: File): Promise<BulkProductPreview> {
+  const form = new FormData()
+  form.append('file', file)
+  const response = await api.upload<BulkProductPreview>('/sellers/products/bulk/preview', form, {
+    timeout: 120_000,
+  })
+  return response.data
+}
+
+export async function confirmBulkSellerProducts(importId: number): Promise<BulkProductImportResult> {
+  const response = await api.post<BulkProductImportResult>(
+    `/sellers/products/bulk/${importId}/confirm`,
+    {},
+    { headers: { 'Idempotency-Key': `bulk-import-confirm-${importId}` }, timeout: 120_000 },
   )
-  return response.data as unknown as BulkProductSubmitResult
+  return response.data
 }
 
 export async function updateSellerProduct(id: number, values: Partial<ProductFormValues>): Promise<Product> {

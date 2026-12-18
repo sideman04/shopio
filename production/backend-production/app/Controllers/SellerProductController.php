@@ -43,9 +43,10 @@ final class SellerProductController extends Controller
         return $this->success($result, 'Bulk product preview generated.', 200, [], $request);
     }
 
+    /** @param array<string,string> $params */
     public function bulkConfirm(Request $request, array $params): Response
     {
-        $result = $this->bulk->confirm($this->seller($request), $this->intParam($params, 'id'));
+        $result = $this->bulk->confirm($this->seller($request), $this->intParam($params, 'id'), $request);
         return $this->success($result, 'Bulk products imported for moderation.', 200, [], $request);
     }
 

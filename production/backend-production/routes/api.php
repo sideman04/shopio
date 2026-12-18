@@ -217,7 +217,7 @@ return static function (Router $r): void {
     $r->post('/sellers/products/bulk', [SellerProductController::class, 'bulkCreate'], array_merge($approvedSellerWrite, ['mw.idempotency', 'mw.ratelimit.upload']));
     $r->get('/sellers/products/bulk/template', [SellerProductController::class, 'bulkTemplate'], $approvedSeller);
     $r->post('/sellers/products/bulk/preview', [SellerProductController::class, 'bulkPreview'], array_merge($approvedSellerWrite, ['mw.ratelimit.upload']));
-    $r->post('/sellers/products/bulk/{id}/confirm', [SellerProductController::class, 'bulkConfirm'], array_merge($approvedSellerWrite, ['mw.ratelimit.upload']));
+    $r->post('/sellers/products/bulk/{id}/confirm', [SellerProductController::class, 'bulkConfirm'], array_merge($approvedSellerWrite, ['mw.idempotency', 'mw.ratelimit.upload']));
     $r->get('/sellers/products', [SellerProductController::class, 'index'], $approvedSeller);
     $r->post('/sellers/products', [SellerProductController::class, 'store'], array_merge($approvedSellerWrite, ['mw.idempotency']));
     $r->get('/sellers/products/{id}', [SellerProductController::class, 'show'], $approvedSeller);
