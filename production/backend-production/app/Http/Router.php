@@ -28,9 +28,7 @@ final class Router
     /** @var list<array{method:string,path:string,handler:mixed,middleware:list<mixed>}> */
     private array $routes = [];
 
-    public function __construct(private readonly Container $container)
-    {
-    }
+    public function __construct(private readonly Container $container) {}
 
     /**
      * @param mixed            $handler    [ControllerClass::class, 'method']
@@ -50,6 +48,7 @@ final class Router
 
         $this->collectors[] = function (RouteCollector $collector) use ($method, $path, $handler, $middleware): void {
             $collector->addRoute($method, $path, [
+                'path' => $path,
                 'handler' => $handler,
                 'middleware' => $middleware,
             ]);
@@ -102,7 +101,7 @@ final class Router
     public function definitions(): array
     {
         return array_map(
-            static fn (array $route): array => [
+            static fn(array $route): array => [
                 'method' => $route['method'],
                 'path' => $route['path'],
                 'authenticated' => in_array('mw.auth', $route['middleware'], true)
@@ -111,7 +110,7 @@ final class Router
                     || in_array('mw.role.seller', $route['middleware'], true)
                     || in_array('mw.role.admin_or_seller', $route['middleware'], true),
                 'middleware' => array_values(array_map(
-                    static fn (mixed $middleware): string => is_string($middleware)
+                    static fn(mixed $middleware): string => is_string($middleware)
                         ? $middleware
                         : (is_array($middleware) ? implode('::', array_map('strval', $middleware)) : 'custom'),
                     $route['middleware'],
@@ -181,7 +180,7 @@ final class Router
         $pipeline = array_reverse($route['middleware']);
         foreach ($pipeline as $middleware) {
             $next = $handler;
-            $handler = fn (Request $request): Response => $this->resolveMiddleware($middleware)($request, $next);
+            $handler = fn(Request $request): Response => $this->resolveMiddleware($middleware)($request, $next);
         }
 
         return $handler($request);
@@ -201,7 +200,7 @@ final class Router
             [$class, $method] = $middleware;
             $instance = $this->container->get($class);
 
-            return static fn (Request $request, callable $next): Response => $instance->{$method}($request, $next);
+            return static fn(Request $request, callable $next): Response => $instance->{$method}($request, $next);
         }
 
         throw new \Shopio\Exceptions\HttpException(500, 'Internal server error.', [], ['middleware_invalid' => true]);
