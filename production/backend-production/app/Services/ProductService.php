@@ -140,15 +140,100 @@ final class ProductService
     {
         $this->requireProduct($auth, $productId);
 
-        if (array_key_exists('category_id', $data) && $data['category_id'] !== null
-            && !$this->categories->exists((int) $data['category_id'])) {
-            throw new ValidationException(['category_id' => ['The selected category does not exist.']]);
+        if (array_key_exists('category_id', $data)) {
+            $category = $data['category_id'] === null
+                ? null
+                : $this->categories->findById((int) $data['category_id']);
+            if ($category === null || ($category['status'] ?? null) !== 'active') {
+                throw new ValidationException(['category_id' => ['Choose an available active category.']]);
+            }
         }
 
-        $this->products->update($productId, $data);
+        $this->db->transaction(function () use ($productId, $data): void {
+            $productData = $data;
+            unset($productData['images']);
+            $this->products->update($productId, $productData);
+
+            if (array_key_exists('images', $data)) {
+                $this->syncProductImages($productId, $data['images']);
+            }
+        });
         $this->audit->record($auth, 'product.updated', 'product', $productId, $request);
 
         return $this->getForSeller($auth, $productId);
+    }
+
+    /**
+     * @param list<array<string,mixed>> $images
+     */
+    private function syncProductImages(int $productId, array $images): void
+    {
+        $existing = $this->products->images($productId);
+        $existingById = [];
+        $existingByUrl = [];
+        foreach ($existing as $image) {
+            $existingById[(int) $image['id']] = $image;
+            $existingByUrl[(string) $image['image_url']] = (int) $image['id'];
+        }
+
+        $retainedIds = [];
+        $orderedIds = [];
+        $seenUrls = [];
+
+        foreach ($images as $index => $image) {
+            $imageId = isset($image['id']) ? (int) $image['id'] : null;
+            if ($imageId !== null) {
+                $stored = $existingById[$imageId] ?? null;
+                if ($stored === null) {
+                    throw new ValidationException([
+                        'images' => ['An image does not belong to this product. Reload the product and try again.'],
+                    ]);
+                }
+                $imageUrl = (string) $stored['image_url'];
+            } else {
+                $imageUrl = trim((string) $image['image_url']);
+                $imageId = $existingByUrl[$imageUrl] ?? null;
+            }
+
+            if (isset($seenUrls[$imageUrl])) {
+                continue;
+            }
+            $seenUrls[$imageUrl] = true;
+
+            if ($imageId === null) {
+                $imageId = $this->products->addImage(
+                    $productId,
+                    $imageUrl,
+                    $image['alt_text'] ?? null,
+                    $index,
+                    false,
+                );
+            } else {
+                $this->products->updateImageDetails(
+                    $productId,
+                    $imageId,
+                    $image['alt_text'] ?? ($existingById[$imageId]['alt_text'] ?? null),
+                    $index,
+                );
+            }
+
+            $retainedIds[$imageId] = true;
+            $orderedIds[] = $imageId;
+        }
+
+        foreach ($existing as $image) {
+            $imageId = (int) $image['id'];
+            if (!isset($retainedIds[$imageId])) {
+                $this->products->deleteImage($productId, $imageId);
+            }
+        }
+
+        if ($orderedIds === []) {
+            throw new ValidationException(['images' => ['A product must have at least one image.']]);
+        }
+
+        $this->products->clearPrimaryImages($productId);
+        $this->products->setPrimaryImage($productId, $orderedIds[0]);
     }
 
     public function delete(AuthenticatedUser $auth, int $productId, Request $request): void
@@ -283,6 +368,17 @@ final class ProductService
     {
         $productId = $this->requireVariantOwnership($auth, $variantId);
 
+        if (array_key_exists('sku', $data)) {
+            $sku = trim((string) ($data['sku'] ?? ''));
+            if ($sku === '') {
+                unset($data['sku']);
+            } elseif ($this->products->skuExists($sku, $variantId)) {
+                throw new ValidationException(['sku' => ['This SKU is already in use.']]);
+            } else {
+                $data['sku'] = $sku;
+            }
+        }
+
         $options = $data['options'] ?? null;
         unset($data['options']);
 
@@ -328,18 +424,60 @@ final class ProductService
         $this->requireProduct($auth, $productId);
 
         $this->db->transaction(function () use ($productId, $data): void {
-            $this->db->execute('DELETE FROM product_option_types WHERE product_id = :id', ['id' => $productId]);
-            foreach ($data['option_types'] as $type) {
-                $typeId = $this->products->createOptionType($productId, (string) $type['name']);
-                foreach ($type['values'] as $value) {
-                    $this->products->createOptionValue($typeId, (string) $value);
-                }
-            }
+            $this->syncOptionTypes($productId, $data['option_types']);
         });
 
         $this->audit->record($auth, 'product.options_updated', 'product', $productId, $request);
 
         return $this->getForSeller($auth, $productId);
+    }
+
+    /**
+     * Reconcile option definitions without replacing retained value rows, so
+     * existing variants keep their links to unchanged option values.
+     *
+     * @param list<array{name:string,values:list<string>}> $optionTypes
+     */
+    private function syncOptionTypes(int $productId, array $optionTypes): void
+    {
+        $existing = $this->products->optionDefinitions($productId);
+        $requestedNames = array_fill_keys(array_map(
+            static fn (array $type): string => (string) $type['name'],
+            $optionTypes,
+        ), true);
+        $existingByName = [];
+
+        foreach ($existing as $definition) {
+            $existingByName[$definition['name']] = $definition;
+            if (!isset($requestedNames[$definition['name']])) {
+                $this->products->deleteOptionType($definition['id']);
+            }
+        }
+
+        foreach ($optionTypes as $type) {
+            $name = (string) $type['name'];
+            $definition = $existingByName[$name] ?? null;
+            $typeId = $definition['id'] ?? $this->products->createOptionType($productId, $name);
+            $existingValues = [];
+
+            foreach ($definition['values'] ?? [] as $value) {
+                $existingValues[$value['value']] = (int) $value['id'];
+            }
+
+            $requestedValues = array_fill_keys(array_map('strval', $type['values']), true);
+            foreach ($existingValues as $value => $valueId) {
+                if (!isset($requestedValues[$value])) {
+                    $this->products->deleteOptionValue($valueId);
+                }
+            }
+
+            foreach ($type['values'] as $value) {
+                $value = (string) $value;
+                if (!isset($existingValues[$value])) {
+                    $this->products->createOptionValue($typeId, $value);
+                }
+            }
+        }
     }
 
     /**

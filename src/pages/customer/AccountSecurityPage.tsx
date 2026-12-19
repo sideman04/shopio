@@ -8,7 +8,6 @@ import {
   KeyRound,
   LogOut,
   Monitor,
-  ShieldCheck,
   Smartphone,
   Trash2,
 } from 'lucide-react'
@@ -21,16 +20,9 @@ import {
   CardFooter,
   CardHeader,
   CardTitle,
-  EmptyState,
   Input,
   Modal,
   PageHeader,
-  Table,
-  TBody,
-  TD,
-  TH,
-  THead,
-  TR,
 } from '@/components/ui'
 import { toast, useAuthStore } from '@/context'
 import { accountService, authService } from '@/services'
@@ -79,7 +71,7 @@ function describeDevice(userAgent: string | null): { label: string; icon: typeof
   }
 }
 
-/** Security settings: password, 2FA, sessions, login activity and danger zone. */
+/** Security settings: password, 2FA, sessions and danger zone. */
 export default function AccountSecurityPage() {
   const user = useAuthStore((s) => s.session?.user)
   const navigate = useNavigate()
@@ -93,7 +85,6 @@ export default function AccountSecurityPage() {
   const [deleting, setDeleting] = useState(false)
 
   const [sessions, setSessions] = useState<accountService.ActiveSession[]>([])
-  const [activity, setActivity] = useState<accountService.LoginActivityEntry[]>([])
   const [loadingSecurity, setLoadingSecurity] = useState(true)
   const [revoking, setRevoking] = useState<number | 'all' | null>(null)
   const [interests, setInterests] = useState<Array<{ id: number; name: string; slug: string; preference_score: string | number }>>([])
@@ -120,14 +111,10 @@ export default function AccountSecurityPage() {
   const loadSecurity = async () => {
     setLoadingSecurity(true)
     try {
-      const [nextSessions, nextActivity] = await Promise.all([
-        accountService.fetchSessions(),
-        accountService.fetchLoginActivity(),
-      ])
+      const nextSessions = await accountService.fetchSessions()
       setSessions(nextSessions)
-      setActivity(nextActivity)
     } catch (error) {
-      toast.error('Could not load sign-in activity', errorMessage(error))
+      toast.error('Could not load active sessions', errorMessage(error))
     } finally {
       setLoadingSecurity(false)
     }
@@ -390,46 +377,6 @@ export default function AccountSecurityPage() {
             })
           )}
         </CardBody>
-      </Card>
-
-      {/* Login activity */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Login activity</CardTitle>
-        </CardHeader>
-        {activity.length === 0 ? (
-          <CardBody>
-            <EmptyState
-              size="sm"
-              icon={<ShieldCheck className="h-5 w-5" />}
-              title={loadingSecurity ? 'Loading…' : 'No sign-in history yet'}
-              description="Successful and failed sign-in attempts for your account appear here."
-            />
-          </CardBody>
-        ) : (
-          <Table>
-            <THead>
-              <TR>
-                <TH>IP address</TH>
-                <TH>When</TH>
-                <TH>Result</TH>
-              </TR>
-            </THead>
-            <TBody>
-              {activity.map((entry) => (
-                <TR key={entry.id}>
-                  <TD className="font-medium text-ink">{entry.ipAddress ?? '—'}</TD>
-                  <TD className="whitespace-nowrap">{formatDate(entry.createdAt, 'time')}</TD>
-                  <TD>
-                    <Badge tone={entry.successful ? 'success' : 'danger'}>
-                      {entry.successful ? 'Success' : 'Failed'}
-                    </Badge>
-                  </TD>
-                </TR>
-              ))}
-            </TBody>
-          </Table>
-        )}
       </Card>
 
       {/* Danger zone */}

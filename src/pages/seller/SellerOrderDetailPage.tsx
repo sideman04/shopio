@@ -209,53 +209,100 @@ export default function SellerOrderDetailPage() {
               <CardTitle>Your items</CardTitle>
               <span className="text-sm text-ink-500">{items.length} item{items.length === 1 ? '' : 's'}</span>
             </CardHeader>
-            <Table>
-              <THead>
-                <TR>
-                  <TH>Product</TH>
-                  <TH>Unit price</TH>
-                  <TH>Qty</TH>
-                  <TH>Line total</TH>
-                  <TH>Fulfilment</TH>
-                </TR>
-              </THead>
-              <TBody>
-                {items.map((item) => (
-                  <TR key={item.id}>
-                    <TD className="max-w-[16rem]">
-                      <div className="flex items-center gap-3">
-                        <span className="flex h-10 w-10 shrink-0 overflow-hidden rounded-lg bg-ink-100">
-                          {item.imageUrl ? (
-                            <img src={item.imageUrl} alt="" className="h-full w-full object-cover" loading="lazy" />
-                          ) : null}
-                        </span>
-                        <div className="min-w-0">
-                          <p className="truncate font-medium text-ink">{item.productName}</p>
-                          <p className="truncate text-xs text-ink-500">
-                            {item.variantName} · {item.sku}
-                          </p>
-                        </div>
-                      </div>
-                    </TD>
-                    <TD className="whitespace-nowrap">{formatCurrency(item.unitPrice)}</TD>
-                    <TD>{item.quantity}</TD>
-                    <TD className="whitespace-nowrap font-medium text-ink">
-                      {formatCurrency(item.unitPrice * item.quantity)}
-                    </TD>
-                    <TD>
-                      <Select
-                        aria-label={`Fulfilment status for ${item.productName}`}
-                        value={item.fulfillmentStatus}
-                        options={FULFILMENT_OPTIONS}
-                        onChange={(event) =>
-                          updateItemStatus(item.id, event.target.value as OrderItem['fulfillmentStatus'])
-                        }
-                      />
-                    </TD>
+            <div className="hidden lg:block">
+              <Table>
+                <THead>
+                  <TR>
+                    <TH>Product</TH>
+                    <TH>Unit price</TH>
+                    <TH>Qty</TH>
+                    <TH>Line total</TH>
+                    <TH>Fulfilment</TH>
                   </TR>
-                ))}
-              </TBody>
-            </Table>
+                </THead>
+                <TBody>
+                  {items.map((item) => (
+                    <TR key={item.id}>
+                      <TD className="max-w-[16rem]">
+                        <div className="flex items-center gap-3">
+                          <span className="flex h-10 w-10 shrink-0 overflow-hidden rounded-lg bg-ink-100">
+                            {item.imageUrl ? (
+                              <img src={item.imageUrl} alt="" className="h-full w-full object-cover" loading="lazy" />
+                            ) : null}
+                          </span>
+                          <div className="min-w-0">
+                            <p className="truncate font-medium text-ink">{item.productName}</p>
+                            <p className="truncate text-xs text-ink-500">
+                              {item.variantName} · {item.sku}
+                            </p>
+                          </div>
+                        </div>
+                      </TD>
+                      <TD className="whitespace-nowrap">{formatCurrency(item.unitPrice)}</TD>
+                      <TD>{item.quantity}</TD>
+                      <TD className="whitespace-nowrap font-medium text-ink">
+                        {formatCurrency(item.unitPrice * item.quantity)}
+                      </TD>
+                      <TD>
+                        <Select
+                          aria-label={`Fulfilment status for ${item.productName}`}
+                          value={item.fulfillmentStatus}
+                          options={FULFILMENT_OPTIONS}
+                          onChange={(event) =>
+                            updateItemStatus(item.id, event.target.value as OrderItem['fulfillmentStatus'])
+                          }
+                        />
+                      </TD>
+                    </TR>
+                  ))}
+                </TBody>
+              </Table>
+            </div>
+            <ul className="divide-y divide-ink-100 lg:hidden">
+              {items.map((item) => (
+                <li key={item.id} className="space-y-4 p-4">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span className="flex h-12 w-12 shrink-0 overflow-hidden rounded-lg bg-ink-100">
+                      {item.imageUrl ? (
+                        <img src={item.imageUrl} alt="" className="h-full w-full object-cover" loading="lazy" />
+                      ) : null}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="break-words text-sm font-medium text-ink">{item.productName}</p>
+                      <p className="break-words text-xs text-ink-500">
+                        {item.variantName} · {item.sku}
+                      </p>
+                    </div>
+                  </div>
+                  <dl className="grid grid-cols-2 gap-3 text-sm">
+                    <div>
+                      <dt className="text-xs text-ink-500">Unit price</dt>
+                      <dd className="mt-0.5 font-medium text-ink">{formatCurrency(item.unitPrice)}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-ink-500">Quantity</dt>
+                      <dd className="mt-0.5 font-medium text-ink">{item.quantity}</dd>
+                    </div>
+                    <div className="col-span-2">
+                      <dt className="text-xs text-ink-500">Line total</dt>
+                      <dd className="mt-0.5 font-semibold text-ink">
+                        {formatCurrency(item.unitPrice * item.quantity)}
+                      </dd>
+                    </div>
+                  </dl>
+                  <Select
+                    className="w-full"
+                    label="Fulfilment"
+                    aria-label={`Fulfilment status for ${item.productName}`}
+                    value={item.fulfillmentStatus}
+                    options={FULFILMENT_OPTIONS}
+                    onChange={(event) =>
+                      updateItemStatus(item.id, event.target.value as OrderItem['fulfillmentStatus'])
+                    }
+                  />
+                </li>
+              ))}
+            </ul>
           </Card>
 
           {/* History */}
@@ -292,7 +339,7 @@ export default function SellerOrderDetailPage() {
             </CardHeader>
             <CardBody className="space-y-1.5 text-sm">
               <p className="font-medium text-ink">{order.customerName}</p>
-              <p className="text-ink-600">{order.customerEmail}</p>
+              <p className="break-all text-ink-600">{order.customerEmail}</p>
               <p className="text-ink-600">{order.customerPhone}</p>
             </CardBody>
           </Card>
@@ -304,11 +351,11 @@ export default function SellerOrderDetailPage() {
             </CardHeader>
             <CardBody className="space-y-1.5 text-sm text-ink-600">
               <p className="font-medium text-ink">{order.customerName}</p>
-              <p>{order.shippingAddressLine}</p>
-              <p>
+              <p className="break-words">{order.shippingAddressLine}</p>
+              <p className="break-words">
                 {[order.shippingDistrict, order.shippingCity, order.shippingRegion].filter(Boolean).join(', ')}
               </p>
-              <p>
+              <p className="break-words">
                 {order.shippingCity}, {order.shippingRegion} {order.shippingPostalCode}
               </p>
               {order.shippingInstructions && (

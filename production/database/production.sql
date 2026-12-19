@@ -61,6 +61,31 @@ CREATE TABLE auth_tokens (
   CONSTRAINT fk_auth_tokens_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
+CREATE TABLE sessions (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  user_id BIGINT UNSIGNED NOT NULL,
+  token_hash CHAR(64) NOT NULL UNIQUE,
+  csrf_hash CHAR(64) NULL,
+  remember_hash CHAR(64) NULL UNIQUE,
+  remember_previous_hash CHAR(64) NULL,
+  remember_family_hash CHAR(64) NULL,
+  remember_expires_at DATETIME NULL,
+  remember_revoked_at DATETIME NULL,
+  ip_address VARBINARY(16) NULL,
+  user_agent VARCHAR(500) NULL,
+  last_used_at DATETIME NULL,
+  expires_at DATETIME NOT NULL,
+  absolute_expires_at DATETIME NOT NULL,
+  revoked_at DATETIME NULL,
+  revoked_reason VARCHAR(64) NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_sessions_user (user_id, revoked_at, expires_at),
+  KEY idx_sessions_expiry (expires_at),
+  KEY idx_sessions_remember_previous (remember_previous_hash),
+  KEY idx_sessions_remember_expiry (remember_expires_at),
+  CONSTRAINT fk_sessions_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
 CREATE TABLE countries (
   code CHAR(2) PRIMARY KEY,
   name VARCHAR(100) NOT NULL UNIQUE

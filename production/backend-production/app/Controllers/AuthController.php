@@ -69,7 +69,15 @@ final class AuthController extends Controller
 
     public function me(Request $request): Response
     {
-        return $this->success($this->auth->me($this->auth($request)), 'Profile retrieved successfully', 200, [], $request);
+        $response = $this->success(
+            $this->auth->me($this->auth($request)),
+            'Profile retrieved successfully',
+            200,
+            [],
+            $request,
+        );
+        $cookies = $this->auth->rememberRenewalCookies($request);
+        return $cookies === [] ? $response : $this->withCookies($response, $cookies);
     }
 
     public function forgotPassword(Request $request): Response

@@ -235,7 +235,11 @@ final class AuthService
         $this->users->touchLastLogin((int) $user['id']);
         $this->limiter->recordLoginSuccess($email, $ip);
 
-        $session = $this->startSession((int) $user['id'], $request);
+        $session = $this->startSession(
+            (int) $user['id'],
+            $request,
+            (bool) ($data['remember'] ?? false),
+        );
 
         $this->audit->record(
             new AuthenticatedUser(
@@ -259,6 +263,13 @@ final class AuthService
     public function logout(AuthenticatedUser $auth, Request $request): void
     {
         $this->sessions->revoke($auth->sessionId, 'logout');
+        $rememberToken = $request->cookie(
+            Config::get('REMEMBER_COOKIE_NAME', 'ragize_remember') ?? 'ragize_remember',
+        );
+        if ($rememberToken !== null && $rememberToken !== '') {
+            $rememberHash = Str::hashToken($rememberToken);
+            $this->sessions->revokeRememberByHash($rememberHash, 'logout');
+        }
         $this->audit->record($auth, 'auth.logout', 'user', $auth->id, $request);
     }
 
@@ -581,11 +592,47 @@ final class AuthService
             $via = 'cookie';
         }
 
-        if ($token === null || $token === '') {
-            return null;
+        $session = null;
+        if ($token !== null && $token !== '') {
+            $session = $this->sessions->resolve($token);
         }
 
-        $session = $this->sessions->resolve($token);
+        if ($session === null && $via === 'cookie') {
+            $rememberToken = $request->cookie(
+                Config::get('REMEMBER_COOKIE_NAME', 'ragize_remember') ?? 'ragize_remember',
+            );
+            if ($rememberToken !== null && $rememberToken !== '') {
+                $renewal = $this->sessions->resolveRemember($rememberToken);
+                if ($renewal !== null && ($renewal['reused'] ?? false)) {
+                    $request->setAttribute('remember_token_reuse', true);
+                    $this->audit->record(
+                        null,
+                        'auth.remember_token_reuse',
+                        'user',
+                        (int) $renewal['user_id'],
+                        $request,
+                    );
+                } elseif ($renewal !== null) {
+                    $rememberSession = $renewal['session'];
+                    $session = [
+                        'id' => (int) $rememberSession['id'],
+                        'user_id' => (int) $rememberSession['user_id'],
+                        'csrf_hash' => Str::hashToken((string) $renewal['csrf_token']),
+                    ];
+                    $request->setAttribute('remember_renewal', [
+                        'session_token' => (string) $renewal['session_token'],
+                        'csrf_token' => (string) $renewal['csrf_token'],
+                        'remember_token' => (string) $renewal['remember_token'],
+                        'remember_expires_at' => (string) $renewal['remember_expires_at'],
+                        'expires_at' => (string) $renewal['expires_at'],
+                    ]);
+                }
+            }
+        }
+
+        if ($session === null) {
+            return null;
+        }
         if ($session === null) {
             return null;
         }
@@ -626,9 +673,14 @@ final class AuthService
     /**
      * @return array{token:string,csrf_token:string,session_id:int,expires_at:string,via:string}
      */
-    private function startSession(int $userId, Request $request): array
+    private function startSession(int $userId, Request $request, bool $remember = false): array
     {
-        $session = $this->sessions->start($userId, $request->clientIp(), $request->userAgent());
+        $session = $this->sessions->start(
+            $userId,
+            $request->clientIp(),
+            $request->userAgent(),
+            $remember,
+        );
 
         return $session + ['via' => $request->bearerToken() !== null ? 'bearer' : 'cookie'];
     }
@@ -700,13 +752,13 @@ final class AuthService
             return [];
         }
 
-        $ttl = max(
-            300,
-            Config::int('SESSION_TTL', 7200),
-            Config::int('SESSION_ABSOLUTE_TTL', 1209600),
-        );
+        $remember = (bool) ($session['remember'] ?? false);
+        $ttl = $remember
+            ? 1209600
+            : null;
+        $csrfTtl = $ttl;
 
-        return [
+        $cookies = [
             Cookie::session(
                 Config::get('SESSION_COOKIE_NAME', 'shopio_session') ?? 'shopio_session',
                 (string) $session['token'],
@@ -715,9 +767,19 @@ final class AuthService
             Cookie::csrf(
                 Config::get('CSRF_COOKIE_NAME', 'shopio_csrf') ?? 'shopio_csrf',
                 (string) $session['csrf_token'],
-                $ttl,
+                $csrfTtl,
             ),
         ];
+
+        if ($remember && isset($session['remember_token'])) {
+            $cookies[] = Cookie::remember(
+                Config::get('REMEMBER_COOKIE_NAME', 'ragize_remember') ?? 'ragize_remember',
+                (string) $session['remember_token'],
+                1209600,
+            );
+        }
+
+        return $cookies;
     }
 
     /**
@@ -728,6 +790,36 @@ final class AuthService
         return [
             Cookie::forget(Config::get('SESSION_COOKIE_NAME', 'shopio_session') ?? 'shopio_session'),
             Cookie::forget(Config::get('CSRF_COOKIE_NAME', 'shopio_csrf') ?? 'shopio_csrf'),
+            Cookie::forget(Config::get('REMEMBER_COOKIE_NAME', 'ragize_remember') ?? 'ragize_remember'),
+        ];
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function rememberRenewalCookies(Request $request): array
+    {
+        $renewal = $request->attribute('remember_renewal');
+        if (!is_array($renewal)) {
+            return [];
+        }
+
+        return [
+            Cookie::session(
+                Config::get('SESSION_COOKIE_NAME', 'shopio_session') ?? 'shopio_session',
+                (string) $renewal['session_token'],
+                1209600,
+            ),
+            Cookie::csrf(
+                Config::get('CSRF_COOKIE_NAME', 'shopio_csrf') ?? 'shopio_csrf',
+                (string) $renewal['csrf_token'],
+                1209600,
+            ),
+            Cookie::remember(
+                Config::get('REMEMBER_COOKIE_NAME', 'ragize_remember') ?? 'ragize_remember',
+                (string) $renewal['remember_token'],
+                1209600,
+            ),
         ];
     }
 }

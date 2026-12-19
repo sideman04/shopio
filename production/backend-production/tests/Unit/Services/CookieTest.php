@@ -35,4 +35,26 @@ final class CookieTest extends TestCase
         self::assertStringNotContainsString('HttpOnly', $csrfCookie);
         self::assertStringContainsString('SameSite=Lax', $csrfCookie);
     }
+
+    public function testBrowserSessionCookieHasNoPersistentLifetime(): void
+    {
+        Config::set('SESSION_SECURE_COOKIE', 'true');
+
+        $sessionCookie = Cookie::session('ragize_session', 'opaque-token', null);
+        $csrfCookie = Cookie::csrf('ragize_csrf', 'csrf-token', null);
+
+        self::assertStringNotContainsString('Max-Age=', $sessionCookie);
+        self::assertStringNotContainsString('Max-Age=', $csrfCookie);
+    }
+
+    public function testRememberCookieIsHttpOnlyAndPersistent(): void
+    {
+        Config::set('SESSION_SECURE_COOKIE', 'true');
+
+        $cookie = Cookie::remember('ragize_remember', 'remember-token', 1209600);
+
+        self::assertStringContainsString('HttpOnly', $cookie);
+        self::assertStringContainsString('Secure', $cookie);
+        self::assertStringContainsString('Max-Age=1209600', $cookie);
+    }
 }

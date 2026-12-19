@@ -56,6 +56,7 @@ interface OnboardingState {
   completeCookie: () => void
   openCookiePreferences: () => void
   closeCookiePreferences: () => void
+  openPwa: () => void
   dismissPwa: () => void
   evaluate: () => void
   initialize: () => void
@@ -109,6 +110,14 @@ export const useOnboardingStore = create<OnboardingState>((set, get) => ({
   closeCookiePreferences: () => {
     set({ activeModal: null, manualCookiePreferences: false })
     get().evaluate()
+  },
+
+  openPwa: () => {
+    const install = useInstallStore.getState()
+    if (install.isStandalone) return
+
+    install.show()
+    set({ activeModal: 'pwa', manualCookiePreferences: false })
   },
 
   dismissPwa: () => {

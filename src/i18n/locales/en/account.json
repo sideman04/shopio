@@ -269,7 +269,6 @@
       "othersSignedOutCount_one": "{{count}} session ended.",
       "othersSignedOutCount_other": "{{count}} sessions ended.",
       "signOutOthersFailed": "Could not sign out other devices",
-      "loginActivity": "Login activity",
       "noActivityTitle": "No sign-in history yet",
       "activityDescription": "Successful and failed sign-in attempts for your account appear here.",
       "ipAddress": "IP address",

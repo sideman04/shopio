@@ -146,7 +146,11 @@ final class Router
                 [],
                 ['allowed' => $result[1]],
             ),
-            default => $this->run($request, $result[1], $result[2]),
+            default => $this->run(
+                $request,
+                [...$result[1], 'middleware' => [...$result[1]['middleware'], 'mw.maintenance']],
+                $result[2],
+            ),
         };
     }
 

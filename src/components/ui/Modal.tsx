@@ -15,6 +15,8 @@ import { cn } from '@/lib/utils'
 export function useOverlay(open: boolean, onClose: () => void) {
   const panelRef = useRef<HTMLDivElement>(null)
   const previouslyFocused = useRef<HTMLElement | null>(null)
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
 
   useEffect(() => {
     if (!open) return
@@ -39,7 +41,7 @@ export function useOverlay(open: boolean, onClose: () => void) {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.stopPropagation()
-        onClose()
+        onCloseRef.current()
         return
       }
       if (event.key !== 'Tab') return
@@ -73,7 +75,7 @@ export function useOverlay(open: boolean, onClose: () => void) {
       document.body.style.overflow = overflow
       previouslyFocused.current?.focus?.({ preventScroll: true })
     }
-  }, [open, onClose])
+  }, [open])
 
   return panelRef
 }

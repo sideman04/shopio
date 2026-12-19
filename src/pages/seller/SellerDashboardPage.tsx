@@ -195,45 +195,53 @@ export default function SellerDashboardPage() {
           label="Total sales"
           value={formatCurrency(analytics?.totals.earnedNet ?? sellerRevenue, { compact: true })}
           icon={<Wallet className="h-4 w-4" aria-hidden="true" />}
+          to="/seller/analytics"
         />
         <StatCard
           label="Net revenue"
           value={formatCurrency(sellerRevenue || (analytics?.totals.earnedNet ?? 0), { compact: true })}
           hint="After commission"
           icon={<TrendingUp className="h-4 w-4" aria-hidden="true" />}
+          to="/seller/analytics"
         />
         <StatCard
           label="Orders"
           value={formatNumber(orders.length)}
           hint={`${pendingOrders} awaiting action`}
           icon={<Package className="h-4 w-4" aria-hidden="true" />}
+          to="/seller/orders"
         />
         <StatCard
           label="Products listed"
           value={formatNumber(products.length)}
           hint={`${products.filter((p) => p.status === 'active').length} active`}
           icon={<Boxes className="h-4 w-4" aria-hidden="true" />}
+          to="/seller/products"
         />
         <StatCard
           label="Pending orders"
           value={formatNumber(pendingOrders)}
           icon={<Package className="h-4 w-4" aria-hidden="true" />}
+          to="/seller/orders"
         />
         <StatCard
           label="Low stock"
           value={formatNumber(lowStock.length)}
           hint="Variants at or below threshold"
           icon={<AlertTriangle className="h-4 w-4" aria-hidden="true" />}
+          to="/seller/inventory"
         />
         <StatCard
           label="Average order value"
           value={formatCurrency(averageOrderValue)}
           icon={<TrendingUp className="h-4 w-4" aria-hidden="true" />}
+          to="/seller/analytics"
         />
         <StatCard
           label="Available for payout"
           value={formatCurrency(analytics?.totals.availableForPayout ?? 0, { compact: true })}
           icon={<Wallet className="h-4 w-4" aria-hidden="true" />}
+          to="/seller/payouts"
         />
       </div>
 

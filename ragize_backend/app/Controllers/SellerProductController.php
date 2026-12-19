@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace Shopio\Controllers;
 
 use Shopio\Auth\AuthenticatedUser;
+use Shopio\Exceptions\ValidationException;
 use Shopio\Http\Request;
 use Shopio\Http\Response;
 use Shopio\Policies\SellerPolicy;
 use Shopio\Services\ProductService;
-use Shopio\Services\BulkProductImportService;
+use Shopio\Services\BulkProductService;
+use Shopio\Validators\CommerceValidator;
 use Shopio\Validators\CatalogValidator;
 
 /**
@@ -20,27 +22,18 @@ final class SellerProductController extends Controller
 {
     public function __construct(
         private readonly ProductService $products,
-        private readonly BulkProductImportService $bulk,
+        private readonly BulkProductService $bulk,
     )
     {
     }
 
-    public function bulkTemplate(Request $request): Response
+    public function bulkCreate(Request $request): Response
     {
-        $this->seller($request);
-        return $this->file($this->bulk->template(), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'ragize-product-import-template.xlsx', false);
-    }
-
-    public function bulkPreview(Request $request): Response
-    {
-        $result = $this->bulk->preview($this->seller($request), $request->file('file'));
-        return $this->success($result, 'Bulk product preview generated.', 200, [], $request);
-    }
-
-    public function bulkConfirm(Request $request, array $params): Response
-    {
-        $result = $this->bulk->confirm($this->seller($request), $this->intParam($params, 'id'));
-        return $this->success($result, 'Bulk products imported for moderation.', 200, [], $request);
+        if (CommerceValidator::idempotencyKey($request->header('idempotency-key')) === null) {
+            throw new ValidationException(['Idempotency-Key' => ['An idempotency key is required for bulk product submissions.']]);
+        }
+        $result = $this->bulk->createBatch($this->seller($request), $request->body(), $request);
+        return $this->success($result, 'Bulk product submission processed.', 200, [], $request);
     }
 
     public function index(Request $request): Response

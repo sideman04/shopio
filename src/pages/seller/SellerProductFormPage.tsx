@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
@@ -6,6 +6,7 @@ import {
   ChevronRight,
   Eye,
   ImagePlus,
+  Loader2,
   Plus,
   Save,
   Star,
@@ -35,13 +36,10 @@ import {
 import { ProductCard } from '@/components/products/ProductCard'
 import {
   useAuthStore,
-  useCategories,
-  useProductById,
-  useSellerProducts,
   type ProductFormValues,
 } from '@/context'
 import { toast } from '@/context/uiStore'
-import { sellerService } from '@/services'
+import { categoryService, sellerService } from '@/services'
 import { errorMessage } from '@/services/apiClient'
 import { uploadImage } from '@/services/uploadService'
 import { UniversalImagePicker } from '@/components/common/UniversalImagePicker'
@@ -70,6 +68,11 @@ interface OptionDraft {
   valuesText: string
 }
 
+interface ProductImageDraft {
+  id?: number
+  imageUrl: string
+}
+
 const CONDITION_OPTIONS = [
   { label: 'New', value: 'new' },
   { label: 'Used', value: 'used' },
@@ -83,43 +86,91 @@ export default function SellerProductFormPage() {
   const navigate = useNavigate()
   const user = useAuthStore((s) => s.session?.user)
   const sellerId = user?.sellerId ?? null
-  const productId = id ? Number(id) : null
-  const isEdit = productId != null
-  const product = useProductById(productId)
-  const categories = useCategories()
-
-  useEffect(() => {
-    if (!isEdit || !sellerId) return
-    void sellerService.fetchSellerProducts({ pageSize: 100 }).catch(() => undefined)
-  }, [isEdit, sellerId])
-
-  const [images, setImages] = useState<string[]>([])
+  const parsedProductId = id ? Number(id) : null
+  const productId = parsedProductId != null && Number.isInteger(parsedProductId) && parsedProductId > 0
+    ? parsedProductId
+    : null
+  const isEdit = id !== undefined
+  const [product, setProduct] = useState<Product | null>(null)
+  const [categories, setCategories] = useState<Array<{ id: number; name: string; slug: string }>>([])
+  const [productLoading, setProductLoading] = useState(isEdit)
+  const [productLoadError, setProductLoadError] = useState<string | null>(null)
+  const [categoryLoading, setCategoryLoading] = useState(true)
+  const [categoryLoadError, setCategoryLoadError] = useState<string | null>(null)
+  const [images, setImages] = useState<ProductImageDraft[]>([])
   const [options, setOptions] = useState<OptionDraft[]>([])
   const [imageUrlInput, setImageUrlInput] = useState('')
+  const [uploadingImages, setUploadingImages] = useState(false)
+  const [uploadProgress, setUploadProgress] = useState<{ completed: number; total: number } | null>(null)
+  const [imageUploadError, setImageUploadError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const submittedRef = useRef(false)
   const [previewOpen, setPreviewOpen] = useState(false)
   const [cameraOpen, setCameraOpen] = useState(false)
 
+  const loadCategories = useCallback(async () => {
+    setCategoryLoading(true)
+    setCategoryLoadError(null)
+    try {
+      const result = await categoryService.listCategories({ status: 'active', pageSize: 500 })
+      setCategories(result.items)
+    } catch (error) {
+      setCategoryLoadError(errorMessage(error, 'Categories could not be loaded.'))
+    } finally {
+      setCategoryLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    void loadCategories()
+  }, [loadCategories])
+
+  useEffect(() => {
+    if (!isEdit || productId == null) {
+      setProduct(null)
+      setProductLoading(false)
+      setProductLoadError(null)
+      return
+    }
+
+    let active = true
+    setProduct(null)
+    setProductLoading(true)
+    setProductLoadError(null)
+    void sellerService.fetchSellerProduct(productId)
+      .then((loadedProduct) => {
+        if (active) setProduct(loadedProduct)
+      })
+      .catch((error) => {
+        if (active) setProductLoadError(errorMessage(error, 'Product could not be loaded.'))
+      })
+      .finally(() => {
+        if (active) setProductLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [isEdit, productId])
+
+  const primaryVariant = product?.variants.find((variant) => variant.isDefault) ?? product?.variants[0]
   const defaultValues = useMemo<FormValues>(
     () => ({
       name: product?.name ?? '',
       brand: product?.brand ?? '',
-      categoryId: product?.categoryId ?? categories[0]?.id ?? 1,
+      categoryId: product?.categoryId ?? 0,
       conditionType: product?.conditionType ?? 'new',
       shortDescription: product?.shortDescription ?? '',
       description: product?.description ?? '',
-      price: product?.variants[0]?.price ?? 0,
-      compareAtPrice: product?.variants[0]?.compareAtPrice ?? 0,
-      sku: product?.variants[0]?.sku ?? '',
+      price: primaryVariant?.price ?? 0,
+      compareAtPrice: primaryVariant?.compareAtPrice ?? 0,
+      sku: primaryVariant?.sku ?? '',
       stock: product ? product.variants.reduce((sum, variant) => sum + variant.stock, 0) : 0,
-      lowStockThreshold: product?.variants[0]?.lowStockThreshold ?? 5,
+      lowStockThreshold: primaryVariant?.lowStockThreshold ?? 5,
       status: product?.status ?? 'draft',
       guidelines: false,
     }),
-    // Recompute defaults only when the product identity changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [productId],
+    [primaryVariant, product],
   )
 
   const {
@@ -128,21 +179,27 @@ export default function SellerProductFormPage() {
     watch,
     reset,
     getValues,
+    setValue,
     formState: { errors },
   } = useForm<FormValues>({ mode: 'onTouched', defaultValues })
 
-  // Reset the form when editing an existing product.
   useEffect(() => {
     if (isEdit && product) {
       reset(defaultValues)
-      setImages(product.images.map((image) => image.imageUrl))
+      setImages(product.images.map((image) => ({ id: image.id, imageUrl: image.imageUrl })))
       setOptions(product.optionTypes.map((option) => ({ name: option.name, valuesText: option.values.join(', ') })))
     } else if (!isEdit) {
+      reset(defaultValues)
       setImages([])
       setOptions([])
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [productId])
+  }, [defaultValues, isEdit, product, reset])
+
+  useEffect(() => {
+    if (!isEdit && !categoryLoading && !categoryLoadError && categories.length > 0 && !getValues('categoryId')) {
+      setValue('categoryId', categories[0].id, { shouldValidate: true })
+    }
+  }, [categories, categoryLoadError, categoryLoading, getValues, isEdit, setValue])
 
   const nameValue = watch('name') ?? ''
   const priceValue = watch('price') || 0
@@ -201,24 +258,88 @@ export default function SellerProductFormPage() {
     return Math.round((checks.filter(Boolean).length / checks.length) * 100)
   }, [nameValue, categoryIdValue, shortDescriptionValue, priceValue, images, watch])
 
+  if (isEdit && (productLoading || (
+    productId !== null && product?.id !== productId && productLoadError === null
+  ))) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Edit product" breadcrumbs={<Breadcrumbs items={[{ label: 'Products', to: '/seller/products' }, { label: 'Edit' }]} />} />
+        <div className="flex items-center justify-center gap-2 rounded-xl border border-ink-200 bg-white px-4 py-12 text-sm text-ink-500" role="status">
+          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+          Loading product…
+        </div>
+      </div>
+    )
+  }
+
   if (isEdit && (!product || product.sellerId !== sellerId)) {
     return (
       <div className="space-y-6">
         <PageHeader title="Edit product" breadcrumbs={<Breadcrumbs items={[{ label: 'Products', to: '/seller/products' }, { label: 'Edit' }]} />} />
         <EmptyState
           icon={<ImagePlus className="h-5 w-5" />}
-          title="Product not found"
-          description="This product does not exist or does not belong to your store."
+          title={productLoadError ? 'Could not load product' : 'Product not found'}
+          description={productLoadError ?? 'This product does not exist or does not belong to your store.'}
           action={{ label: 'Back to products', to: '/seller/products' }}
         />
       </div>
     )
   }
 
+  const uploadSelectedImages = async (files: File[], source: 'camera' | 'gallery') => {
+    const remaining = Math.max(0, 20 - images.length)
+    if (remaining === 0) {
+      setImageUploadError('A product can have at most 20 images.')
+      return
+    }
+    setImageUploadError(null)
+    setUploadingImages(true)
+    try {
+      const selected = files.slice(0, remaining)
+      let completed = 0
+      setUploadProgress({ completed, total: selected.length })
+      const results = await Promise.allSettled(selected.map((file) =>
+        uploadImage(file, source).finally(() => {
+          completed += 1
+          setUploadProgress({ completed, total: selected.length })
+        }),
+      ))
+      const uploaded = results.flatMap((result) => result.status === 'fulfilled' ? [result.value] : [])
+      if (uploaded.length > 0) {
+        setImages((previous) => {
+          const urls = new Set(previous.map((image) => image.imageUrl))
+          const uniqueUploads = uploaded.flatMap((image) => {
+            if (urls.has(image.url)) return []
+            urls.add(image.url)
+            return [{ imageUrl: image.url }]
+          })
+          return [...previous, ...uniqueUploads]
+        })
+      }
+      const failed = results.flatMap((result, index) =>
+        result.status === 'rejected'
+          ? [`${selected[index].name}: ${errorMessage(result.reason, 'Upload failed.')}`]
+          : [],
+      )
+      if (files.length > remaining) failed.unshift(`Only ${remaining} additional image${remaining === 1 ? '' : 's'} can be added.`)
+      setImageUploadError(failed.length ? failed.join(' ') : null)
+    } finally {
+      setUploadingImages(false)
+      setUploadProgress(null)
+    }
+  }
+
   const addImage = (url: string) => {
     const trimmed = url.trim()
     if (!trimmed) return
-    setImages((prev) => (prev.includes(trimmed) ? prev : [...prev, trimmed]))
+    if (uploadingImages) return
+    if (images.some((image) => image.imageUrl === trimmed)) return
+    if (images.length >= 20) {
+      setImageUploadError('A product can have at most 20 images.')
+      return
+    }
+    setImages((prev) => [...prev, { imageUrl: trimmed }])
+    setImageUploadError(null)
     setImageUrlInput('')
   }
 
@@ -264,7 +385,7 @@ export default function SellerProductFormPage() {
     createdAt: product?.createdAt ?? new Date().toISOString(),
     updatedAt: new Date().toISOString(),
     categoryName: categories.find((c) => c.id === categoryIdValue)?.name,
-    images: images.map((url, index) => ({
+    images: images.map(({ imageUrl: url }, index) => ({
       id: index,
       productId: -1,
       imageUrl: url,
@@ -314,7 +435,7 @@ export default function SellerProductFormPage() {
         brand: values.brand.trim(),
         conditionType: values.conditionType,
         status,
-        images,
+        images: images.map((image) => image.imageUrl),
         price: values.price,
         compareAtPrice:
           values.compareAtPrice && values.compareAtPrice > values.price ? values.compareAtPrice : null,
@@ -329,7 +450,10 @@ export default function SellerProductFormPage() {
       setSaving(true)
       try {
         if (isEdit && product) {
-          await sellerService.updateSellerProduct(product.id, payload)
+          await sellerService.updateSellerProduct(product.id, payload, images.map((image) => ({
+            id: image.id,
+            imageUrl: image.imageUrl,
+          })))
           toast.success('Product updated', values.name.trim())
         } else {
           await sellerService.createSellerProduct(payload)
@@ -398,14 +522,47 @@ export default function SellerProductFormPage() {
               />
               <Select
                 label="Category"
-                placeholder="Select a category"
-                options={categories.map((c) => ({ label: c.name, value: c.id }))}
+                placeholder={
+                  categoryLoading ? 'Loading categories…'
+                    : categoryLoadError ? 'Categories unavailable'
+                      : categories.length === 0 ? 'No active categories'
+                        : 'Select a category'
+                }
+                options={[
+                  ...(product?.categoryId && !categories.some((category) => category.id === product.categoryId)
+                    ? [{ label: `${product.categoryName ?? 'Current category'} (unavailable)`, value: product.categoryId, disabled: true }]
+                    : []),
+                  ...categories.map((category) => ({ label: category.name, value: category.id })),
+                ]}
+                disabled={categoryLoading || categoryLoadError !== null || categories.length === 0}
                 error={errors.categoryId?.message}
                 {...register('categoryId', {
                   required: 'Choose a category',
                   valueAsNumber: true,
+                  validate: (value) =>
+                    categories.some((category) => category.id === value) ||
+                    (isEdit && value === product?.categoryId && (categoryLoading || categoryLoadError !== null)) ||
+                    'Choose an active category',
                 })}
               />
+              {categoryLoadError ? (
+                <div className="sm:col-span-2">
+                  <Alert tone="danger" title="Categories could not be loaded">
+                    <span>{categoryLoadError} </span>
+                    <button type="button" className="font-medium underline" onClick={loadCategories}>
+                      Try again
+                    </button>
+                  </Alert>
+                </div>
+              ) : !categoryLoading && categories.length === 0 ? (
+                <p className="sm:col-span-2 text-sm text-ink-500" role="status">
+                  No active categories are available right now.
+                </p>
+              ) : !categoryLoading && product?.categoryId && !categories.some((category) => category.id === product.categoryId) ? (
+                <p className="sm:col-span-2 text-sm text-gold-700" role="status">
+                  This product’s current category is inactive. Choose an active category before saving.
+                </p>
+              ) : null}
               <Select
                 label="Condition"
                 options={CONDITION_OPTIONS}
@@ -526,15 +683,13 @@ export default function SellerProductFormPage() {
               <FileDropzone
                 accept="image/jpeg,image/png,image/webp"
                 multiple
+                disabled={uploadingImages || images.length >= 20}
                 label="Upload product photos from your device"
                 hint="JPG, PNG or WebP · up to 10 MB each"
-                onFiles={async (files) => {
-                  const uploaded = await Promise.all(files.map((file) => uploadImage(file)))
-                  setImages((prev) => [...prev, ...uploaded.map((image) => image.url)])
-                }}
+                onFiles={(files) => uploadSelectedImages(files, 'gallery')}
               />
               <div className="flex justify-end">
-                <Button type="button" variant="outline" onClick={() => setCameraOpen(true)}>
+                <Button type="button" variant="outline" disabled={uploadingImages || images.length >= 20} onClick={() => setCameraOpen(true)}>
                   <ImagePlus className="h-4 w-4" /> Take photo
                 </Button>
               </div>
@@ -542,11 +697,25 @@ export default function SellerProductFormPage() {
                 open={cameraOpen}
                 onClose={() => setCameraOpen(false)}
                 multiple
-                onFiles={async (files) => {
-                  const uploaded = await Promise.all(files.map((file) => uploadImage(file, 'camera')))
-                  setImages((previous) => [...previous, ...uploaded.map((image) => image.url)])
-                }}
+                onFiles={(files) => uploadSelectedImages(files, 'camera')}
               />
+              {uploadingImages && (
+                <div className="space-y-2" role="status">
+                  <p className="flex items-center gap-2 text-sm text-ink-500">
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                    Uploading images{uploadProgress ? ` (${uploadProgress.completed}/${uploadProgress.total})` : '…'}
+                  </p>
+                  {uploadProgress && (
+                    <progress
+                      className="h-2 w-full accent-ink"
+                      max={uploadProgress.total}
+                      value={uploadProgress.completed}
+                      aria-label="Image upload progress"
+                    />
+                  )}
+                </div>
+              )}
+              {imageUploadError && <Alert tone="danger" title="Some images could not be added">{imageUploadError}</Alert>}
 
               <div className="flex flex-col gap-2 sm:flex-row">
                 <Input
@@ -554,6 +723,7 @@ export default function SellerProductFormPage() {
                   label="Image URL"
                   placeholder="https://…"
                   value={imageUrlInput}
+                  disabled={uploadingImages || images.length >= 20}
                   onChange={(event) => setImageUrlInput(event.target.value)}
                   onKeyDown={(event) => {
                     if (event.key === 'Enter') {
@@ -562,7 +732,7 @@ export default function SellerProductFormPage() {
                     }
                   }}
                 />
-                <Button className="sm:mt-7" variant="outline" onClick={() => addImage(imageUrlInput)}>
+                <Button type="button" className="sm:mt-7" variant="outline" disabled={uploadingImages || images.length >= 20} onClick={() => addImage(imageUrlInput)}>
                   <Plus className="h-4 w-4" aria-hidden="true" />
                   Add image
                 </Button>
@@ -597,8 +767,8 @@ export default function SellerProductFormPage() {
                 </p>
               ) : (
                 <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3">
-                  {images.map((url, index) => (
-                    <li key={`${url}-${index}`} className="space-y-2">
+                  {images.map(({ id: imageId, imageUrl: url }, index) => (
+                    <li key={imageId ?? `${url}-${index}`} className="space-y-2">
                       <div className="relative aspect-square overflow-hidden rounded-lg border border-ink-200">
                         <img src={url} alt="" className="h-full w-full object-cover" loading="lazy" />
                         {index === 0 && (
@@ -621,7 +791,7 @@ export default function SellerProductFormPage() {
                         <button
                           type="button"
                           aria-label="Move image left"
-                          disabled={index === 0}
+                          disabled={index === 0 || uploadingImages}
                           onClick={() => moveImage(index, -1)}
                           className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-ink-200 text-ink transition hover:bg-ink-50 disabled:opacity-40"
                         >
@@ -630,7 +800,7 @@ export default function SellerProductFormPage() {
                         <button
                           type="button"
                           aria-label="Move image right"
-                          disabled={index === images.length - 1}
+                          disabled={index === images.length - 1 || uploadingImages}
                           onClick={() => moveImage(index, 1)}
                           className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-ink-200 text-ink transition hover:bg-ink-50 disabled:opacity-40"
                         >
@@ -667,6 +837,11 @@ export default function SellerProductFormPage() {
               </Button>
             </CardHeader>
             <CardBody className="space-y-5">
+              {isEdit && (
+                <p className="text-xs text-ink-500">
+                  Variant options belong to this product and are preserved when its category changes.
+                </p>
+              )}
               {options.length === 0 ? (
                 <p className="text-sm text-ink-500">
                   No options. The product will have a single default variant. Add an option such as “Colour” or
@@ -803,15 +978,16 @@ export default function SellerProductFormPage() {
       </form>
 
       <div className="sticky bottom-3 z-20 ml-auto flex w-full flex-col-reverse gap-3 rounded-xl border border-ink-200 bg-white/95 p-3 shadow-lift backdrop-blur sm:w-auto sm:flex-row sm:items-center lg:max-w-md">
-        <Button variant="secondary" onClick={() => save('draft')} loading={saving} fullWidth>
+        <Button variant="secondary" onClick={() => save('draft')} loading={saving} disabled={uploadingImages} fullWidth>
           Save draft
         </Button>
         <Button
           onClick={() => save(statusValue === 'active' ? 'active' : statusValue)}
           loading={saving}
+          disabled={uploadingImages || (!isEdit && (categoryLoading || categoryLoadError !== null || categories.length === 0))}
           fullWidth
         >
-          {primaryLabel}
+          {isEdit ? 'Save changes' : primaryLabel}
         </Button>
       </div>
 

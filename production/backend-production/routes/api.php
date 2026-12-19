@@ -122,6 +122,7 @@ return static function (Router $r): void {
     $r->get('/orders/{id}/refunds', [OrderController::class, 'refunds'], $auth);
     $r->post('/orders/{id}/refunds', [OrderController::class, 'requestRefund'], array_merge($authCsrf, $write, ['mw.idempotency']));
     $r->get('/orders/{id}/invoice', [DocumentController::class, 'customerInvoice'], $auth);
+    $r->get('/orders/{id}/receipt', [DocumentController::class, 'customerReceipt'], $auth);
     $r->get('/orders/{id}/packing-slip', [DocumentController::class, 'customerPackingSlip'], $auth);
     $r->post('/orders/{id}/returns', [MarketplaceController::class, 'createReturn'], array_merge($authCsrf, $write));
     $r->get('/customer/returns', [MarketplaceController::class, 'customerReturns'], $auth);
@@ -214,10 +215,7 @@ return static function (Router $r): void {
     $r->get('/sellers/conversations', [MarketplaceController::class, 'conversations'], $approvedSeller);
 
     // --- Seller: catalogue & inventory ---------------------------------------
-    $r->post('/sellers/products/bulk', [SellerProductController::class, 'bulkCreate'], array_merge($approvedSellerWrite, ['mw.idempotency', 'mw.ratelimit.upload']));
-    $r->get('/sellers/products/bulk/template', [SellerProductController::class, 'bulkTemplate'], $approvedSeller);
-    $r->post('/sellers/products/bulk/preview', [SellerProductController::class, 'bulkPreview'], array_merge($approvedSellerWrite, ['mw.ratelimit.upload']));
-    $r->post('/sellers/products/bulk/{id}/confirm', [SellerProductController::class, 'bulkConfirm'], array_merge($approvedSellerWrite, ['mw.idempotency', 'mw.ratelimit.upload']));
+    $r->post('/sellers/products/bulk', [SellerProductController::class, 'bulkCreate'], array_merge($approvedSellerWrite, ['mw.ratelimit.upload', 'mw.idempotency']));
     $r->get('/sellers/products', [SellerProductController::class, 'index'], $approvedSeller);
     $r->post('/sellers/products', [SellerProductController::class, 'store'], array_merge($approvedSellerWrite, ['mw.idempotency']));
     $r->get('/sellers/products/{id}', [SellerProductController::class, 'show'], $approvedSeller);
@@ -276,6 +274,9 @@ return static function (Router $r): void {
     $r->get('/admin/orders', [AdminController::class, 'orders'], ['mw.auth', 'mw.role.admin']);
     $r->get('/admin/orders/{id}', [AdminController::class, 'order'], ['mw.auth', 'mw.role.admin']);
     $r->get('/admin/orders/{id}/invoice', [DocumentController::class, 'adminInvoice'], ['mw.auth', 'mw.role.admin']);
+    $r->get('/admin/orders/{id}/receipt', [DocumentController::class, 'adminReceipt'], ['mw.auth', 'mw.role.admin']);
+    $r->get('/admin/orders/{id}/packing-slip', [DocumentController::class, 'adminPackingSlip'], ['mw.auth', 'mw.role.admin']);
+    $r->get('/admin/orders/{id}/sellers/{sellerId}/invoice', [DocumentController::class, 'adminSellerInvoice'], ['mw.auth', 'mw.role.admin']);
     $r->get('/admin/reports/financial', [DocumentController::class, 'adminFinancialReport'], ['mw.auth', 'mw.role.admin']);
     $r->patch('/admin/orders/{id}/status', [AdminController::class, 'updateOrderStatus'], $admin);
     $r->post('/admin/orders/{id}/notes', [AdminController::class, 'addOrderNote'], $admin);

@@ -199,13 +199,17 @@ export async function fetchSellerProducts(
 
 export async function getSellerProduct(id: number): Promise<Product | undefined> {
   try {
-    const response = await api.get<Record<string, unknown>>(`/sellers/products/${id}`)
-    const product = mapProduct(response.data)
-    useCatalogStore.getState().upsertProduct(product)
-    return product
+    return await fetchSellerProduct(id)
   } catch {
     return undefined
   }
+}
+
+export async function fetchSellerProduct(id: number): Promise<Product> {
+  const response = await api.get<Record<string, unknown>>(`/sellers/products/${id}`)
+  const product = mapProduct(response.data)
+  useCatalogStore.getState().upsertProduct(product)
+  return product
 }
 
 export async function createSellerProduct(values: ProductFormValues): Promise<Product> {
@@ -232,71 +236,80 @@ export async function createSellerProduct(values: ProductFormValues): Promise<Pr
   return product
 }
 
-export interface BulkProductPreviewRow {
-  row: number
-  data: {
-    name: string
-    category: string
-    price: string
-    stock: string
-    sku: string | null
-  }
-  valid: boolean
-  errors: Array<{ field: string; message: string; suggestion: string }>
+export interface BulkProductSubmission {
+  clientReference: string
+  values: ProductFormValues
 }
 
-export interface BulkProductPreview {
-  importId: number
-  totalRows: number
-  validRows: number
-  invalidRows: number
-  preview: BulkProductPreviewRow[]
-}
-
-export interface BulkProductImportResult {
-  importId: number
-  totalRows: number
+export interface BulkProductBatchResult {
+  batchSize: number
   successful: number
-  failed: number
+  rejected: number
   results: Array<{
-    row: number
-    name: string
+    reference: string
     status: 'pending_moderation' | 'rejected' | 'failed'
     productId: number | null
-    productStatus: Product['status'] | null
-    errors: Record<string, string[]> | string[]
+    product?: Record<string, unknown>
+    errors?: Record<string, string[]> | string[]
   }>
 }
 
-export async function previewBulkSellerProducts(file: File): Promise<BulkProductPreview> {
-  const form = new FormData()
-  form.append('file', file)
-  const response = await api.upload<BulkProductPreview>('/sellers/products/bulk/preview', form, {
-    timeout: 120_000,
-  })
-  return response.data
-}
-
-export async function confirmBulkSellerProducts(importId: number): Promise<BulkProductImportResult> {
-  const response = await api.post<BulkProductImportResult>(
-    `/sellers/products/bulk/${importId}/confirm`,
-    {},
-    { headers: { 'Idempotency-Key': `bulk-import-confirm-${importId}` }, timeout: 120_000 },
+export async function createBulkSellerProducts(
+  items: BulkProductSubmission[],
+  idempotencyKey: string,
+): Promise<BulkProductBatchResult> {
+  const products = items.map(({ clientReference, values }) => ({
+    clientReference,
+    ...formToCreatePayload({
+      ...values,
+      compareAtPrice: values.compareAtPrice && values.compareAtPrice > values.price ? values.compareAtPrice : null,
+    }),
+  }))
+  const response = await api.post<BulkProductBatchResult>(
+    '/sellers/products/bulk',
+    { products },
+    { headers: { 'Idempotency-Key': idempotencyKey }, timeout: 120_000 },
   )
-  return response.data
+  const results = response.data.results.map((result) => {
+    if (!result.product) return result
+    const product = mapProduct(result.product)
+    useCatalogStore.getState().upsertProduct(product)
+    return { ...result, product: result.product }
+  })
+  return { ...response.data, results }
 }
 
-export async function updateSellerProduct(id: number, values: Partial<ProductFormValues>): Promise<Product> {
-  const current = await getSellerProduct(id)
+export interface ProductImageChange {
+  id?: number
+  imageUrl: string
+}
 
-  const response = await api.patch<Record<string, unknown>>(`/sellers/products/${id}`, {
+export async function updateSellerProduct(
+  id: number,
+  values: Partial<ProductFormValues>,
+  imageChanges?: ProductImageChange[],
+): Promise<Product> {
+  const current = await fetchSellerProduct(id)
+  const payload: Record<string, unknown> = {
     name: values.name,
-    category_id: values.categoryId,
     short_description: values.shortDescription,
     description: values.description,
     brand: values.brand,
     condition_type: values.conditionType,
-  })
+  }
+  if (values.categoryId !== undefined && values.categoryId !== current.categoryId) {
+    payload.category_id = values.categoryId
+  }
+  if (imageChanges) {
+    payload.images = imageChanges.map((image, index) => ({
+      ...(image.id === undefined ? {} : { id: image.id }),
+      image_url: absoluteMediaUrl(image.imageUrl),
+      sort_order: index,
+      is_primary: index === 0,
+    }))
+  }
+
+  const response = await api.patch<Record<string, unknown>>(`/sellers/products/${id}`, payload)
   let product = mapProduct(response.data)
 
   const variant = current?.variants.find((item) => item.isDefault) ?? current?.variants[0]
@@ -304,7 +317,10 @@ export async function updateSellerProduct(id: number, values: Partial<ProductFor
     await api.patch<Record<string, unknown>>(`/sellers/variants/${variant.id}`, {
       price: values.price,
       compare_at_price: values.compareAtPrice ?? null,
+      ...(values.sku?.trim() ? { sku: values.sku.trim() } : {}),
     })
+  } else if (variant && values.sku?.trim()) {
+    await api.patch<Record<string, unknown>>(`/sellers/variants/${variant.id}`, { sku: values.sku.trim() })
   }
 
   if (variant && values.stock !== undefined && values.stock !== variant.stock) {
@@ -317,7 +333,20 @@ export async function updateSellerProduct(id: number, values: Partial<ProductFor
     })
   }
 
-  product = (await getSellerProduct(id)) ?? product
+  if (variant && values.lowStockThreshold !== undefined && values.lowStockThreshold !== variant.lowStockThreshold) {
+    await api.patch<null>('/sellers/inventory/threshold', {
+      variant_id: variant.id,
+      low_stock_threshold: values.lowStockThreshold,
+    })
+  }
+
+  if (values.options) {
+    await api.put<Record<string, unknown>>(`/sellers/products/${id}/options`, {
+      option_types: values.options,
+    })
+  }
+
+  product = await fetchSellerProduct(id)
   return product
 }
 

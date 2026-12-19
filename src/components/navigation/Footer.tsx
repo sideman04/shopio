@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import { Download, Mail, MapPin, Send } from 'lucide-react'
-import { useAuthStore, useInstallStore } from '@/context'
+import { useAuthStore, useInstallStore, useOnboardingStore } from '@/context'
 import { CookieSettingsButton } from '@/components/privacy/CookieSettingsButton'
 import { Logo } from './Logo'
 
@@ -15,7 +15,7 @@ export function Footer() {
   const user = useAuthStore((s) => s.session?.user ?? null)
   const isSeller = Boolean(user?.roles.includes('seller'))
   const isCustomer = Boolean(user?.roles.includes('customer'))
-  const showInstall = useInstallStore((s) => s.show)
+  const openPwa = useOnboardingStore((s) => s.openPwa)
   const isStandalone = useInstallStore((s) => s.isStandalone)
 
   const supportLinks: FooterLink[] = [
@@ -64,7 +64,12 @@ export function Footer() {
             <ul className="mt-5 space-y-2.5 text-sm text-ink-600">
               <li className="flex items-center gap-2.5">
                 <Mail className="h-4 w-4 shrink-0 text-ink-400" aria-hidden="true" />
-                <span>support@ragize.com</span>
+                <a
+                  href="mailto:support@ragize.com"
+                  className="rounded transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/70"
+                >
+                  support@ragize.com
+                </a>
               </li>
               <li className="flex items-start gap-2.5">
                 <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-ink-400" aria-hidden="true" />
@@ -75,7 +80,7 @@ export function Footer() {
             {!isStandalone && (
               <button
                 type="button"
-                onClick={showInstall}
+                onClick={openPwa}
                 className="mt-5 inline-flex items-center gap-2 rounded-lg border border-ink-200 px-3 py-2 text-xs font-medium text-ink-600 transition hover:border-ink-400 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/70"
               >
                 <Download className="h-3.5 w-3.5" aria-hidden="true" />

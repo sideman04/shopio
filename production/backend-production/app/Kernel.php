@@ -18,6 +18,7 @@ use Shopio\Middleware\BodyGuardMiddleware;
 use Shopio\Middleware\CorsMiddleware;
 use Shopio\Middleware\CsrfMiddleware;
 use Shopio\Middleware\IdempotencyMiddleware;
+use Shopio\Middleware\MaintenanceModeMiddleware;
 use Shopio\Middleware\OptionalAuthMiddleware;
 use Shopio\Middleware\RateLimitMiddleware;
 use Shopio\Middleware\RequireRoleMiddleware;
@@ -27,6 +28,7 @@ use Shopio\Payments\GatewayRegistry;
 use Shopio\Payments\HarakaPayGateway;
 use Shopio\Payments\SandboxGateway;
 use Shopio\Repositories\IdempotencyRepository;
+use Shopio\Repositories\SettingsRepository;
 use Shopio\Services\Mail\LogMailer;
 use Shopio\Services\Mail\Mailer;
 use Shopio\Services\Mail\NullMailer;
@@ -119,6 +121,9 @@ final class Kernel
         $container->instance('mw.auth', new AuthMiddleware($container->get(\Shopio\Services\AuthService::class)));
         $container->instance('mw.auth.optional', new OptionalAuthMiddleware($container->get(\Shopio\Services\AuthService::class)));
         $container->instance('mw.csrf', new CsrfMiddleware());
+        $container->instance('mw.maintenance', new MaintenanceModeMiddleware(
+            static fn (): bool => $container->get(SettingsRepository::class)->get('maintenance_mode', false) === true,
+        ));
 
         $auth = $container->get(\Shopio\Services\AuthService::class);
         $container->instance('mw.role.admin', new RequireRoleMiddleware($auth, ['admin']));
