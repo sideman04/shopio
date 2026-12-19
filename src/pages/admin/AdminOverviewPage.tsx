@@ -242,6 +242,7 @@ export default function AdminOverviewPage() {
           change={overview?.revenueChange ?? 0}
           icon={<DollarSign className="h-4 w-4" />}
           hint="vs previous period"
+          to="/admin/analytics"
         />
         <StatCard
           label="Orders"
@@ -249,6 +250,7 @@ export default function AdminOverviewPage() {
           change={overview?.ordersChange ?? 0}
           icon={<ShoppingBag className="h-4 w-4" />}
           hint="vs previous period"
+          to="/admin/orders"
         />
         <StatCard
           label="Customers"
@@ -256,6 +258,7 @@ export default function AdminOverviewPage() {
           change={overview?.customersChange ?? 0}
           icon={<Users className="h-4 w-4" />}
           hint="vs previous period"
+          to="/admin/users"
         />
         <StatCard
           label="Active sellers"
@@ -263,6 +266,7 @@ export default function AdminOverviewPage() {
           change={overview?.sellersChange ?? 0}
           icon={<Store className="h-4 w-4" />}
           hint="vs previous period"
+          to="/admin/sellers"
         />
         <StatCard
           label="Products"
@@ -270,18 +274,21 @@ export default function AdminOverviewPage() {
           change={overview?.productsChange ?? 0}
           icon={<Package className="h-4 w-4" />}
           hint="across all sellers"
+          to="/admin/products"
         />
         <StatCard
           label="Conversion rate"
           value={`${(overview?.conversionRate ?? 0)}%`}
           icon={<TrendingUp className="h-4 w-4" />}
           hint="visits that convert"
+          to="/admin/analytics"
         />
         <StatCard
           label="Average order value"
           value={formatCurrency((overview?.averageOrderValue ?? 0), { compact: true })}
           icon={<DollarSign className="h-4 w-4" />}
           hint="per completed order"
+          to="/admin/analytics"
         />
       </section>
 

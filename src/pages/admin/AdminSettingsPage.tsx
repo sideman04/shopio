@@ -625,7 +625,7 @@ export default function AdminSettingsPage() {
           checked={settings.maintenance.maintenanceMode}
           onChange={(checked) => update('maintenance', { maintenanceMode: checked })}
           label="Maintenance mode"
-          description="Flag the storefront as read-only. Enforcing it is a deployment concern; the setting is recorded so operational tooling can act on it."
+          description="When saved, storefront changes are blocked. Browsing, admin access, payment notifications, and account sign-in remain available."
         />
         <div className="flex justify-end border-t border-ink-100 pt-4">
           <Button

@@ -259,7 +259,7 @@ export default function SellerOrdersPage() {
         ) : (
           <>
             {/* Desktop table */}
-            <div className="hidden md:block">
+            <div className="hidden lg:block">
               <Table>
                 <THead>
                   <TR>
@@ -361,30 +361,75 @@ export default function SellerOrdersPage() {
             </div>
 
             {/* Mobile cards */}
-            <ul className="divide-y divide-ink-100 md:hidden">
+            <ul className="divide-y divide-ink-100 lg:hidden">
               {pageItems.map((order) => {
                 const items = sellerItems(order)
                 return (
                   <li key={order.id} className="space-y-3 p-4">
                     <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <Link to={`/seller/orders/${order.id}`} className="font-medium text-ink hover:underline">
-                          {order.orderNumber}
-                        </Link>
-                        <p className="mt-0.5 text-sm text-ink-500">{order.customerName}</p>
-                        <p className="text-xs text-ink-400">{formatDate(order.placedAt)}</p>
+                      <div className="flex min-w-0 items-start gap-3">
+                        <Checkbox
+                          aria-label={`Select ${order.orderNumber}`}
+                          checked={selected.includes(order.id)}
+                          onChange={() => toggleOne(order.id)}
+                        />
+                        <div className="min-w-0">
+                          <Link to={`/seller/orders/${order.id}`} className="font-medium text-ink hover:underline">
+                            {order.orderNumber}
+                          </Link>
+                          <p className="mt-0.5 break-words text-sm text-ink-500">{order.customerName}</p>
+                          <p className="text-xs text-ink-400">{formatDate(order.placedAt)}</p>
+                        </div>
                       </div>
-                      <StatusBadge status={order.status} kind="order" />
+                      <div className="flex shrink-0 items-center gap-1">
+                        <Dropdown
+                          align="right"
+                          label={`Actions for ${order.orderNumber}`}
+                          trigger={
+                            <span className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-ink-500 transition hover:bg-ink-100 hover:text-ink">
+                              <MoreHorizontal className="h-4 w-4" />
+                            </span>
+                          }
+                          items={[
+                            { label: 'View order', to: `/seller/orders/${order.id}`, icon: <Eye className="h-4 w-4" /> },
+                            {
+                              label: 'Mark as processing',
+                              icon: <PackageCheck className="h-4 w-4" />,
+                              onClick: () => updateStatus(order, 'processing', 'Marked as processing'),
+                            },
+                            {
+                              label: 'Mark as shipped',
+                              icon: <Truck className="h-4 w-4" />,
+                              onClick: () => updateStatus(order, 'shipped', 'Marked as shipped'),
+                            },
+                            {
+                              label: 'Mark as delivered',
+                              icon: <CheckCircle2 className="h-4 w-4" />,
+                              onClick: () => updateStatus(order, 'delivered', 'Marked as delivered'),
+                            },
+                          ]}
+                        />
+                      </div>
                     </div>
                     <div className="flex items-center justify-between gap-3">
                       <span className="text-sm text-ink-500">
                         {items.length} item{items.length === 1 ? '' : 's'}
                       </span>
-                      <span className="font-medium text-ink">{formatCurrency(sellerTotal(order))}</span>
+                      <span className="text-right font-medium text-ink">{formatCurrency(sellerTotal(order))}</span>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <StatusBadge status={order.paymentStatus} kind="payment" />
-                      <StatusBadge status={order.fulfillmentStatus} kind="fulfillment" />
+                    <div className="flex flex-wrap gap-2">
+                      <div className="min-w-0">
+                        <span className="mb-1 block text-[10px] font-medium uppercase tracking-wide text-ink-400">Order status</span>
+                        <StatusBadge status={order.status} kind="order" />
+                      </div>
+                      <div className="min-w-0">
+                        <span className="mb-1 block text-[10px] font-medium uppercase tracking-wide text-ink-400">Payment</span>
+                        <StatusBadge status={order.paymentStatus} kind="payment" />
+                      </div>
+                      <div className="min-w-0">
+                        <span className="mb-1 block text-[10px] font-medium uppercase tracking-wide text-ink-400">Fulfilment</span>
+                        <StatusBadge status={order.fulfillmentStatus} kind="fulfillment" />
+                      </div>
                     </div>
                     <Button size="sm" variant="outline" to={`/seller/orders/${order.id}`} fullWidth>
                       View order

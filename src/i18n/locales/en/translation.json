@@ -659,8 +659,7 @@
     "weak": "Weak",
     "fair": "Fair",
     "strong": "Strong",
-    "backToStore": "Back to store",
-    "sessionNotice": "Sessions are issued and validated by the backend."
+    "backToStore": "Back to store"
   },
   "wishlist": {
     "title": "Your wishlist",

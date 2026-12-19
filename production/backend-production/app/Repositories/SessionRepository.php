@@ -56,6 +56,116 @@ final class SessionRepository extends Repository
         );
     }
 
+    public function findRememberActiveByHash(string $tokenHash): ?array
+    {
+        return $this->db->selectOne(
+            'SELECT id, user_id, token_hash, csrf_hash, remember_hash, remember_previous_hash,
+                    remember_family_hash, remember_expires_at, remember_revoked_at,
+                    absolute_expires_at
+             FROM sessions
+             WHERE remember_hash = :hash
+               AND remember_revoked_at IS NULL
+               AND remember_expires_at > UTC_TIMESTAMP()
+               AND revoked_at IS NULL
+             LIMIT 1',
+            ['hash' => $tokenHash],
+        );
+    }
+
+    public function findRememberReusedByHash(string $tokenHash): ?array
+    {
+        return $this->db->selectOne(
+            'SELECT id, user_id, remember_family_hash
+             FROM sessions
+             WHERE remember_previous_hash = :hash
+               AND remember_revoked_at IS NULL
+             LIMIT 1',
+            ['hash' => $tokenHash],
+        );
+    }
+
+    public function enableRemember(
+        int $sessionId,
+        string $rememberHash,
+        string $rememberFamilyHash,
+        string $expiresAtUtc,
+    ): bool {
+        return $this->db->affectedRows($this->db->execute(
+            'UPDATE sessions
+             SET remember_hash = :remember_hash,
+                 remember_previous_hash = NULL,
+                 remember_family_hash = :family_hash,
+                 remember_expires_at = :expires_at,
+                 remember_revoked_at = NULL
+             WHERE id = :id AND revoked_at IS NULL',
+            [
+                'remember_hash' => $rememberHash,
+                'family_hash' => $rememberFamilyHash,
+                'expires_at' => $expiresAtUtc,
+                'id' => $sessionId,
+            ],
+        )) === 1;
+    }
+
+    public function rotateRemember(
+        int $sessionId,
+        string $oldRememberHash,
+        string $newRememberHash,
+        string $newTokenHash,
+        string $newCsrfHash,
+        string $expiresAtUtc,
+        string $sessionExpiresAtUtc,
+    ): bool {
+        return $this->db->affectedRows($this->db->execute(
+            'UPDATE sessions
+             SET remember_previous_hash = remember_hash,
+                 remember_hash = :new_remember_hash,
+                 token_hash = :new_token_hash,
+                 csrf_hash = :new_csrf_hash,
+                 remember_expires_at = :remember_expires_at,
+                 expires_at = :session_expires_at,
+                 last_used_at = UTC_TIMESTAMP()
+             WHERE id = :id
+               AND remember_hash = :old_remember_hash
+               AND remember_revoked_at IS NULL
+               AND remember_expires_at > UTC_TIMESTAMP()
+               AND revoked_at IS NULL',
+            [
+                'id' => $sessionId,
+                'old_remember_hash' => $oldRememberHash,
+                'new_remember_hash' => $newRememberHash,
+                'new_token_hash' => $newTokenHash,
+                'new_csrf_hash' => $newCsrfHash,
+                'remember_expires_at' => $expiresAtUtc,
+                'session_expires_at' => $sessionExpiresAtUtc,
+            ],
+        )) === 1;
+    }
+
+    public function revokeRememberByHash(string $rememberHash, string $reason): bool
+    {
+        $row = $this->db->selectOne(
+            'SELECT id, remember_family_hash
+             FROM sessions
+             WHERE remember_hash = :hash OR remember_previous_hash = :hash
+             LIMIT 1',
+            ['hash' => $rememberHash],
+        );
+        if ($row === null) {
+            return false;
+        }
+
+        $this->db->execute(
+            'UPDATE sessions
+             SET remember_revoked_at = UTC_TIMESTAMP(),
+                 revoked_at = UTC_TIMESTAMP(),
+                 revoked_reason = :reason
+             WHERE id = :id',
+            ['id' => $row['id'], 'reason' => $reason],
+        );
+        return true;
+    }
+
     /**
      * @return array<string,mixed>|null
      */

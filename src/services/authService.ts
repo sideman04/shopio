@@ -51,13 +51,13 @@ function applyAuthPayload(payload: AuthPayload): LoginResult {
   return { session, user }
 }
 
-export async function login(email: string, password: string): Promise<LoginResult> {
+export async function login(email: string, password: string, remember = false): Promise<LoginResult> {
   const store = useAuthStore.getState()
   store.setLoading(true)
   store.clearError()
 
   try {
-    const response = await api.post<AuthPayload>('/auth/login', { email, password })
+    const response = await api.post<AuthPayload>('/auth/login', { email, password, remember })
     return applyAuthPayload(response.data)
   } catch (error) {
     const message = errorMessage(error, 'Unable to sign in. Please try again.')

@@ -44,6 +44,7 @@ final class AuthValidator
         return Validator::check($data, [
             'email' => 'required|email|max:254',
             'password' => 'required|string|min:1|max:200',
+            'remember' => 'sometimes|boolean',
         ]);
     }
 

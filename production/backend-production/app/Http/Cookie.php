@@ -13,12 +13,17 @@ use Shopio\Config\Config;
  */
 final class Cookie
 {
-    public static function session(string $name, string $value, int $ttl): string
+    public static function session(string $name, string $value, ?int $ttl): string
     {
         return self::build($name, $value, $ttl, httpOnly: true);
     }
 
-    public static function csrf(string $name, string $value, int $ttl): string
+    public static function remember(string $name, string $value, int $ttl): string
+    {
+        return self::build($name, $value, $ttl, httpOnly: true);
+    }
+
+    public static function csrf(string $name, string $value, ?int $ttl): string
     {
         return self::build($name, $value, $ttl, httpOnly: false);
     }
@@ -28,7 +33,7 @@ final class Cookie
         return self::build($name, '', -31536000, httpOnly: true);
     }
 
-    private static function build(string $name, string $value, int $ttl, bool $httpOnly): string
+    private static function build(string $name, string $value, ?int $ttl, bool $httpOnly): string
     {
         $secure = Config::bool('SESSION_SECURE_COOKIE', true);
         $sameSite = self::normaliseSameSite(Config::get('SESSION_SAMESITE', 'Lax'));
@@ -38,9 +43,14 @@ final class Cookie
         $parts = [
             rawurlencode($name) . '=' . rawurlencode($value),
             'Path=' . ($path === '' ? '/' : $path),
-            'Max-Age=' . $ttl,
             'SameSite=' . $sameSite,
         ];
+
+        if ($ttl !== null) {
+            $parts[] = 'Max-Age=' . $ttl;
+        } elseif ($value === '') {
+            $parts[] = 'Max-Age=-31536000';
+        }
 
         if ($domain !== '') {
             $parts[] = 'Domain=' . $domain;

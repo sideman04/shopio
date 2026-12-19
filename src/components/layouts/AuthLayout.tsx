@@ -1,6 +1,6 @@
 import { Link, Outlet } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { ArrowLeft, ShieldCheck } from 'lucide-react'
+import { ArrowLeft } from 'lucide-react'
 import { Logo } from '@/components/navigation/Logo'
 import { CookieSettingsButton } from '@/components/privacy/CookieSettingsButton'
 import { Toaster } from '@/components/ui/Toaster'
@@ -45,10 +45,6 @@ export function AuthLayout() {
             <p>{t('app.copyright', { year: new Date().getFullYear() })}</p>
             <CookieSettingsButton className="rounded text-xs text-ink-500 underline underline-offset-2 transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/70" />
           </div>
-          <p className="inline-flex items-center gap-1.5">
-            <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-            {t('auth.sessionNotice')}
-          </p>
         </div>
       </footer>
 

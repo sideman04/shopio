@@ -187,9 +187,7 @@ return static function (Router $r): void {
     $r->post('/sellers/reviews/{id}/reply', [SellerController::class, 'replyToReview'], $approvedSellerWrite);
 
     // --- Seller: catalogue & inventory ---------------------------------------
-    $r->get('/sellers/products/bulk/template', [SellerProductController::class, 'bulkTemplate'], $approvedSeller);
-    $r->post('/sellers/products/bulk/preview', [SellerProductController::class, 'bulkPreview'], array_merge($approvedSellerWrite, ['mw.ratelimit.upload']));
-    $r->post('/sellers/products/bulk/{id}/confirm', [SellerProductController::class, 'bulkConfirm'], array_merge($approvedSellerWrite, ['mw.ratelimit.upload']));
+    $r->post('/sellers/products/bulk', [SellerProductController::class, 'bulkCreate'], array_merge($approvedSellerWrite, ['mw.ratelimit.upload', 'mw.idempotency']));
     $r->get('/sellers/products', [SellerProductController::class, 'index'], $approvedSeller);
     $r->post('/sellers/products', [SellerProductController::class, 'store'], array_merge($approvedSellerWrite, ['mw.idempotency']));
     $r->get('/sellers/products/{id}', [SellerProductController::class, 'show'], $approvedSeller);

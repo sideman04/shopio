@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import { ArrowDownRight, ArrowUpRight } from 'lucide-react'
 import { motion, useReducedMotion } from 'motion/react'
 import { cn, formatPercent } from '@/lib/utils'
@@ -11,6 +12,7 @@ interface StatCardProps {
   invertTrend?: boolean
   icon?: React.ReactNode
   hint?: string
+  to?: string
   className?: string
   loading?: boolean
 }
@@ -26,6 +28,7 @@ export function StatCard({
   invertTrend,
   icon,
   hint,
+  to,
   className,
   loading,
 }: StatCardProps) {
@@ -33,14 +36,8 @@ export function StatCard({
   const good = invertTrend ? !positive : positive
   const shouldReduceMotion = useReducedMotion()
 
-  return (
-    <motion.div
-      className={cn('min-w-0 rounded-card border border-ink-200 bg-white p-4 shadow-card sm:p-5', className)}
-      initial={shouldReduceMotion ? false : { opacity: 0, y: 10 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, amount: 0.25 }}
-      transition={{ duration: 0.38, ease: [0.22, 1, 0.36, 1] }}
-    >
+  const content = (
+    <>
       <div className="flex min-w-0 items-start justify-between gap-3">
         <p className="min-w-0 break-words text-sm font-medium text-ink-500">{label}</p>
         {icon && (
@@ -70,6 +67,31 @@ export function StatCard({
         )}
         {hint && <span className="min-w-0 break-words text-ink-500">{hint}</span>}
       </div>
+    </>
+  )
+
+  return (
+    <motion.div
+      className={cn(
+        'min-w-0 rounded-card border border-ink-200 bg-white shadow-card',
+        to ? 'p-0 transition-colors hover:border-ink-400' : 'p-4 sm:p-5',
+        className,
+      )}
+      initial={shouldReduceMotion ? false : { opacity: 0, y: 10 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, amount: 0.25 }}
+      transition={{ duration: 0.38, ease: [0.22, 1, 0.36, 1] }}
+    >
+      {to ? (
+        <Link
+          to={to}
+          className="block rounded-[inherit] p-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink/70 sm:p-5"
+        >
+          {content}
+        </Link>
+      ) : (
+        content
+      )}
     </motion.div>
   )
 }

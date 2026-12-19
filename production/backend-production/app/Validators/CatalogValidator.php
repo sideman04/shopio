@@ -58,7 +58,7 @@ final class CatalogValidator
      */
     public static function productUpdate(array $data): array
     {
-        return Validator::check($data, [
+        $validated = Validator::check($data, [
             'name' => 'sometimes|required|safe_text|string|min:3|max:200',
             'slug' => 'sometimes|slug|max:230',
             'category_id' => 'sometimes|nullable|integer|min:1',
@@ -66,7 +66,19 @@ final class CatalogValidator
             'description' => 'sometimes|nullable|safe_text|string|max:20000',
             'brand' => 'sometimes|nullable|safe_text|string|max:120',
             'condition_type' => 'sometimes|in:new,used,refurbished',
+            'images' => 'sometimes|required|array|min:1|max:20',
         ]);
+
+        if (array_key_exists('images', $validated)) {
+            $validated['images'] = self::validateItems(
+                $validated['images'],
+                self::imageUpdateItemRules(),
+                20,
+                'images',
+            );
+        }
+
+        return $validated;
     }
 
     /**
@@ -103,6 +115,20 @@ final class CatalogValidator
     }
 
     /**
+     * @return array<string,string>
+     */
+    private static function imageUpdateItemRules(): array
+    {
+        return [
+            'id' => 'sometimes|integer|min:1',
+            'image_url' => 'required|url|max:2048',
+            'alt_text' => 'nullable|safe_text|string|max:255',
+            'sort_order' => 'sometimes|integer|min:0|max:65535',
+            'is_primary' => 'sometimes|boolean',
+        ];
+    }
+
+    /**
      * @param array<string,mixed> $data
      * @return array<string,mixed>
      */
@@ -121,6 +147,7 @@ final class CatalogValidator
     public static function variantUpdate(array $data): array
     {
         return Validator::check($data, [
+            'sku' => 'sometimes|nullable|sku|max:100',
             'variant_name' => 'sometimes|safe_text|string|max:150',
             'price' => 'sometimes|required|decimal|min:0|max:99999999999',
             'compare_at_price' => 'sometimes|nullable|decimal|min:0',

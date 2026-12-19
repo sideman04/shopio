@@ -687,6 +687,20 @@ final class ProductRepository extends Repository
         return $this->db->affectedRows($statement) > 0;
     }
 
+    public function updateImageDetails(int $productId, int $imageId, ?string $altText, int $sortOrder): void
+    {
+        $this->db->execute(
+            'UPDATE product_images SET alt_text = :alt_text, sort_order = :sort_order
+             WHERE id = :id AND product_id = :product_id',
+            [
+                'alt_text' => $altText,
+                'sort_order' => $sortOrder,
+                'id' => $imageId,
+                'product_id' => $productId,
+            ],
+        );
+    }
+
     public function countImages(int $productId): int
     {
         return (int) $this->db->scalar('SELECT COUNT(*) FROM product_images WHERE product_id = :id', ['id' => $productId]);
@@ -764,9 +778,16 @@ final class ProductRepository extends Repository
         );
     }
 
-    public function skuExists(string $sku): bool
+    public function skuExists(string $sku, ?int $exceptVariantId = null): bool
     {
-        return $this->db->scalar('SELECT 1 FROM product_variants WHERE sku = :sku LIMIT 1', ['sku' => $sku]) !== null;
+        $sql = 'SELECT 1 FROM product_variants WHERE sku = :sku';
+        $params = ['sku' => $sku];
+        if ($exceptVariantId !== null) {
+            $sql .= ' AND id <> :except_id';
+            $params['except_id'] = $exceptVariantId;
+        }
+
+        return $this->db->scalar($sql . ' LIMIT 1', $params) !== null;
     }
 
     /**
@@ -824,7 +845,7 @@ final class ProductRepository extends Repository
      */
     public function updateVariant(int $variantId, array $data): void
     {
-        $allowed = ['variant_name', 'price', 'compare_at_price', 'cost_price', 'weight_grams', 'is_active', 'is_default'];
+        $allowed = ['sku', 'variant_name', 'price', 'compare_at_price', 'cost_price', 'weight_grams', 'is_active', 'is_default'];
         $sets = [];
         $params = ['id' => $variantId];
 
@@ -836,6 +857,7 @@ final class ProductRepository extends Repository
             $sets[] = "{$column} = :{$column}";
             $params[$column] = match ($column) {
                 'is_active', 'is_default' => !empty($data[$column]) ? 1 : 0,
+                'sku' => trim((string) $data[$column]),
                 'weight_grams' => $data[$column] === null || $data[$column] === '' ? null : (int) $data[$column],
                 'price', 'compare_at_price', 'cost_price' => $data[$column] === null || $data[$column] === ''
                     ? null
@@ -889,6 +911,47 @@ final class ProductRepository extends Repository
         }
 
         return array_values($grouped);
+    }
+
+    /**
+     * @return list<array{id:int,name:string,values:list<array{id:int,value:string}>}>
+     */
+    public function optionDefinitions(int $productId): array
+    {
+        $rows = $this->db->select(
+            'SELECT ot.id AS type_id, ot.name, ov.id AS value_id, ov.value
+             FROM product_option_types ot
+             LEFT JOIN product_option_values ov ON ov.option_type_id = ot.id
+             WHERE ot.product_id = :product_id
+             ORDER BY ot.id ASC, ov.id ASC',
+            ['product_id' => $productId],
+        );
+
+        $definitions = [];
+        foreach ($rows as $row) {
+            $typeId = (int) $row['type_id'];
+            if (!isset($definitions[$typeId])) {
+                $definitions[$typeId] = ['id' => $typeId, 'name' => (string) $row['name'], 'values' => []];
+            }
+            if ($row['value_id'] !== null) {
+                $definitions[$typeId]['values'][] = [
+                    'id' => (int) $row['value_id'],
+                    'value' => (string) $row['value'],
+                ];
+            }
+        }
+
+        return array_values($definitions);
+    }
+
+    public function deleteOptionType(int $optionTypeId): void
+    {
+        $this->db->execute('DELETE FROM product_option_types WHERE id = :id', ['id' => $optionTypeId]);
+    }
+
+    public function deleteOptionValue(int $optionValueId): void
+    {
+        $this->db->execute('DELETE FROM product_option_values WHERE id = :id', ['id' => $optionValueId]);
     }
 
     /**

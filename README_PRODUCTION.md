@@ -114,7 +114,7 @@ Verify generated filenames, PDF opening in a browser/Adobe Reader, XLSX opening 
 
 ## Platform Feature Release
 
-This release adds document generation, consent-aware product discovery, universal camera/image upload, loyalty rewards, product comparison, smart wishlist sharing, bulk product imports, and voucher database support.
+This release adds document generation, consent-aware product discovery, universal camera/image upload, loyalty rewards, product comparison, smart wishlist sharing, direct bulk product entry, and voucher database support.
 
 ### Database migrations
 
@@ -133,6 +133,7 @@ Apply the existing migrations first, then apply:
 0018_super_admin_control_center.sql
 0019_harakapay_payment_enforcement.sql
 0020_security_monitoring_center.sql
+0021_persistent_auth_sessions.sql
 ```
 
 For a new database, importing `production/database/production.sql` includes all required fresh-install tables. Do not reapply migrations already recorded in `schema_migrations`.

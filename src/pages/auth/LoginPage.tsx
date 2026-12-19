@@ -68,11 +68,11 @@ export default function LoginPage() {
 
   const displayedError = formError ?? storeError
 
-  const signIn = async (email: string, password: string, demoRole?: 'admin' | 'seller') => {
+  const signIn = async (email: string, password: string, demoRole?: 'admin' | 'seller', remember = false) => {
     setFormError(null)
     setSubmitting(true)
     try {
-      const { user } = await authService.login(email, password)
+      const { user } = await authService.login(email, password, remember)
       // Merge anything added to the guest cart before signing in.
       await cartService.mergeGuestCart()
       const role = demoRole ?? user.roles[0] ?? 'customer'
@@ -89,7 +89,7 @@ export default function LoginPage() {
     }
   }
 
-  const onSubmit = handleSubmit(({ email, password }) => signIn(email, password))
+  const onSubmit = handleSubmit(({ email, password, remember }) => signIn(email, password, undefined, remember))
 
   return (
     <div className="space-y-5">
