@@ -212,7 +212,7 @@ export default function AccountOrdersPage() {
           ) : (
             <>
               {/* Desktop table */}
-              <div className="hidden md:block">
+              <div className="hidden lg:block">
                 <Table>
                   <THead>
                     <TR>
@@ -262,8 +262,8 @@ export default function AccountOrdersPage() {
                 </Table>
               </div>
 
-              {/* Mobile cards */}
-              <ul className="divide-y divide-ink-100 md:hidden">
+              {/* Compact cards for mobile and tablet widths */}
+              <ul className="divide-y divide-ink-100 lg:hidden">
                 {paged.map((order) => (
                   <li key={order.id} className="p-4">
                     <div className="flex items-start justify-between gap-3">

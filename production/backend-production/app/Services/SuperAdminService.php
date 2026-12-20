@@ -205,8 +205,7 @@ final class SuperAdminService
 
     public function database(): array
     {
-        $pdo = $this->db->pdo();
-        $query = $pdo->query('SELECT 1');
+        $query = $this->db->query('SELECT 1');
         $connectionHealthy = $query !== false && (string) $query->fetchColumn() === '1';
 
         $databaseName = (string) Config::get('DB_DATABASE', '');
@@ -236,6 +235,21 @@ final class SuperAdminService
         ) !== null
             ? 'tracking-table-present'
             : 'unknown';
+        $latestBackup = $this->db->selectOne(
+            "SELECT action, created_at
+             FROM audit_logs
+             WHERE entity_type = 'database'
+               AND action IN ('super_admin.database_backup_created', 'super_admin.database_backup_failed')
+             ORDER BY id DESC
+             LIMIT 1",
+        );
+        $lastSuccessfulBackup = $this->db->scalar(
+            "SELECT created_at
+             FROM audit_logs
+             WHERE entity_type = 'database' AND action = 'super_admin.database_backup_created'
+             ORDER BY id DESC
+             LIMIT 1",
+        );
 
         return [
             'connectionHealthy' => $connectionHealthy,
@@ -248,9 +262,276 @@ final class SuperAdminService
                 'sizeBytes' => (int) ($row['bytes'] ?? 0),
             ], $tables),
             'migrationStatus' => $migrationStatus,
-            'backupStatus' => 'not_configured',
-            'lastSuccessfulBackup' => null,
+            'backupStatus' => match ($latestBackup['action'] ?? null) {
+                'super_admin.database_backup_created' => 'healthy',
+                'super_admin.database_backup_failed' => 'failed',
+                default => 'not_configured',
+            },
+            'lastSuccessfulBackup' => $lastSuccessfulBackup,
         ];
+    }
+
+    /**
+     * Creates a portable SQL snapshot of the configured database's tables and
+     * views. The returned payload is sent directly as a private download and
+     * is never written to the application filesystem.
+     *
+     * @return array{content:string,filename:string}
+     */
+    public function createDatabaseBackup(AuthenticatedUser $auth, Request $request): array
+    {
+        try {
+            [$content, $tableCount] = $this->buildDatabaseBackup();
+        } catch (\Throwable $exception) {
+            $this->audit->record(
+                $auth,
+                'super_admin.database_backup_failed',
+                'database',
+                null,
+                $request,
+                ['reason' => 'backup_generation_failed'],
+            );
+            throw $exception;
+        }
+
+        $this->audit->record(
+            $auth,
+            'super_admin.database_backup_created',
+            'database',
+            null,
+            $request,
+            ['table_count' => $tableCount, 'size_bytes' => strlen($content)],
+        );
+
+        return [
+            'content' => $content,
+            'filename' => 'shopio-database-' . gmdate('Ymd-His') . '.sql',
+        ];
+    }
+
+    /**
+     * @return array{0:string,1:int}
+     */
+    private function buildDatabaseBackup(): array
+    {
+        $pdo = $this->db->pdo();
+        $databaseStatement = $this->db->query('SELECT DATABASE()');
+        if ($databaseStatement === false) {
+            throw new \RuntimeException('The selected database could not be determined.');
+        }
+        $databaseName = $databaseStatement->fetchColumn();
+        if (!is_string($databaseName) || $databaseName === '') {
+            throw new \RuntimeException('A database must be selected before creating a backup.');
+        }
+
+        $this->db->exec('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
+        $pdo->beginTransaction();
+        try {
+            $backup = $this->buildDatabaseSnapshot($pdo, $databaseName);
+            $pdo->commit();
+
+            return $backup;
+        } catch (\Throwable $exception) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $exception;
+        }
+    }
+
+    /**
+     * @return array{0:string,1:int}
+     */
+    private function buildDatabaseSnapshot(\PDO $pdo, string $databaseName): array
+    {
+        $tablesStatement = $this->db->query("SHOW FULL TABLES WHERE Table_type = 'BASE TABLE'");
+        $viewsStatement = $this->db->query("SHOW FULL TABLES WHERE Table_type = 'VIEW'");
+        if ($tablesStatement === false || $viewsStatement === false) {
+            throw new \RuntimeException('Database objects could not be enumerated for backup.');
+        }
+        $tables = $tablesStatement->fetchAll(\PDO::FETCH_NUM);
+        $views = $viewsStatement->fetchAll(\PDO::FETCH_NUM);
+
+        $sql = [
+            '-- Shopio database backup generated at ' . gmdate('Y-m-d H:i:s') . ' UTC',
+            'SET NAMES utf8mb4;',
+            'SET FOREIGN_KEY_CHECKS=0;',
+            'CREATE DATABASE IF NOT EXISTS ' . $this->quoteIdentifier($databaseName) . ';',
+            'USE ' . $this->quoteIdentifier($databaseName) . ';',
+            '',
+        ];
+
+        foreach ($tables as $tableRow) {
+            $tableName = (string) ($tableRow[0] ?? '');
+            if ($tableName === '') {
+                continue;
+            }
+            $quotedTable = $this->quoteIdentifier($tableName);
+            $createTableStatement = $this->db->query('SHOW CREATE TABLE ' . $quotedTable);
+            if ($createTableStatement === false) {
+                throw new \RuntimeException('A database table definition could not be read.');
+            }
+            $createTable = $createTableStatement->fetch(\PDO::FETCH_NUM);
+            if (!isset($createTable[1])) {
+                throw new \RuntimeException('A database table definition could not be read.');
+            }
+            $sql[] = 'DROP TABLE IF EXISTS ' . $quotedTable . ';';
+            $sql[] = (string) $createTable[1] . ';';
+
+            $columnsStatement = $this->db->query('SHOW COLUMNS FROM ' . $quotedTable);
+            if ($columnsStatement === false) {
+                throw new \RuntimeException('Database table columns could not be read.');
+            }
+            $columnRows = $columnsStatement->fetchAll(\PDO::FETCH_ASSOC);
+            $columns = array_map(static fn (array $column): string => (string) $column['Field'], $columnRows);
+            $binaryColumns = [];
+            foreach ($columnRows as $column) {
+                if (preg_match('/\\b(binary|varbinary|tinyblob|blob|mediumblob|longblob|bit)\\b/i', (string) $column['Type'])) {
+                    $binaryColumns[(string) $column['Field']] = true;
+                }
+            }
+
+            $rows = $this->db->query('SELECT * FROM ' . $quotedTable);
+            if ($rows === false) {
+                throw new \RuntimeException('Database table data could not be read.');
+            }
+            $batch = [];
+            while (($row = $rows->fetch(\PDO::FETCH_ASSOC)) !== false) {
+                $values = [];
+                foreach ($columns as $column) {
+                    $value = $row[$column] ?? null;
+                    if ($value === null) {
+                        $values[] = 'NULL';
+                    } elseif (isset($binaryColumns[$column])) {
+                        $values[] = '0x' . bin2hex((string) $value);
+                    } elseif (is_int($value) || is_float($value)) {
+                        $values[] = (string) $value;
+                    } else {
+                        $quotedValue = $pdo->quote((string) $value);
+                        if ($quotedValue === false) {
+                            throw new \RuntimeException('A database value could not be serialized.');
+                        }
+                        $values[] = $quotedValue;
+                    }
+                }
+                $batch[] = '(' . implode(', ', $values) . ')';
+                if (count($batch) === 100) {
+                    $sql[] = 'INSERT INTO ' . $quotedTable . ' ('
+                        . implode(', ', array_map($this->quoteIdentifier(...), $columns))
+                        . ') VALUES ' . implode(",\n", $batch) . ';';
+                    $batch = [];
+                }
+            }
+            if ($batch !== []) {
+                $sql[] = 'INSERT INTO ' . $quotedTable . ' ('
+                    . implode(', ', array_map($this->quoteIdentifier(...), $columns))
+                    . ') VALUES ' . implode(",\n", $batch) . ';';
+            }
+            $sql[] = '';
+        }
+
+        foreach ($views as $viewRow) {
+            $viewName = (string) ($viewRow[0] ?? '');
+            if ($viewName === '') {
+                continue;
+            }
+            $createViewStatement = $this->db->query('SHOW CREATE VIEW ' . $this->quoteIdentifier($viewName));
+            if ($createViewStatement === false) {
+                throw new \RuntimeException('A database view definition could not be read.');
+            }
+            $createView = $createViewStatement->fetch(\PDO::FETCH_ASSOC);
+            $definition = (string) ($createView['Create View'] ?? '');
+            if ($definition === '') {
+                throw new \RuntimeException('A database view definition could not be serialized.');
+            }
+            $definition = $this->withoutDefiner($definition);
+            $sql[] = 'DROP VIEW IF EXISTS ' . $this->quoteIdentifier($viewName) . ';';
+            $sql[] = $definition . ';';
+            $sql[] = '';
+        }
+
+        foreach ([
+            ['kind' => 'FUNCTION', 'status' => 'SHOW FUNCTION STATUS', 'name_key' => 'Name', 'create_key' => 'Create Function'],
+            ['kind' => 'PROCEDURE', 'status' => 'SHOW PROCEDURE STATUS', 'name_key' => 'Name', 'create_key' => 'Create Procedure'],
+        ] as $routineType) {
+            $routinesStatement = $this->db->query(
+                $routineType['status'] . ' WHERE Db = ' . $pdo->quote($databaseName),
+            );
+            if ($routinesStatement === false) {
+                throw new \RuntimeException('Database routines could not be enumerated for backup.');
+            }
+            $routines = $routinesStatement->fetchAll(\PDO::FETCH_ASSOC);
+            foreach ($routines as $routine) {
+                $routineName = (string) ($routine[$routineType['name_key']] ?? '');
+                if ($routineName === '') {
+                    continue;
+                }
+                $createRoutine = $this->db->query(
+                    'SHOW CREATE ' . $routineType['kind'] . ' ' . $this->quoteIdentifier($routineName),
+                );
+                if ($createRoutine === false) {
+                    throw new \RuntimeException('A database routine definition could not be read.');
+                }
+                $createRoutineRow = $createRoutine->fetch(\PDO::FETCH_ASSOC);
+                $definition = is_array($createRoutineRow)
+                    ? ($createRoutineRow[$routineType['create_key']] ?? null)
+                    : null;
+                if (!is_string($definition) || $definition === '') {
+                    throw new \RuntimeException('A database routine definition could not be serialized.');
+                }
+                $sql[] = 'DELIMITER $$';
+                $sql[] = 'DROP ' . $routineType['kind'] . ' IF EXISTS '
+                    . $this->quoteIdentifier($routineName) . '$$';
+                $sql[] = $this->withoutDefiner($definition) . '$$';
+                $sql[] = 'DELIMITER ;';
+                $sql[] = '';
+            }
+        }
+
+        $triggers = $this->db->query('SHOW TRIGGERS FROM ' . $this->quoteIdentifier($databaseName));
+        if ($triggers === false) {
+            throw new \RuntimeException('Database triggers could not be enumerated for backup.');
+        }
+        foreach ($triggers->fetchAll(\PDO::FETCH_ASSOC) as $trigger) {
+            $triggerName = (string) ($trigger['Trigger'] ?? '');
+            if ($triggerName === '') {
+                continue;
+            }
+            $createTrigger = $this->db->query('SHOW CREATE TRIGGER ' . $this->quoteIdentifier($triggerName));
+            if ($createTrigger === false) {
+                throw new \RuntimeException('A database trigger definition could not be read.');
+            }
+            $createTriggerRow = $createTrigger->fetch(\PDO::FETCH_ASSOC);
+            $definition = is_array($createTriggerRow)
+                ? ($createTriggerRow['SQL Original Statement'] ?? null)
+                : null;
+            if (!is_string($definition) || $definition === '') {
+                throw new \RuntimeException('A database trigger definition could not be serialized.');
+            }
+            $sql[] = 'DELIMITER $$';
+            $sql[] = 'DROP TRIGGER IF EXISTS ' . $this->quoteIdentifier($triggerName) . '$$';
+            $sql[] = $this->withoutDefiner($definition) . '$$';
+            $sql[] = 'DELIMITER ;';
+            $sql[] = '';
+        }
+
+        $sql[] = 'SET FOREIGN_KEY_CHECKS=1;';
+
+        return [implode("\n", $sql) . "\n", count($tables)];
+    }
+
+    private function withoutDefiner(string $definition): string
+    {
+        return preg_replace(
+            '/\\s+DEFINER\\s*=\\s*(?:`(?:``|[^`])*`|[^@\\s]+)@(?:`(?:``|[^`])*`|[^\\s]+)/i',
+            '',
+            $definition,
+        ) ?? $definition;
+    }
+
+    private function quoteIdentifier(string $identifier): string
+    {
+        return '`' . str_replace('`', '``', $identifier) . '`';
     }
 
     public function administrators(array $filters, int $page, int $perPage): array

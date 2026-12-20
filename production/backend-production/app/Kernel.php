@@ -34,6 +34,8 @@ use Shopio\Services\Mail\Mailer;
 use Shopio\Services\Mail\NullMailer;
 use Shopio\Services\Mail\SmtpMailer;
 use Shopio\Services\RateLimiter;
+use Shopio\Services\RedisConnectionService;
+use Shopio\Services\RedisStoreInterface;
 use Shopio\Support\Container;
 use Shopio\Support\ErrorHandler;
 use Shopio\Support\Logger;
@@ -89,6 +91,7 @@ final class Kernel
         $container->instance(Container::class, $container);
         $container->instance(Logger::class, Logger::instance());
         $container->instance(Database::class, new Database());
+        $container->instance(RedisStoreInterface::class, new RedisConnectionService());
         $container->instance(Mailer::class, self::mailer());
         $container->factory(GatewayRegistry::class, static function (Container $c): GatewayRegistry {
             $registry = new GatewayRegistry();
@@ -197,6 +200,9 @@ final class Kernel
      */
     public function handle(Request $request): Response
     {
+        $requestStartedAt = hrtime(true);
+        $database = $this->container->get(Database::class);
+        $database->resetQueryMetrics();
         $requestId = $this->requestId($request);
         $request->setAttribute('request_id', $requestId);
 
@@ -204,6 +210,18 @@ final class Kernel
             $request,
             fn (Request $monitoredRequest): Response => $this->dispatch($monitoredRequest, $requestId),
         );
+
+        if (in_array($this->normalisePath($request->path()), ['/admin/monitoring', '/super-admin/monitoring'], true)) {
+            $databaseMetrics = $database->queryMetrics();
+            $response = $response->withHeader(
+                'Server-Timing',
+                sprintf(
+                    'app;dur=%.3f, db;dur=%.3f',
+                    (hrtime(true) - $requestStartedAt) / 1_000_000,
+                    $databaseMetrics['durationMs'],
+                ),
+            );
+        }
 
         return $this->finalise($request, $response);
     }
@@ -235,6 +253,8 @@ final class Kernel
                     'request_id' => $requestId,
                     'status' => $e->statusCode(),
                     'context' => $e->logContext(),
+                    'exception' => $e::class,
+                    'message' => $e->getMessage(),
                 ]);
             }
 

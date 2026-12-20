@@ -67,6 +67,7 @@ final class Presenter
             'categorySlug' => $row['category_slug'] ?? null,
             'sellerName' => $row['seller_name'] ?? null,
             'sellerSlug' => $row['seller_slug'] ?? null,
+            'sellerLogoUrl' => $row['seller_logo_url'] ?? null,
             'rating' => (float) ($row['rating'] ?? 0),
             'reviewCount' => (int) ($row['review_count'] ?? 0),
             'soldCount' => (int) ($row['sold_count'] ?? 0),
@@ -99,6 +100,7 @@ final class Presenter
             'categorySlug' => $row['category_slug'] ?? null,
             'sellerName' => $row['seller_name'] ?? null,
             'sellerSlug' => $row['seller_slug'] ?? null,
+            'sellerLogoUrl' => $row['seller_logo_url'] ?? null,
             'rating' => (float) ($row['rating'] ?? 0),
             'reviewCount' => (int) ($row['review_count'] ?? 0),
             'soldCount' => (int) ($row['sold_count'] ?? 0),
@@ -117,7 +119,6 @@ final class Presenter
     public static function followingFeedProduct(array $row): array
     {
         return self::productSummary($row) + [
-            'sellerLogoUrl' => $row['seller_logo_url'] ?? null,
             'publishedAt' => $row['published_at'] ?? null,
             'updatedAt' => $row['updated_at'] ?? null,
             'productUrl' => '/product/' . rawurlencode((string) $row['slug']),

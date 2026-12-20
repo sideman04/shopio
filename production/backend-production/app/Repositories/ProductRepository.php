@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Shopio\Repositories;
 
 use Shopio\Config\Config;
+use Shopio\Database\Database;
+use Shopio\Services\RedisCacheService;
 
 /**
  * Catalogue data access: products, variants, images and variant options.
@@ -14,6 +16,11 @@ use Shopio\Config\Config;
  */
 final class ProductRepository extends Repository
 {
+    public function __construct(Database $db, private readonly ?RedisCacheService $cache = null)
+    {
+        parent::__construct($db);
+    }
+
     /** Sort allowlist — client values never reach the SQL text directly. */
     private const SORT_MAP = [
         'newest' => 'p.created_at',
@@ -34,6 +41,7 @@ final class ProductRepository extends Repository
                 p.condition_type, p.status, p.currency, p.created_at, p.updated_at,
                 c.name AS category_name, c.slug AS category_slug,
                 s.store_name AS seller_name, s.store_slug AS seller_slug,
+                s.logo_url AS seller_logo_url,
                 COALESCE(r.average_rating, 0.00) AS rating,
                 COALESCE(r.review_count, 0) AS review_count,
                 (SELECT MIN(v.price) FROM product_variants v
@@ -260,7 +268,6 @@ final class ProductRepository extends Repository
         );
 
         $sql = 'SELECT ' . $this->publicSelect() . ',
-                    s.logo_url AS seller_logo_url,
                     p.approved_at AS published_at,
                     ' . $sortColumn . ' AS feed_sort_at,
                     (SELECT v.compare_at_price FROM product_variants v
@@ -400,6 +407,8 @@ final class ProductRepository extends Repository
             ],
         );
 
+        $this->invalidateDiscoveryCache();
+
         return $this->db->lastInsertId();
     }
 
@@ -436,6 +445,7 @@ final class ProductRepository extends Repository
     public function updateSlug(int $id, string $slug): void
     {
         $this->db->execute('UPDATE products SET slug = :slug WHERE id = :id', ['slug' => $slug, 'id' => $id]);
+        $this->invalidateDiscoveryCache();
     }
 
     public function setStatus(int $id, string $status, ?string $rejectionReason = null): void
@@ -480,7 +490,18 @@ final class ProductRepository extends Repository
 
     private function invalidateDiscoveryCache(): void
     {
-        $this->db->execute('DELETE FROM recommendation_cache');
+        $this->db->afterCommit(
+            function (): void {
+                $this->db->execute('DELETE FROM recommendation_cache');
+            },
+            'database:recommendation-cache',
+        );
+        if ($this->cache !== null) {
+            $this->db->afterCommit(function (): void {
+                $this->cache?->clearNamespace('catalog');
+                $this->cache?->clearNamespace('homepage');
+            }, 'cache:public-catalog');
+        }
     }
 
     /**
@@ -658,6 +679,7 @@ final class ProductRepository extends Repository
                 'is_primary' => $isPrimary ? 1 : 0,
             ],
         );
+        $this->invalidateDiscoveryCache();
 
         return $this->db->lastInsertId();
     }
@@ -665,6 +687,7 @@ final class ProductRepository extends Repository
     public function clearPrimaryImages(int $productId): void
     {
         $this->db->execute('UPDATE product_images SET is_primary = 0 WHERE product_id = :product_id', ['product_id' => $productId]);
+        $this->invalidateDiscoveryCache();
     }
 
     public function setPrimaryImage(int $productId, int $imageId): bool
@@ -673,6 +696,7 @@ final class ProductRepository extends Repository
             'UPDATE product_images SET is_primary = 1 WHERE id = :id AND product_id = :product_id',
             ['id' => $imageId, 'product_id' => $productId],
         );
+        $this->invalidateDiscoveryCache();
 
         return $this->db->affectedRows($statement) > 0;
     }
@@ -683,6 +707,7 @@ final class ProductRepository extends Repository
             'DELETE FROM product_images WHERE id = :id AND product_id = :product_id',
             ['id' => $imageId, 'product_id' => $productId],
         );
+        $this->invalidateDiscoveryCache();
 
         return $this->db->affectedRows($statement) > 0;
     }
@@ -699,6 +724,7 @@ final class ProductRepository extends Repository
                 'product_id' => $productId,
             ],
         );
+        $this->invalidateDiscoveryCache();
     }
 
     public function countImages(int $productId): int
@@ -836,6 +862,7 @@ final class ProductRepository extends Repository
                 'is_active' => array_key_exists('is_active', $data) ? (!empty($data['is_active']) ? 1 : 0) : 1,
             ],
         );
+        $this->invalidateDiscoveryCache();
 
         return $this->db->lastInsertId();
     }
@@ -871,11 +898,13 @@ final class ProductRepository extends Repository
         }
 
         $this->db->execute('UPDATE product_variants SET ' . implode(', ', $sets) . ' WHERE id = :id', $params);
+        $this->invalidateDiscoveryCache();
     }
 
     public function deleteVariant(int $variantId): void
     {
         $this->db->execute('DELETE FROM product_variants WHERE id = :id', ['id' => $variantId]);
+        $this->invalidateDiscoveryCache();
     }
 
     public function countVariants(int $productId): int
@@ -947,11 +976,13 @@ final class ProductRepository extends Repository
     public function deleteOptionType(int $optionTypeId): void
     {
         $this->db->execute('DELETE FROM product_option_types WHERE id = :id', ['id' => $optionTypeId]);
+        $this->invalidateDiscoveryCache();
     }
 
     public function deleteOptionValue(int $optionValueId): void
     {
         $this->db->execute('DELETE FROM product_option_values WHERE id = :id', ['id' => $optionValueId]);
+        $this->invalidateDiscoveryCache();
     }
 
     /**
@@ -993,6 +1024,7 @@ final class ProductRepository extends Repository
             'INSERT INTO product_option_types (product_id, name) VALUES (:product_id, :name)',
             ['product_id' => $productId, 'name' => $name],
         );
+        $this->invalidateDiscoveryCache();
 
         return $this->db->lastInsertId();
     }
@@ -1013,6 +1045,7 @@ final class ProductRepository extends Repository
             'INSERT INTO product_option_values (option_type_id, value) VALUES (:type, :value)',
             ['type' => $optionTypeId, 'value' => $value],
         );
+        $this->invalidateDiscoveryCache();
 
         return $this->db->lastInsertId();
     }
@@ -1024,11 +1057,13 @@ final class ProductRepository extends Repository
              ON DUPLICATE KEY UPDATE variant_id = variant_id',
             ['variant_id' => $variantId, 'value_id' => $optionValueId],
         );
+        $this->invalidateDiscoveryCache();
     }
 
     public function clearVariantOptions(int $variantId): void
     {
         $this->db->execute('DELETE FROM variant_option_values WHERE variant_id = :id', ['id' => $variantId]);
+        $this->invalidateDiscoveryCache();
     }
 
     /**

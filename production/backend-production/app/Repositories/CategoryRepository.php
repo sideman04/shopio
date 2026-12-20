@@ -5,12 +5,19 @@ declare(strict_types=1);
 namespace Shopio\Repositories;
 
 use Shopio\Config\Config;
+use Shopio\Database\Database;
+use Shopio\Services\RedisCacheService;
 
 /**
  * Product categories (self-referencing tree).
  */
 final class CategoryRepository extends Repository
 {
+    public function __construct(Database $db, private readonly ?RedisCacheService $cache = null)
+    {
+        parent::__construct($db);
+    }
+
     /**
      * @return list<array<string,mixed>>
      */
@@ -112,6 +119,7 @@ final class CategoryRepository extends Repository
                 'status' => $data['status'] ?? 'active',
             ],
         );
+        $this->invalidatePublicCatalog();
 
         return $this->db->lastInsertId();
     }
@@ -138,11 +146,25 @@ final class CategoryRepository extends Repository
         }
 
         $this->db->execute('UPDATE categories SET ' . implode(', ', $sets) . ' WHERE id = :id', $params);
+        $this->invalidatePublicCatalog();
     }
 
     public function delete(int $id): void
     {
         $this->db->execute('DELETE FROM categories WHERE id = :id', ['id' => $id]);
+        $this->invalidatePublicCatalog();
+    }
+
+    private function invalidatePublicCatalog(): void
+    {
+        if ($this->cache === null) {
+            return;
+        }
+
+        $this->db->afterCommit(function (): void {
+            $this->cache?->clearNamespace('catalog');
+            $this->cache?->clearNamespace('homepage');
+        }, 'cache:public-catalog');
     }
 
     public function hasChildren(int $id): bool

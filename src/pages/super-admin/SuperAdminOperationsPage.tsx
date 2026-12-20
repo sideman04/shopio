@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useLocation } from 'react-router-dom'
-import { Database, RefreshCw, ShieldCheck } from 'lucide-react'
+import { Database, Download, RefreshCw, ShieldCheck } from 'lucide-react'
 import {
   Badge,
   Button,
@@ -23,6 +23,7 @@ import {
   TR,
 } from '@/components/ui'
 import { errorMessage } from '@/services/apiClient'
+import { downloadDocument } from '@/services/documentService'
 import { toast } from '@/context/uiStore'
 import SuperAdminSecurityCenter from './SuperAdminSecurityCenter'
 import {
@@ -66,6 +67,7 @@ export default function SuperAdminOperationsPage() {
   const [roleEditor, setRoleEditor] = useState<SuperAdminAdministrator | null>(null)
   const [roleSelection, setRoleSelection] = useState<string[]>([])
   const [savingRoles, setSavingRoles] = useState(false)
+  const [creatingBackup, setCreatingBackup] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
 
@@ -105,6 +107,19 @@ export default function SuperAdminOperationsPage() {
     }
   }
 
+  async function downloadDatabaseBackup() {
+    setCreatingBackup(true)
+    try {
+      await downloadDocument('/super-admin/database/backup', 'shopio-database-backup.sql')
+      toast.success('Backup downloaded', 'The database backup was generated and downloaded.')
+      await load()
+    } catch (cause) {
+      toast.error('Backup failed', errorMessage(cause))
+    } finally {
+      setCreatingBackup(false)
+    }
+  }
+
   useEffect(() => {
     void load()
   }, [section, page, search, category, severity])
@@ -124,7 +139,18 @@ export default function SuperAdminOperationsPage() {
       <PageHeader
         title={title}
         description="Protected operational telemetry and security response controls; privileged actions are authorized and audited by the backend."
-        actions={<Button variant="outline" onClick={() => void load()} loading={loading}><RefreshCw className="h-4 w-4" />Refresh</Button>}
+        actions={(
+          <div className="flex flex-wrap gap-2">
+            {section === 'database' && (
+              <Button onClick={() => void downloadDatabaseBackup()} loading={creatingBackup}>
+                <Download className="h-4 w-4" />Download backup
+              </Button>
+            )}
+            <Button variant="outline" onClick={() => void load()} loading={loading}>
+              <RefreshCw className="h-4 w-4" />Refresh
+            </Button>
+          </div>
+        )}
       />
       {error && <div role="alert" className="rounded-card border border-danger-200 bg-danger-50 p-4 text-sm text-danger-800">{error}</div>}
 

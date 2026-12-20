@@ -160,6 +160,19 @@ final class SuperAdminController extends Controller
         return $this->success($this->superAdmin->database(), 'Database monitoring retrieved successfully', 200, [], $request);
     }
 
+    public function databaseBackup(Request $request): Response
+    {
+        $backup = $this->superAdmin->createDatabaseBackup($this->auth($request), $request);
+
+        return $this->file(
+            $backup['content'],
+            'application/sql; charset=utf-8',
+            $backup['filename'],
+            false,
+            ['Cache-Control' => 'private, no-store', 'Pragma' => 'no-cache'],
+        );
+    }
+
     public function audit(Request $request): Response
     {
         $result = $this->superAdmin->audit(

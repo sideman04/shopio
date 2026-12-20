@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Shopio\Repositories;
 
+use Shopio\Database\Database;
+use Shopio\Services\RedisCacheService;
+
 /**
  * Product reviews, seller replies and review reports.
  *
@@ -13,6 +16,11 @@ namespace Shopio\Repositories;
  */
 final class ReviewRepository extends Repository
 {
+    public function __construct(Database $db, private readonly ?RedisCacheService $cache = null)
+    {
+        parent::__construct($db);
+    }
+
     public function create(
         int $productId,
         int $userId,
@@ -35,6 +43,7 @@ final class ReviewRepository extends Repository
                 'status' => $status,
             ],
         );
+        $this->invalidatePublicCatalog();
 
         return $this->db->lastInsertId();
     }
@@ -262,6 +271,7 @@ final class ReviewRepository extends Repository
                 'user_id' => $userId,
             ],
         );
+        $this->invalidatePublicCatalog();
 
         return $this->db->affectedRows($statement) > 0;
     }
@@ -272,6 +282,7 @@ final class ReviewRepository extends Repository
             'DELETE FROM product_reviews WHERE id = :id AND user_id = :user_id',
             ['id' => $id, 'user_id' => $userId],
         );
+        $this->invalidatePublicCatalog();
 
         return $this->db->affectedRows($statement) > 0;
     }
@@ -284,6 +295,7 @@ final class ReviewRepository extends Repository
              WHERE id = :id',
             ['status' => $status, 'moderated_by' => $moderatedBy, 'id' => $id],
         );
+        $this->invalidatePublicCatalog();
 
         return $this->db->affectedRows($statement) > 0;
     }
@@ -294,6 +306,7 @@ final class ReviewRepository extends Repository
             'UPDATE product_reviews SET seller_reply = :reply, seller_replied_at = UTC_TIMESTAMP() WHERE id = :id',
             ['reply' => $reply, 'id' => $reviewId],
         );
+        $this->invalidatePublicCatalog();
 
         return $this->db->affectedRows($statement) > 0;
     }
@@ -304,8 +317,21 @@ final class ReviewRepository extends Repository
             'UPDATE product_reviews SET admin_reply = :reply, admin_replied_at = UTC_TIMESTAMP() WHERE id = :id',
             ['reply' => $reply, 'id' => $reviewId],
         );
+        $this->invalidatePublicCatalog();
 
         return $this->db->affectedRows($statement) > 0;
+    }
+
+    private function invalidatePublicCatalog(): void
+    {
+        if ($this->cache === null) {
+            return;
+        }
+
+        $this->db->afterCommit(function (): void {
+            $this->cache?->clearNamespace('catalog');
+            $this->cache?->clearNamespace('homepage');
+        }, 'cache:public-catalog');
     }
 
     public function countByStatus(string $status): int

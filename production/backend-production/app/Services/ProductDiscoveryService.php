@@ -15,6 +15,7 @@ final class ProductDiscoveryService
     public function __construct(
         private readonly ProductRepository $products,
         private readonly Database $db,
+        private readonly RedisCacheService $cache,
     ) {
     }
 
@@ -95,42 +96,61 @@ final class ProductDiscoveryService
     /** @return array{items:list<array<string,mixed>>,total:int,page:int,per_page:int} */
     public function trending(int $page, int $perPage): array
     {
-        $catalog = $this->products->publicSearch(['sort' => 'popularity'], 1, min(200, $perPage * 10));
-        $behavior = $this->behaviorCounts(14);
-        $sales = $this->salesCounts(14);
-        $scored = [];
+        return $this->cache->remember(
+            'homepage',
+            'trending:' . $page . ':' . $perPage,
+            45,
+            function () use ($page, $perPage): array {
+                $catalog = $this->products->publicSearch(['sort' => 'popularity'], 1, min(200, $perPage * 10));
+                $behavior = $this->behaviorCounts(14);
+                $sales = $this->salesCounts(14);
+                $scored = [];
 
-        foreach ($catalog['rows'] as $row) {
-            $id = (int) $row['id'];
-            $stock = (int) ($row['available_stock'] ?? 0);
-            if ($stock <= 0) continue;
-            $score = ($behavior[$id] ?? 0) * 0.6 + ($sales[$id] ?? 0) * 2.0 + (float) ($row['review_count'] ?? 0) * 0.1;
-            $scored[] = ['row' => $row, 'score' => $score, 'category_id' => (int) ($row['category_id'] ?? 0)];
-        }
+                foreach ($catalog['rows'] as $row) {
+                    $id = (int) $row['id'];
+                    $stock = (int) ($row['available_stock'] ?? 0);
+                    if ($stock <= 0) {
+                        continue;
+                    }
+                    $score = ($behavior[$id] ?? 0) * 0.6
+                        + ($sales[$id] ?? 0) * 2.0
+                        + (float) ($row['review_count'] ?? 0) * 0.1;
+                    $scored[] = ['row' => $row, 'score' => $score, 'category_id' => (int) ($row['category_id'] ?? 0)];
+                }
 
-        usort($scored, static fn(array $a, array $b): int => $b['score'] <=> $a['score']);
-        $scored = $this->diversify($scored, count($scored));
-        $offset = ($page - 1) * $perPage;
-        $pageRows = array_slice($scored, $offset, $perPage);
+                usort($scored, static fn (array $a, array $b): int => $b['score'] <=> $a['score']);
+                $scored = $this->diversify($scored, count($scored));
+                $offset = ($page - 1) * $perPage;
+                $pageRows = array_slice($scored, $offset, $perPage);
 
-        return [
-            'items' => array_map(static fn(array $item): array => Presenter::productSummary($item['row']), $pageRows),
-            'total' => count($scored),
-            'page' => $page,
-            'per_page' => $perPage,
-        ];
+                return [
+                    'items' => array_map(static fn (array $item): array => Presenter::productSummary($item['row']), $pageRows),
+                    'total' => count($scored),
+                    'page' => $page,
+                    'per_page' => $perPage,
+                ];
+            },
+        );
     }
 
     /** @return array{items:list<array<string,mixed>>,total:int,page:int,per_page:int} */
     public function newArrivals(int $page, int $perPage): array
     {
-        $result = $this->products->publicSearch(['sort' => 'newest', 'in_stock' => '1'], $page, $perPage);
-        return [
-            'items' => array_map([Presenter::class, 'productSummary'], $result['rows']),
-            'total' => $result['total'],
-            'page' => $page,
-            'per_page' => $perPage,
-        ];
+        return $this->cache->remember(
+            'homepage',
+            'new-arrivals:' . $page . ':' . $perPage,
+            45,
+            function () use ($page, $perPage): array {
+                $result = $this->products->publicSearch(['sort' => 'newest', 'in_stock' => '1'], $page, $perPage);
+
+                return [
+                    'items' => array_map([Presenter::class, 'productSummary'], $result['rows']),
+                    'total' => $result['total'],
+                    'page' => $page,
+                    'per_page' => $perPage,
+                ];
+            },
+        );
     }
 
     /** @return array{items:list<array<string,mixed>>,total:int,page:int,per_page:int} */

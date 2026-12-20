@@ -4,12 +4,20 @@ declare(strict_types=1);
 
 namespace Shopio\Repositories;
 
+use Shopio\Database\Database;
+use Shopio\Services\RedisCacheService;
+
 /**
  * Seller store profiles. Public reads return only store-facing columns; owner
  * identity columns are exposed solely to administrators.
  */
 final class SellerRepository extends Repository
 {
+    public function __construct(Database $db, private readonly ?RedisCacheService $cache = null)
+    {
+        parent::__construct($db);
+    }
+
     private const PUBLIC_COLUMNS = 's.id, s.user_id, s.store_name, s.store_slug, s.store_description,
                                     s.logo_url, s.banner_url, s.business_category, s.contact_phone,
                                     s.region_id, s.city_id, s.address, s.verification_status,
@@ -200,6 +208,7 @@ final class SellerRepository extends Repository
         }
 
         $this->db->execute('UPDATE seller_profiles SET ' . implode(', ', $sets) . ' WHERE id = :id', $params);
+        $this->invalidatePublicStorefronts();
     }
 
     /**
@@ -225,6 +234,7 @@ final class SellerRepository extends Repository
              WHERE id = :id AND verification_status IN ('not_submitted', 'rejected')",
             ['id' => $sellerId],
         );
+        $this->invalidatePublicStorefronts();
     }
 
     public function markAutoApproved(int $sellerId): void
@@ -236,6 +246,7 @@ final class SellerRepository extends Repository
              WHERE id = :id",
             ['id' => $sellerId],
         );
+        $this->invalidatePublicStorefronts();
     }
 
     public function updateVerification(int $sellerId, string $status, ?string $notes, int $verifiedBy): void
@@ -247,6 +258,7 @@ final class SellerRepository extends Repository
              WHERE id = :id',
             ['status' => $status, 'notes' => $notes, 'verified_by' => $verifiedBy, 'id' => $sellerId],
         );
+        $this->invalidatePublicStorefronts();
     }
 
     public function setStatus(int $sellerId, string $status): void
@@ -255,6 +267,7 @@ final class SellerRepository extends Repository
             'UPDATE seller_profiles SET status = :status WHERE id = :id',
             ['status' => $status, 'id' => $sellerId],
         );
+        $this->invalidatePublicStorefronts();
     }
 
     public function close(int $sellerId): void
@@ -263,6 +276,19 @@ final class SellerRepository extends Repository
             "UPDATE seller_profiles SET status = 'closed' WHERE id = :id",
             ['id' => $sellerId],
         );
+        $this->invalidatePublicStorefronts();
+    }
+
+    private function invalidatePublicStorefronts(): void
+    {
+        if ($this->cache === null) {
+            return;
+        }
+
+        $this->db->afterCommit(function (): void {
+            $this->cache?->clearNamespace('catalog');
+            $this->cache?->clearNamespace('homepage');
+        }, 'cache:public-catalog');
     }
 
     public function setCommissionRate(int $sellerId, string $rate): void

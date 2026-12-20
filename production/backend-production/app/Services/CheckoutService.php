@@ -308,6 +308,8 @@ final class CheckoutService
                 \Shopio\Support\Logger::instance()->error('Order confirmation email failed', [
                     'order_id' => $orderId,
                     'order_number' => (string) $order['order_number'],
+                    'exception' => $e::class,
+                    'message' => $e->getMessage(),
                 ]);
             }
         }
