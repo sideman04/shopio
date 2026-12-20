@@ -29,6 +29,7 @@ final class CatalogService
         private readonly SellerRepository $sellers,
         private readonly BannerRepository $banners,
         private readonly ReviewRepository $reviews,
+        private readonly RedisCacheService $cache,
     ) {
     }
 
@@ -40,7 +41,9 @@ final class CatalogService
         $page = max(1, (int) $request->query('page', 1));
         $perPage = min(self::MAX_PER_PAGE, max(1, (int) $request->query('per_page', 20)));
 
-        $filters = [
+        $cacheKey = 'products:' . hash('sha256', serialize([
+            'page' => $page,
+            'per_page' => $perPage,
             'q' => $request->query('q'),
             'brand' => $request->query('brand'),
             'sort' => $request->query('sort'),
@@ -48,38 +51,53 @@ final class CatalogService
             'max_price' => $request->query('max_price'),
             'rating_min' => $request->query('rating_min'),
             'in_stock' => $request->query('in_stock'),
-        ];
+            'condition' => $request->query('condition'),
+            'category' => $request->query('category'),
+            'seller' => $request->query('seller'),
+        ]));
 
-        if ($request->query('condition') !== null) {
-            $filters['condition'] = is_array($request->query('condition'))
-                ? $request->query('condition')
-                : explode(',', (string) $request->query('condition'));
-        }
+        return $this->cache->remember('catalog', $cacheKey, 30, function () use ($request, $page, $perPage): array {
+            $filters = [
+                'q' => $request->query('q'),
+                'brand' => $request->query('brand'),
+                'sort' => $request->query('sort'),
+                'min_price' => $request->query('min_price'),
+                'max_price' => $request->query('max_price'),
+                'rating_min' => $request->query('rating_min'),
+                'in_stock' => $request->query('in_stock'),
+            ];
 
-        $categorySlug = $request->query('category');
-        if (is_string($categorySlug) && $categorySlug !== '') {
-            $category = $this->categories->findActiveBySlug($categorySlug);
-            if ($category !== null) {
-                $filters['category_id'] = (int) $category['id'];
+            if ($request->query('condition') !== null) {
+                $filters['condition'] = is_array($request->query('condition'))
+                    ? $request->query('condition')
+                    : explode(',', (string) $request->query('condition'));
             }
-        }
 
-        $sellerSlug = $request->query('seller');
-        if (is_string($sellerSlug) && $sellerSlug !== '') {
-            $seller = $this->sellers->findBySlug($sellerSlug);
-            if ($seller !== null) {
-                $filters['seller_id'] = (int) $seller['id'];
+            $categorySlug = $request->query('category');
+            if (is_string($categorySlug) && $categorySlug !== '') {
+                $category = $this->categories->findActiveBySlug($categorySlug);
+                if ($category !== null) {
+                    $filters['category_id'] = (int) $category['id'];
+                }
             }
-        }
 
-        $result = $this->products->publicSearch($filters, $page, $perPage);
+            $sellerSlug = $request->query('seller');
+            if (is_string($sellerSlug) && $sellerSlug !== '') {
+                $seller = $this->sellers->findBySlug($sellerSlug);
+                if ($seller !== null) {
+                    $filters['seller_id'] = (int) $seller['id'];
+                }
+            }
 
-        return [
-            'items' => array_map([Presenter::class, 'productSummary'], $result['rows']),
-            'total' => $result['total'],
-            'page' => $page,
-            'per_page' => $perPage,
-        ];
+            $result = $this->products->publicSearch($filters, $page, $perPage);
+
+            return [
+                'items' => array_map([Presenter::class, 'productSummary'], $result['rows']),
+                'total' => $result['total'],
+                'page' => $page,
+                'per_page' => $perPage,
+            ];
+        });
     }
 
     /**
@@ -87,12 +105,14 @@ final class CatalogService
      */
     public function product(string $slug): array
     {
-        $row = $this->products->findPublicBySlug($slug);
-        if ($row === null) {
-            throw new NotFoundException('The requested product does not exist.');
-        }
+        return $this->cache->remember('catalog', 'product:' . $slug, 30, function () use ($slug): array {
+            $row = $this->products->findPublicBySlug($slug);
+            if ($row === null) {
+                throw new NotFoundException('The requested product does not exist.');
+            }
 
-        return $this->hydrateProduct($row);
+            return $this->hydrateProduct($row);
+        });
     }
 
     /**
@@ -120,7 +140,12 @@ final class CatalogService
      */
     public function categories(): array
     {
-        return array_map([Presenter::class, 'category'], $this->categories->publicList());
+        return $this->cache->remember(
+            'catalog',
+            'categories',
+            300,
+            fn (): array => array_map([Presenter::class, 'category'], $this->categories->publicList()),
+        );
     }
 
     /**
@@ -165,12 +190,14 @@ final class CatalogService
      */
     public function category(string $slug): array
     {
-        $category = $this->categories->findActiveBySlug($slug);
-        if ($category === null) {
-            throw new NotFoundException('The requested category does not exist.');
-        }
+        return $this->cache->remember('catalog', 'category:' . $slug, 300, function () use ($slug): array {
+            $category = $this->categories->findActiveBySlug($slug);
+            if ($category === null) {
+                throw new NotFoundException('The requested category does not exist.');
+            }
 
-        return Presenter::category($category);
+            return Presenter::category($category);
+        });
     }
 
     /**
@@ -178,7 +205,12 @@ final class CatalogService
      */
     public function banners(?string $placement): array
     {
-        return array_map([Presenter::class, 'banner'], $this->banners->publicList($placement));
+        return $this->cache->remember(
+            'catalog',
+            'banners:' . ($placement ?? 'all'),
+            60,
+            fn (): array => array_map([Presenter::class, 'banner'], $this->banners->publicList($placement)),
+        );
     }
 
     /**
@@ -187,12 +219,18 @@ final class CatalogService
     public function seller(string $slug, ?AuthenticatedUser $viewer = null): array
     {
         $ownerSellerId = $viewer?->isSeller() ? $viewer->sellerId : null;
-        $seller = $this->sellers->findStorefrontBySlug($slug, $ownerSellerId);
-        if ($seller === null) {
-            throw new NotFoundException('The requested store does not exist.');
-        }
+        $load = function () use ($slug, $ownerSellerId): array {
+            $seller = $this->sellers->findStorefrontBySlug($slug, $ownerSellerId);
+            if ($seller === null) {
+                throw new NotFoundException('The requested store does not exist.');
+            }
 
-        return Presenter::seller($seller);
+            return Presenter::seller($seller);
+        };
+
+        return $ownerSellerId === null
+            ? $this->cache->remember('catalog', 'store:' . $slug, 120, $load)
+            : $load();
     }
 
     /**

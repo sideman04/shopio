@@ -58,9 +58,21 @@ export async function fetchOverview(): Promise<AdminOverview> {
 export interface MonitoringCheck {
   key: string
   label: string
-  status: 'healthy' | 'error'
+  status: 'healthy' | 'error' | 'disabled'
   detail: string
-  responseTimeMs?: number
+  responseTimeMs?: number | null
+}
+
+export interface RedisCacheMonitoring {
+  enabled: boolean
+  available: boolean
+  status: 'healthy' | 'disabled' | 'unavailable'
+  hits: number
+  misses: number
+  hitRatioPercent: number
+  memoryUsageBytes: number | null
+  operationFailures: number
+  responseTimeMs: number | null
 }
 
 export interface MonitoringFailure {
@@ -70,6 +82,30 @@ export interface MonitoringFailure {
   exception: string | null
   source: string | null
   requestId: string | null
+}
+
+export interface PerformanceAggregate {
+  requests: number
+  errors: number
+  errorRatePercent: number
+  slowRequests: number
+  latencySamples: number
+  latencyCoveragePercent: number
+  averageServerProcessingTimeMs: number | null
+  p50ServerProcessingTimeMs: number | null
+  p95ServerProcessingTimeMs: number | null
+  p99ServerProcessingTimeMs: number | null
+  maxServerProcessingTimeMs: number | null
+  averageDatabaseQueryTimeMs: number | null
+  maxDatabaseQueryTimeMs: number | null
+}
+
+export interface MonitoringPerformance {
+  windowHours: number
+  generatedAt: string
+  totals: PerformanceAggregate
+  hourly: Array<PerformanceAggregate & { bucketStartedAt: string }>
+  endpoints: Array<PerformanceAggregate & { method: string; endpoint: string }>
 }
 
 export interface MonitoringSnapshot {
@@ -88,15 +124,39 @@ export interface MonitoringSnapshot {
     failuresLastHour: number
     recentFailures: MonitoringFailure[]
   }
+  performance: MonitoringPerformance
+  redis: RedisCacheMonitoring
   responseTimeMs: number
+  serverProcessingTimeMs: number | null
+  databaseQueryTimeMs: number | null
+  networkOverheadMs: number | null
+}
+
+function serverTimingValue(serverTiming: string | undefined, metric: string): number | null {
+  const entry = serverTiming?.split(',').find((part) => part.trim().startsWith(`${metric};`))
+  const duration = entry?.match(/(?:^|;)\s*dur=([\d.]+)/)?.[1]
+  if (!duration) return null
+  const value = Number(duration)
+  return Number.isFinite(value) ? Math.round(value * 10) / 10 : null
 }
 
 export async function fetchMonitoring(): Promise<MonitoringSnapshot> {
   const startedAt = performance.now()
-  const response = await api.get<Omit<MonitoringSnapshot, 'responseTimeMs'>>('/admin/monitoring')
+  const response = await api.get<Omit<
+    MonitoringSnapshot,
+    'responseTimeMs' | 'serverProcessingTimeMs' | 'databaseQueryTimeMs' | 'networkOverheadMs'
+  >>('/admin/monitoring')
+  const responseTimeMs = Math.round((performance.now() - startedAt) * 10) / 10
+  const serverProcessingTimeMs = serverTimingValue(response.serverTiming, 'app')
+  const databaseQueryTimeMs = serverTimingValue(response.serverTiming, 'db')
   return {
     ...response.data,
-    responseTimeMs: Math.round((performance.now() - startedAt) * 10) / 10,
+    responseTimeMs,
+    serverProcessingTimeMs,
+    databaseQueryTimeMs,
+    networkOverheadMs: serverProcessingTimeMs === null
+      ? null
+      : Math.round((responseTimeMs - serverProcessingTimeMs) * 10) / 10,
   }
 }
 

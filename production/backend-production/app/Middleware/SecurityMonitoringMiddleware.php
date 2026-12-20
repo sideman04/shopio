@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Shopio\Middleware;
 
 use Shopio\Config\Config;
+use Shopio\Database\Database;
 use Shopio\Http\Request;
 use Shopio\Http\Response;
 use Shopio\Services\SecurityMonitoringService;
@@ -19,6 +20,7 @@ final class SecurityMonitoringMiddleware
     public function __construct(
         private readonly SecurityMonitoringService $monitoring,
         private readonly SecurityThreatDetector $detector,
+        private readonly Database $database,
     ) {
     }
 
@@ -28,6 +30,8 @@ final class SecurityMonitoringMiddleware
             return $next($request);
         }
 
+        $this->database->resetQueryMetrics();
+        $requestStartedAt = hrtime(true);
         $ip = $request->clientIp();
         if (filter_var($ip, FILTER_VALIDATE_IP) === false) {
             $ip = null;
@@ -47,16 +51,33 @@ final class SecurityMonitoringMiddleware
                 403,
                 is_string($request->attribute('request_id')) ? $request->attribute('request_id') : null,
             )->withHeader('X-Request-Id', (string) $request->attribute('request_id', ''));
-            $this->recordSafely($request, $response, [], $ipRule);
+            $databaseMetrics = $this->database->queryMetrics();
+            $this->recordSafely(
+                $request,
+                $response,
+                [],
+                $ipRule,
+                round((hrtime(true) - $requestStartedAt) / 1_000_000, 3),
+                $databaseMetrics['durationMs'],
+            );
 
             return $response;
         }
 
         $response = $next($request);
         try {
-            if ($this->monitoring->monitoringEnabled()) {
+            $monitoringEnabled = $this->monitoring->monitoringEnabled();
+            if ($monitoringEnabled) {
                 $signals = $this->detector->detect($request);
-                $this->monitoring->recordRequest($request, $response, $signals, $ipRule);
+                $databaseMetrics = $this->database->queryMetrics();
+                $this->monitoring->recordRequest(
+                    $request,
+                    $response,
+                    $signals,
+                    $ipRule,
+                    round((hrtime(true) - $requestStartedAt) / 1_000_000, 3),
+                    $databaseMetrics['durationMs'],
+                );
             }
         } catch (Throwable $exception) {
             $this->logUnavailable($exception);
@@ -65,10 +86,17 @@ final class SecurityMonitoringMiddleware
         return $response;
     }
 
-    private function recordSafely(Request $request, Response $response, array $signals, ?array $rule): void
+    private function recordSafely(
+        Request $request,
+        Response $response,
+        array $signals,
+        ?array $rule,
+        float $responseTimeMs,
+        float $databaseTimeMs,
+    ): void
     {
         try {
-            $this->monitoring->recordRequest($request, $response, $signals, $rule);
+            $this->monitoring->recordRequest($request, $response, $signals, $rule, $responseTimeMs, $databaseTimeMs);
         } catch (Throwable $exception) {
             $this->logUnavailable($exception);
         }

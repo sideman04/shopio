@@ -4,11 +4,19 @@ declare(strict_types=1);
 
 namespace Shopio\Repositories;
 
+use Shopio\Database\Database;
+use Shopio\Services\RedisCacheService;
+
 /**
  * Promotional banners.
  */
 final class BannerRepository extends Repository
 {
+    public function __construct(Database $db, private readonly ?RedisCacheService $cache = null)
+    {
+        parent::__construct($db);
+    }
+
     /**
      * Banners eligible for public display: active and inside their date window.
      *
@@ -102,6 +110,7 @@ final class BannerRepository extends Repository
                 'created_by' => $data['created_by'] ?? null,
             ],
         );
+        $this->invalidatePublicBanners();
 
         return $this->db->lastInsertId();
     }
@@ -132,13 +141,31 @@ final class BannerRepository extends Repository
         }
 
         $this->db->execute('UPDATE promotional_banners SET ' . implode(', ', $sets) . ' WHERE id = :id', $params);
+        $this->invalidatePublicBanners();
     }
 
     public function delete(int $id): bool
     {
-        return $this->db->affectedRows($this->db->execute(
+        $deleted = $this->db->affectedRows($this->db->execute(
             'DELETE FROM promotional_banners WHERE id = :id',
             ['id' => $id],
         )) > 0;
+        if ($deleted) {
+            $this->invalidatePublicBanners();
+        }
+
+        return $deleted;
+    }
+
+    private function invalidatePublicBanners(): void
+    {
+        if ($this->cache === null) {
+            return;
+        }
+
+        $this->db->afterCommit(function (): void {
+            $this->cache?->clearNamespace('catalog');
+            $this->cache?->clearNamespace('homepage');
+        }, 'cache:public-catalog');
     }
 }

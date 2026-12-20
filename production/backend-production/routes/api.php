@@ -333,6 +333,7 @@ return static function (Router $r): void {
     $r->get('/super-admin/security/settings', [SuperAdminController::class, 'securitySettings'], ['mw.auth', 'mw.role.super_admin']);
     $r->put('/super-admin/security/settings', [SuperAdminController::class, 'updateSecuritySettings'], $superAdmin);
     $r->get('/super-admin/database', [SuperAdminController::class, 'database'], ['mw.auth', 'mw.role.super_admin']);
+    $r->get('/super-admin/database/backup', [SuperAdminController::class, 'databaseBackup'], ['mw.auth', 'mw.role.super_admin']);
     $r->get('/super-admin/administrators', [SuperAdminController::class, 'administrators'], ['mw.auth', 'mw.role.super_admin']);
     $r->put('/super-admin/administrators/{id}/roles', [SuperAdminController::class, 'updateAdministratorRoles'], $superAdmin);
     $r->get('/super-admin/monitoring', [MonitoringController::class, 'show'], ['mw.auth', 'mw.role.super_admin']);

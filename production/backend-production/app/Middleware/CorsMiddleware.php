@@ -19,7 +19,7 @@ final class CorsMiddleware
 {
     private const ALLOWED_METHODS = 'GET, POST, PUT, PATCH, DELETE, OPTIONS';
     private const ALLOWED_HEADERS = 'Authorization, Content-Type, X-CSRF-Token, X-XSRF-Token, X-Requested-With, Idempotency-Key, Accept, Origin';
-    private const EXPOSED_HEADERS = 'X-Request-Id, Retry-After, X-RateLimit-Limit, X-RateLimit-Remaining';
+    private const EXPOSED_HEADERS = 'X-Request-Id, Retry-After, X-RateLimit-Limit, X-RateLimit-Remaining, Server-Timing';
     private const MAX_AGE = '600';
 
     public function apply(Request $request, Response $response): Response

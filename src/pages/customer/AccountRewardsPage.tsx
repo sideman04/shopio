@@ -83,26 +83,47 @@ export default function AccountRewardsPage() {
             <StatCard label="Redeemed points" value={number(wallet.redeemedPoints)} icon={<Gift className="h-4 w-4" />} />
           </div>
 
-          <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
-            <Card>
+          <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
+            <Card className="min-w-0">
               <CardHeader><CardTitle>Points history</CardTitle></CardHeader>
               {transactions.length === 0 ? (
                 <CardBody><EmptyState title="No reward activity" description="Completed purchases and promotions will appear here." /></CardBody>
               ) : (
-                <Table>
-                  <THead><TR><TH>Reference</TH><TH>Type</TH><TH className="text-right">Points</TH><TH>Balance</TH><TH>Date</TH></TR></THead>
-                  <TBody>
+                <>
+                  <div className="hidden lg:block">
+                    <Table>
+                      <THead><TR><TH>Reference</TH><TH>Type</TH><TH className="text-right">Points</TH><TH>Balance</TH><TH>Date</TH></TR></THead>
+                      <TBody>
+                        {transactions.map((item) => (
+                          <TR key={item.reference}>
+                            <TD><span className="font-medium">{item.reference}</span></TD>
+                            <TD className="capitalize">{item.type.replace(/_/g, ' ')}</TD>
+                            <TD className="text-right">{number(item.points)}</TD>
+                            <TD>{number(item.balance_after)}</TD>
+                            <TD>{formatDate(item.created_at, 'time')}</TD>
+                          </TR>
+                        ))}
+                      </TBody>
+                    </Table>
+                  </div>
+                  <ul className="divide-y divide-ink-100 lg:hidden">
                     {transactions.map((item) => (
-                      <TR key={item.reference}>
-                        <TD><span className="font-medium">{item.reference}</span></TD>
-                        <TD className="capitalize">{item.type.replace(/_/g, ' ')}</TD>
-                        <TD className="text-right">{number(item.points)}</TD>
-                        <TD>{number(item.balance_after)}</TD>
-                        <TD>{formatDate(item.created_at, 'time')}</TD>
-                      </TR>
+                      <li key={item.reference} className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-2 px-4 py-3.5">
+                        <div className="min-w-0">
+                          <p className="text-xs text-ink-500">Reference</p>
+                          <p className="break-all text-sm font-medium text-ink">{item.reference}</p>
+                        </div>
+                        <div className="text-right">
+                          <p className="text-xs text-ink-500">Points</p>
+                          <p className="text-sm font-semibold text-ink">{number(item.points)}</p>
+                        </div>
+                        <p className="min-w-0 break-words text-xs capitalize text-ink-500">{item.type.replace(/_/g, ' ')}</p>
+                        <p className="text-right text-xs text-ink-500">{formatDate(item.created_at, 'time')}</p>
+                        <p className="col-span-2 text-xs text-ink-500">Balance: {number(item.balance_after)}</p>
+                      </li>
                     ))}
-                  </TBody>
-                </Table>
+                  </ul>
+                </>
               )}
             </Card>
 
@@ -134,25 +155,45 @@ export default function AccountRewardsPage() {
               <CardBody className="space-y-4">
                 {!referrals.enabled && <Alert tone="info" title="Referrals are paused">Your referral link remains available, but new attributions are not being accepted.</Alert>}
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-                  <Input label="Your referral link" readOnly value={referralUrl} />
-                  <Button type="button" variant="secondary" onClick={() => void copyReferralLink()} disabled={!referralUrl}>
+                  <Input className="sm:min-w-0 sm:flex-1" label="Your referral link" readOnly value={referralUrl} />
+                  <Button className="shrink-0" type="button" variant="secondary" onClick={() => void copyReferralLink()} disabled={!referralUrl}>
                     <Copy className="h-4 w-4" /> {copied ? 'Copied' : 'Copy link'}
                   </Button>
                 </div>
                 {referralList.length === 0 ? (
                   <EmptyState title="No referrals yet" description="Customers who register through your link will appear here." />
                 ) : (
-                  <Table>
-                    <THead><TR><TH>Customer</TH><TH>Status</TH><TH className="text-right">Reward points</TH><TH>Registered</TH></TR></THead>
-                    <TBody>{referralList.map((item, index) => (
-                      <TR key={`${item.created_at}-${index}`}>
-                        <TD>{item.referred_customer}</TD>
-                        <TD className="capitalize">{item.status.replace(/_/g, ' ')}</TD>
-                        <TD className="text-right">{number(item.reward_points)}</TD>
-                        <TD>{formatDate(item.created_at, 'time')}</TD>
-                      </TR>
-                    ))}</TBody>
-                  </Table>
+                  <>
+                    <div className="hidden lg:block">
+                      <Table>
+                        <THead><TR><TH>Customer</TH><TH>Status</TH><TH className="text-right">Reward points</TH><TH>Registered</TH></TR></THead>
+                        <TBody>{referralList.map((item, index) => (
+                          <TR key={`${item.created_at}-${index}`}>
+                            <TD>{item.referred_customer}</TD>
+                            <TD className="capitalize">{item.status.replace(/_/g, ' ')}</TD>
+                            <TD className="text-right">{number(item.reward_points)}</TD>
+                            <TD>{formatDate(item.created_at, 'time')}</TD>
+                          </TR>
+                        ))}</TBody>
+                      </Table>
+                    </div>
+                    <ul className="divide-y divide-ink-100 lg:hidden">
+                      {referralList.map((item, index) => (
+                        <li key={`${item.created_at}-${index}`} className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-2 px-4 py-3.5">
+                          <div className="min-w-0">
+                            <p className="text-xs text-ink-500">Customer</p>
+                            <p className="break-words text-sm font-medium text-ink">{item.referred_customer}</p>
+                          </div>
+                          <div className="text-right">
+                            <p className="text-xs text-ink-500">Reward points</p>
+                            <p className="text-sm font-semibold text-ink">{number(item.reward_points)}</p>
+                          </div>
+                          <p className="min-w-0 break-words text-xs capitalize text-ink-500">{item.status.replace(/_/g, ' ')}</p>
+                          <p className="text-right text-xs text-ink-500">{formatDate(item.created_at, 'time')}</p>
+                        </li>
+                      ))}
+                    </ul>
+                  </>
                 )}
               </CardBody>
             </Card>
@@ -181,18 +222,38 @@ export default function AccountRewardsPage() {
               <Card>
                 <CardHeader><CardTitle>Conversion history</CardTitle></CardHeader>
                 {conversionList.length === 0 ? <CardBody><EmptyState title="No conversion requests" description="Your conversion history will appear here." /></CardBody> : (
-                  <Table>
-                    <THead><TR><TH>Reference</TH><TH>Points</TH><TH>Amount</TH><TH>Status</TH><TH>Requested</TH></TR></THead>
-                    <TBody>{conversionList.map((item) => (
-                      <TR key={item.reference}>
-                        <TD><span className="font-medium">{item.reference}</span></TD>
-                        <TD>{number(item.points)}</TD>
-                        <TD>{Number(item.amount).toLocaleString()} TZS</TD>
-                        <TD className="capitalize">{item.status}</TD>
-                        <TD>{formatDate(item.created_at, 'time')}</TD>
-                      </TR>
-                    ))}</TBody>
-                  </Table>
+                  <>
+                    <div className="hidden lg:block">
+                      <Table>
+                        <THead><TR><TH>Reference</TH><TH>Points</TH><TH>Amount</TH><TH>Status</TH><TH>Requested</TH></TR></THead>
+                        <TBody>{conversionList.map((item) => (
+                          <TR key={item.reference}>
+                            <TD><span className="font-medium">{item.reference}</span></TD>
+                            <TD>{number(item.points)}</TD>
+                            <TD>{Number(item.amount).toLocaleString()} TZS</TD>
+                            <TD className="capitalize">{item.status}</TD>
+                            <TD>{formatDate(item.created_at, 'time')}</TD>
+                          </TR>
+                        ))}</TBody>
+                      </Table>
+                    </div>
+                    <ul className="divide-y divide-ink-100 lg:hidden">
+                      {conversionList.map((item) => (
+                        <li key={item.reference} className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-2 px-4 py-3.5">
+                          <div className="min-w-0">
+                            <p className="text-xs text-ink-500">Reference</p>
+                            <p className="break-all text-sm font-medium text-ink">{item.reference}</p>
+                          </div>
+                          <div className="text-right">
+                            <p className="text-xs text-ink-500">Amount</p>
+                            <p className="text-sm font-semibold text-ink">{Number(item.amount).toLocaleString()} TZS</p>
+                          </div>
+                          <p className="min-w-0 break-words text-xs capitalize text-ink-500">{item.status} - {number(item.points)} points</p>
+                          <p className="text-right text-xs text-ink-500">{formatDate(item.created_at, 'time')}</p>
+                        </li>
+                      ))}
+                    </ul>
+                  </>
                 )}
               </Card>
             </div>

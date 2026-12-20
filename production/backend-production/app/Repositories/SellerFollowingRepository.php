@@ -4,8 +4,16 @@ declare(strict_types=1);
 
 namespace Shopio\Repositories;
 
+use Shopio\Database\Database;
+use Shopio\Services\RedisCacheService;
+
 final class SellerFollowingRepository extends Repository
 {
+    public function __construct(Database $db, private readonly ?RedisCacheService $cache = null)
+    {
+        parent::__construct($db);
+    }
+
     /**
      * @return array<string,mixed>|null
      */
@@ -31,6 +39,7 @@ final class SellerFollowingRepository extends Repository
              ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)',
             ['buyer_id' => $buyerId, 'seller_id' => $sellerId],
         );
+        $this->invalidatePublicStorefronts();
     }
 
     public function remove(int $buyerId, int $sellerId): void
@@ -39,6 +48,19 @@ final class SellerFollowingRepository extends Repository
             'DELETE FROM seller_followers WHERE buyer_id = :buyer_id AND seller_id = :seller_id',
             ['buyer_id' => $buyerId, 'seller_id' => $sellerId],
         );
+        $this->invalidatePublicStorefronts();
+    }
+
+    private function invalidatePublicStorefronts(): void
+    {
+        if ($this->cache === null) {
+            return;
+        }
+
+        $this->db->afterCommit(function (): void {
+            $this->cache?->clearNamespace('catalog');
+            $this->cache?->clearNamespace('homepage');
+        }, 'cache:public-catalog');
     }
 
     public function isFollowing(int $buyerId, int $sellerId): bool

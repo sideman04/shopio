@@ -4,11 +4,19 @@ declare(strict_types=1);
 
 namespace Shopio\Repositories;
 
+use Shopio\Database\Database;
+use Shopio\Services\RedisCacheService;
+
 /**
  * Reference geography: countries -> regions -> cities.
  */
 final class GeoRepository extends Repository
 {
+    public function __construct(Database $db, private readonly ?RedisCacheService $cache = null)
+    {
+        parent::__construct($db);
+    }
+
     /**
      * @return list<array<string,mixed>>
      */
@@ -84,6 +92,7 @@ final class GeoRepository extends Repository
             'INSERT INTO regions (country_code, name) VALUES (:code, :name)',
             ['code' => $countryCode, 'name' => $name],
         );
+        $this->invalidateGeography();
 
         return $this->db->lastInsertId();
     }
@@ -103,7 +112,20 @@ final class GeoRepository extends Repository
             'INSERT INTO cities (region_id, name) VALUES (:region, :name)',
             ['region' => $regionId, 'name' => $name],
         );
+        $this->invalidateGeography();
 
         return $this->db->lastInsertId();
+    }
+
+    private function invalidateGeography(): void
+    {
+        if ($this->cache === null) {
+            return;
+        }
+
+        $this->db->afterCommit(
+            fn (): int => $this->cache?->clearNamespace('geography') ?? 0,
+            'cache:geography',
+        );
     }
 }

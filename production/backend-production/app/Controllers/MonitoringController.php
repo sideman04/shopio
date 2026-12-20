@@ -11,20 +11,25 @@ use Shopio\Exceptions\ConfigException;
 use Shopio\Exceptions\HttpException;
 use Shopio\Http\Request;
 use Shopio\Http\Response;
+use Shopio\Services\RedisCacheService;
+use Shopio\Services\SecurityMonitoringService;
 
 final class MonitoringController extends Controller
 {
     private const LOG_READ_LIMIT = 262144;
 
-    public function __construct(private readonly Database $database)
-    {
+    public function __construct(
+        private readonly Database $database,
+        private readonly SecurityMonitoringService $securityMonitoring,
+        private readonly RedisCacheService $redisCache,
+    ) {
     }
 
     public function show(Request $request): Response
     {
         $databaseStartedAt = hrtime(true);
         try {
-            $statement = $this->database->pdo()->query('SELECT 1');
+            $statement = $this->database->query('SELECT 1');
             $databaseOk = $statement !== false && (string) $statement->fetchColumn() === '1';
         } catch (PDOException | HttpException | ConfigException) {
             $databaseOk = false;
@@ -46,6 +51,7 @@ final class MonitoringController extends Controller
         $loadAverage = is_array($loadAverage)
             ? array_map(static fn (float $load): float => round($load, 2), $loadAverage)
             : null;
+        $redis = $this->redisCache->monitoringSnapshot();
 
         $checks = [
             [
@@ -67,8 +73,23 @@ final class MonitoringController extends Controller
                 'status' => $logsOk ? 'healthy' : 'error',
                 'detail' => $logsOk ? 'Log directory is readable and writable.' : 'Log directory is missing or unavailable.',
             ],
+            [
+                'key' => 'redis',
+                'label' => 'Redis cache',
+                'status' => match ($redis['status']) {
+                    'healthy' => 'healthy',
+                    'disabled' => 'disabled',
+                    default => 'error',
+                },
+                'detail' => match ($redis['status']) {
+                    'healthy' => 'Redis connection and cache operations are available.',
+                    'disabled' => 'Redis caching is disabled by configuration.',
+                    default => 'Redis is unavailable; the application is using its database fallback.',
+                },
+                'responseTimeMs' => $redis['responseTimeMs'],
+            ],
         ];
-        $status = $databaseOk && $logsOk ? 'healthy' : 'degraded';
+        $status = $databaseOk && $logsOk && (!$redis['enabled'] || $redis['available']) ? 'healthy' : 'degraded';
 
         return $this->success([
             'status' => $status,
@@ -82,7 +103,10 @@ final class MonitoringController extends Controller
                 'loadAverage' => $loadAverage,
             ],
             'logs' => $logData,
-        ], 'System monitoring snapshot retrieved', 200, [], $request);
+            'performance' => $this->securityMonitoring->performanceSnapshot(),
+            'redis' => $redis,
+        ], 'System monitoring snapshot retrieved', 200, [], $request)
+            ->withHeader('Cache-Control', 'private, no-store');
     }
 
     /**

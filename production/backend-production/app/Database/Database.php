@@ -31,6 +31,16 @@ final class Database
 
     private bool $rollbackOnly = false;
 
+    /** @var list<array{callback:callable,key:?string}> */
+    private array $afterCommitCallbacks = [];
+
+    /** @var array<string,true> */
+    private array $afterCommitCallbackKeys = [];
+
+    private float $queryDurationMs = 0.0;
+
+    private int $queryCount = 0;
+
     /** @var array<string,mixed> */
     private array $overrides;
 
@@ -75,6 +85,12 @@ final class Database
             PDO::ATTR_STRINGIFY_FETCHES => false,
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
             PDO::ATTR_PERSISTENT => false,
+            PDO::ATTR_STATEMENT_CLASS => [
+                TimedPDOStatement::class,
+                [function (int $durationNs): void {
+                    $this->recordQueryDuration($durationNs);
+                }],
+            ],
             $initCommandAttribute => "SET time_zone = '+00:00', "
                 . "sql_mode = 'STRICT_TRANS_TABLES,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION'",
         ];
@@ -140,12 +156,15 @@ final class Database
 
         if ($isRoot) {
             $this->rollbackOnly = false;
+            $this->afterCommitCallbacks = [];
+            $this->afterCommitCallbackKeys = [];
             $this->pdo()->beginTransaction();
         } else {
             $savepoint = 'sp_' . (++$this->savepointCounter);
-            $this->pdo()->exec('SAVEPOINT ' . $savepoint);
+            $this->exec('SAVEPOINT ' . $savepoint);
         }
 
+        $callbackCount = count($this->afterCommitCallbacks);
         $this->transactionDepth++;
 
         try {
@@ -158,13 +177,20 @@ final class Database
             $this->transactionDepth--;
             if ($isRoot) {
                 $this->pdo()->commit();
+                $callbacks = $this->afterCommitCallbacks;
+                $this->afterCommitCallbacks = [];
+                $this->afterCommitCallbackKeys = [];
+                foreach ($callbacks as $afterCommit) {
+                    $this->runAfterCommitCallback($afterCommit['callback']);
+                }
             } elseif ($savepoint !== null) {
-                $this->pdo()->exec('RELEASE SAVEPOINT ' . $savepoint);
+                $this->exec('RELEASE SAVEPOINT ' . $savepoint);
             }
 
             return $result;
         } catch (\Throwable $e) {
             $this->transactionDepth--;
+            $this->truncateAfterCommitCallbacks($callbackCount);
 
             try {
                 if ($isRoot) {
@@ -172,7 +198,7 @@ final class Database
                         $this->pdo()->rollBack();
                     }
                 } elseif ($savepoint !== null) {
-                    $this->pdo()->exec('ROLLBACK TO SAVEPOINT ' . $savepoint);
+                    $this->exec('ROLLBACK TO SAVEPOINT ' . $savepoint);
                 }
             } catch (PDOException) {
                 // Connection is likely gone; nothing further can be done here.
@@ -182,9 +208,96 @@ final class Database
         }
     }
 
+    /**
+     * Run a side effect only after the outermost transaction commits.
+     * A key deduplicates equivalent work within one transaction.
+     */
+    public function afterCommit(callable $callback, ?string $key = null): void
+    {
+        if ($this->transactionDepth === 0) {
+            $this->runAfterCommitCallback($callback);
+
+            return;
+        }
+
+        if ($key !== null && isset($this->afterCommitCallbackKeys[$key])) {
+            return;
+        }
+
+        $this->afterCommitCallbacks[] = ['callback' => $callback, 'key' => $key];
+        if ($key !== null) {
+            $this->afterCommitCallbackKeys[$key] = true;
+        }
+    }
+
+    private function truncateAfterCommitCallbacks(int $count): void
+    {
+        $this->afterCommitCallbacks = array_slice($this->afterCommitCallbacks, 0, $count);
+        $this->afterCommitCallbackKeys = [];
+        foreach ($this->afterCommitCallbacks as $afterCommit) {
+            if ($afterCommit['key'] !== null) {
+                $this->afterCommitCallbackKeys[$afterCommit['key']] = true;
+            }
+        }
+    }
+
+    private function runAfterCommitCallback(callable $callback): void
+    {
+        try {
+            $callback();
+        } catch (\Throwable $error) {
+            Logger::instance()->error('After-commit callback failed', [
+                'exception' => $error::class,
+            ]);
+        }
+    }
+
     public function inTransaction(): bool
     {
         return $this->pdo()->inTransaction();
+    }
+
+    public function resetQueryMetrics(): void
+    {
+        $this->queryDurationMs = 0.0;
+        $this->queryCount = 0;
+    }
+
+    /** @return array{count:int,durationMs:float} */
+    public function queryMetrics(): array
+    {
+        return [
+            'count' => $this->queryCount,
+            'durationMs' => round($this->queryDurationMs, 3),
+        ];
+    }
+
+    public function query(string $sql): PDOStatement|false
+    {
+        $pdo = $this->pdo();
+        $startedAt = hrtime(true);
+        try {
+            return $pdo->query($sql);
+        } finally {
+            $this->recordQueryDuration(hrtime(true) - $startedAt);
+        }
+    }
+
+    public function exec(string $sql): int|false
+    {
+        $pdo = $this->pdo();
+        $startedAt = hrtime(true);
+        try {
+            return $pdo->exec($sql);
+        } finally {
+            $this->recordQueryDuration(hrtime(true) - $startedAt);
+        }
+    }
+
+    private function recordQueryDuration(int $durationNs): void
+    {
+        $this->queryCount++;
+        $this->queryDurationMs += $durationNs / 1_000_000;
     }
 
     /**

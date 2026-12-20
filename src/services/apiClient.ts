@@ -53,6 +53,7 @@ export interface ApiEnvelope<T> {
   data: T
   meta: ApiMeta
   request_id?: string
+  serverTiming?: string
 }
 
 export class ApiError extends Error {
@@ -257,6 +258,7 @@ async function request<T>(
     data: (body.data ?? null) as T,
     meta: body.meta && typeof body.meta === 'object' ? (body.meta as ApiMeta) : {},
     request_id: typeof body.request_id === 'string' ? body.request_id : undefined,
+    serverTiming: response.headers.get('server-timing') ?? undefined,
   }
 }
 

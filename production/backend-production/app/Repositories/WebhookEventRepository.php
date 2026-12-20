@@ -52,11 +52,21 @@ final class WebhookEventRepository extends Repository
              SET status = :status, error_message = :error, processed_at = UTC_TIMESTAMP()
              WHERE id = :id',
             [
-                'status' => $status,
+                'status' => self::persistedStatus($status),
                 'error' => $errorMessage === null ? null : mb_substr($errorMessage, 0, 500),
                 'id' => $id,
             ],
         );
+    }
+
+    public static function persistedStatus(string $processingStatus): string
+    {
+        return match ($processingStatus) {
+            'ignored' => 'ignored',
+            'failed' => 'failed',
+            'processed', 'already_processed', 'pending_verification' => 'processed',
+            default => throw new \InvalidArgumentException('Unsupported webhook processing status.'),
+        };
     }
 
     /**

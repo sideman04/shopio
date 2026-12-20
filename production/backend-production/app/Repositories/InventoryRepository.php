@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Shopio\Repositories;
 
+use Shopio\Database\Database;
+use Shopio\Services\RedisCacheService;
+
 /**
  * The single authoritative inventory workflow.
  *
@@ -28,6 +31,13 @@ namespace Shopio\Repositories;
  */
 final class InventoryRepository extends Repository
 {
+    public function __construct(
+        Database $db,
+        private readonly ?RedisCacheService $cache = null,
+    ) {
+        parent::__construct($db);
+    }
+
     /**
      * @return array<string,mixed>|null
      */
@@ -69,6 +79,8 @@ final class InventoryRepository extends Repository
         );
         $movementId = $this->db->lastInsertId();
         $this->db->execute('DELETE FROM recommendation_cache');
+        $this->invalidatePublicCatalog();
+
         return $movementId;
     }
 
@@ -109,7 +121,11 @@ final class InventoryRepository extends Repository
         );
 
         $changed = $this->db->affectedRows($statement) === 1;
-        if ($changed) $this->db->execute('DELETE FROM recommendation_cache');
+        if ($changed) {
+            $this->db->execute('DELETE FROM recommendation_cache');
+            $this->invalidatePublicCatalog();
+        }
+
         return $changed;
     }
 
@@ -130,8 +146,24 @@ final class InventoryRepository extends Repository
         );
 
         $changed = $this->db->affectedRows($statement) === 1;
-        if ($changed) $this->db->execute('DELETE FROM recommendation_cache');
+        if ($changed) {
+            $this->db->execute('DELETE FROM recommendation_cache');
+            $this->invalidatePublicCatalog();
+        }
+
         return $changed;
+    }
+
+    private function invalidatePublicCatalog(): void
+    {
+        if ($this->cache === null) {
+            return;
+        }
+
+        $this->db->afterCommit(function (): void {
+            $this->cache?->clearNamespace('catalog');
+            $this->cache?->clearNamespace('homepage');
+        }, 'cache:public-catalog');
     }
 
     /**

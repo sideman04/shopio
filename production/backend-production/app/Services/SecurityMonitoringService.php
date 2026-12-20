@@ -14,6 +14,25 @@ use Shopio\Http\Response;
 
 final class SecurityMonitoringService
 {
+    private const LATENCY_HISTOGRAM_COLUMNS = [
+        'latency_le_5ms',
+        'latency_le_10ms',
+        'latency_le_25ms',
+        'latency_le_50ms',
+        'latency_le_100ms',
+        'latency_le_250ms',
+        'latency_le_500ms',
+        'latency_le_1000ms',
+        'latency_le_2500ms',
+        'latency_le_5000ms',
+        'latency_le_10000ms',
+        'latency_le_30000ms',
+        'latency_le_60000ms',
+        'latency_gt_60000ms',
+    ];
+
+    private const LATENCY_HISTOGRAM_UPPER_BOUNDS = [5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 30000, 60000, null];
+
     private ?array $settingsCache = null;
 
     public function __construct(
@@ -45,14 +64,20 @@ final class SecurityMonitoringService
     }
 
     /**
-     * Record only security indicators and selected security-relevant responses.
-     * Request values and bodies are never persisted; query parameter names and
-     * matched rule codes are sufficient for triage without retaining secrets.
+     * Record endpoint-level performance aggregates and optional security events.
+     * Request values and bodies are never persisted.
      *
      * @param list<array{code:string,category:string,severity:string,confidence:int,description:string}> $signals
      * @param array<string,mixed>|null $ipRule
      */
-    public function recordRequest(Request $request, Response $response, array $signals, ?array $ipRule): void
+    public function recordRequest(
+        Request $request,
+        Response $response,
+        array $signals,
+        ?array $ipRule,
+        float $responseTimeMs,
+        float $databaseTimeMs,
+    ): void
     {
         $settings = $this->settings();
         if (!$settings['monitoring_enabled']) {
@@ -62,8 +87,14 @@ final class SecurityMonitoringService
         $routeTemplate = $request->attribute('route_template');
         $endpoint = is_string($routeTemplate) ? $routeTemplate : $this->safeEndpoint();
         $isBlocked = $ipRule !== null && $ipRule['rule_type'] === 'BLOCK';
-        $this->recordEndpointMetric($request->method(), $endpoint, $response->status(), $isBlocked);
-
+        $this->recordEndpointMetric(
+            $request->method(),
+            $endpoint,
+            $response->status(),
+            $isBlocked,
+            $responseTimeMs,
+            $databaseTimeMs,
+        );
         $isResponseSignal = false;
         if ($isBlocked) {
             $signals = [[
@@ -600,7 +631,14 @@ final class SecurityMonitoringService
         ];
     }
 
-    private function recordEndpointMetric(string $method, string $endpoint, int $status, bool $blocked): void
+    private function recordEndpointMetric(
+        string $method,
+        string $endpoint,
+        int $status,
+        bool $blocked,
+        float $responseTimeMs,
+        float $databaseTimeMs,
+    ): void
     {
         $method = mb_substr($method, 0, 12);
         $endpoint = mb_substr($endpoint, 0, 500);
@@ -608,15 +646,58 @@ final class SecurityMonitoringService
         $failedInsert = $status >= 400 ? 1 : 0;
         $failedUpdate = $failedInsert;
         $blockedCount = $blocked ? 1 : 0;
+        $latencyColumn = 'latency_gt_60000ms';
+        foreach ([
+            5 => 'latency_le_5ms',
+            10 => 'latency_le_10ms',
+            25 => 'latency_le_25ms',
+            50 => 'latency_le_50ms',
+            100 => 'latency_le_100ms',
+            250 => 'latency_le_250ms',
+            500 => 'latency_le_500ms',
+            1000 => 'latency_le_1000ms',
+            2500 => 'latency_le_2500ms',
+            5000 => 'latency_le_5000ms',
+            10000 => 'latency_le_10000ms',
+            30000 => 'latency_le_30000ms',
+            60000 => 'latency_le_60000ms',
+        ] as $upperBound => $column) {
+            if ($responseTimeMs <= $upperBound) {
+                $latencyColumn = $column;
+                break;
+            }
+        }
+        $responseTimeMs = max(0, $responseTimeMs);
+        $databaseTimeMs = max(0, $databaseTimeMs);
+        $histogramColumns = implode(', ', self::LATENCY_HISTOGRAM_COLUMNS);
+        $histogramValues = implode(', ', array_map(
+            static fn (string $column): string => $column === $latencyColumn ? '1' : '0',
+            self::LATENCY_HISTOGRAM_COLUMNS,
+        ));
+        $histogramUpdates = implode(",\n                                     ", array_map(
+            static fn (string $column): string => "{$column} = {$column} + VALUES({$column})",
+            self::LATENCY_HISTOGRAM_COLUMNS,
+        ));
         $this->db->execute(
             "INSERT INTO security_endpoint_metrics
-                (bucket_started_at, http_method, endpoint_hash, endpoint, request_count, error_count, blocked_count, last_request_at)
+                (bucket_started_at, http_method, endpoint_hash, endpoint, request_count, error_count, blocked_count,
+                 last_request_at, latency_sample_count, response_time_sum_ms, response_time_max_ms,
+                 database_time_sum_ms, database_time_max_ms, slow_request_count, {$histogramColumns})
              VALUES
-                (DATE_FORMAT(UTC_TIMESTAMP(), '%Y-%m-%d %H:00:00'), :method, :hash, :endpoint, 1, :failed_insert, :blocked_insert, UTC_TIMESTAMP())
+                (DATE_FORMAT(UTC_TIMESTAMP(), '%Y-%m-%d %H:00:00'), :method, :hash, :endpoint, 1,
+                 :failed_insert, :blocked_insert, UTC_TIMESTAMP(), 1, :response_time, :response_time,
+                 :database_time, :database_time, :slow_request, {$histogramValues})
              ON DUPLICATE KEY UPDATE request_count = request_count + 1,
                                      error_count = error_count + :failed_update,
                                      blocked_count = blocked_count + :blocked_update,
-                                     last_request_at = UTC_TIMESTAMP()",
+                                     last_request_at = UTC_TIMESTAMP(),
+                                     latency_sample_count = latency_sample_count + 1,
+                                     response_time_sum_ms = response_time_sum_ms + VALUES(response_time_sum_ms),
+                                     response_time_max_ms = GREATEST(response_time_max_ms, VALUES(response_time_max_ms)),
+                                     database_time_sum_ms = database_time_sum_ms + VALUES(database_time_sum_ms),
+                                     database_time_max_ms = GREATEST(database_time_max_ms, VALUES(database_time_max_ms)),
+                                     slow_request_count = slow_request_count + VALUES(slow_request_count),
+                                     {$histogramUpdates}",
             [
                 'method' => $method,
                 'hash' => $hash,
@@ -625,8 +706,176 @@ final class SecurityMonitoringService
                 'failed_update' => $failedUpdate,
                 'blocked_insert' => $blockedCount,
                 'blocked_update' => $blockedCount,
+                'response_time' => $responseTimeMs,
+                'database_time' => $databaseTimeMs,
+                'slow_request' => $responseTimeMs >= 1000 ? 1 : 0,
             ],
         );
+    }
+
+    /**
+     * @return array{windowHours:int,generatedAt:string,totals:array<string,mixed>,hourly:list<array<string,mixed>>,endpoints:list<array<string,mixed>>}
+     */
+    public function performanceSnapshot(int $hours = 24): array
+    {
+        $hours = max(1, min(168, $hours));
+        $since = (new \DateTimeImmutable('now', new \DateTimeZone('UTC')))
+            ->modify("-{$hours} hours")
+            ->format('Y-m-d H:i:s');
+        $histogramColumns = implode(', ', self::LATENCY_HISTOGRAM_COLUMNS);
+        $rows = $this->db->select(
+            "SELECT bucket_started_at, http_method, endpoint, request_count, error_count,
+                    slow_request_count, latency_sample_count, response_time_sum_ms,
+                    response_time_max_ms, database_time_sum_ms, database_time_max_ms,
+                    {$histogramColumns}
+             FROM security_endpoint_metrics
+             WHERE bucket_started_at >= :since
+             ORDER BY bucket_started_at ASC",
+            ['since' => $since],
+        );
+
+        $totals = $this->emptyPerformanceAggregate();
+        $hourlyAggregates = [];
+        $endpointAggregates = [];
+        foreach ($rows as $row) {
+            $bucket = (string) $row['bucket_started_at'];
+            $isProbe = in_array((string) $row['endpoint'], [
+                '/health',
+                '/admin/monitoring',
+                '/super-admin/monitoring',
+            ], true);
+            if (!$isProbe) {
+                $this->addPerformanceRow($totals, $row);
+                $hourlyAggregates[$bucket] ??= $this->emptyPerformanceAggregate();
+                $this->addPerformanceRow($hourlyAggregates[$bucket], $row);
+            }
+            $endpointKey = (string) $row['http_method'] . ' ' . (string) $row['endpoint'];
+            $endpointAggregates[$endpointKey] ??= [
+                'method' => (string) $row['http_method'],
+                'endpoint' => (string) $row['endpoint'],
+                'aggregate' => $this->emptyPerformanceAggregate(),
+            ];
+            $this->addPerformanceRow($endpointAggregates[$endpointKey]['aggregate'], $row);
+        }
+
+        $hourly = [];
+        foreach ($hourlyAggregates as $bucket => $aggregate) {
+            $hourly[] = ['bucketStartedAt' => $bucket] + $this->presentPerformanceAggregate($aggregate);
+        }
+        $endpoints = [];
+        foreach ($endpointAggregates as $endpoint) {
+            $endpoints[] = [
+                'method' => $endpoint['method'],
+                'endpoint' => $endpoint['endpoint'],
+            ] + $this->presentPerformanceAggregate($endpoint['aggregate']);
+        }
+        usort($endpoints, static fn (array $left, array $right): int =>
+            ($right['slowRequests'] <=> $left['slowRequests'])
+            ?: (($right['p95ServerProcessingTimeMs'] ?? 0) <=> ($left['p95ServerProcessingTimeMs'] ?? 0))
+            ?: ($right['requests'] <=> $left['requests'])
+        );
+
+        return [
+            'windowHours' => $hours,
+            'generatedAt' => gmdate('c'),
+            'totals' => $this->presentPerformanceAggregate($totals),
+            'hourly' => $hourly,
+            'endpoints' => array_slice($endpoints, 0, 10),
+        ];
+    }
+
+    /** @return array<string,int|float> */
+    private function emptyPerformanceAggregate(): array
+    {
+        return [
+            'requests' => 0,
+            'errors' => 0,
+            'slowRequests' => 0,
+            'latencySamples' => 0,
+            'responseTimeSumMs' => 0.0,
+            'responseTimeMaxMs' => 0.0,
+            'databaseTimeSumMs' => 0.0,
+            'databaseTimeMaxMs' => 0.0,
+            'latency_le_5ms' => 0,
+            'latency_le_10ms' => 0,
+            'latency_le_25ms' => 0,
+            'latency_le_50ms' => 0,
+            'latency_le_100ms' => 0,
+            'latency_le_250ms' => 0,
+            'latency_le_500ms' => 0,
+            'latency_le_1000ms' => 0,
+            'latency_le_2500ms' => 0,
+            'latency_le_5000ms' => 0,
+            'latency_le_10000ms' => 0,
+            'latency_le_30000ms' => 0,
+            'latency_le_60000ms' => 0,
+            'latency_gt_60000ms' => 0,
+        ];
+    }
+
+    /** @param array<string,int|float> $aggregate
+     *  @param array<string,mixed> $row
+     */
+    private function addPerformanceRow(array &$aggregate, array $row): void
+    {
+        $aggregate['requests'] += (int) $row['request_count'];
+        $aggregate['errors'] += (int) $row['error_count'];
+        $aggregate['slowRequests'] += (int) $row['slow_request_count'];
+        $aggregate['latencySamples'] += (int) $row['latency_sample_count'];
+        $aggregate['responseTimeSumMs'] += (float) $row['response_time_sum_ms'];
+        $aggregate['responseTimeMaxMs'] = max($aggregate['responseTimeMaxMs'], (float) $row['response_time_max_ms']);
+        $aggregate['databaseTimeSumMs'] += (float) $row['database_time_sum_ms'];
+        $aggregate['databaseTimeMaxMs'] = max($aggregate['databaseTimeMaxMs'], (float) $row['database_time_max_ms']);
+        foreach (self::LATENCY_HISTOGRAM_COLUMNS as $column) {
+            $aggregate[$column] += (int) $row[$column];
+        }
+    }
+
+    /** @param array<string,int|float> $aggregate
+     *  @return array<string,int|float|null>
+     */
+    private function presentPerformanceAggregate(array $aggregate): array
+    {
+        $samples = (int) $aggregate['latencySamples'];
+        $requests = (int) $aggregate['requests'];
+        return [
+            'requests' => $requests,
+            'errors' => (int) $aggregate['errors'],
+            'errorRatePercent' => $requests === 0 ? 0 : round(((int) $aggregate['errors'] / $requests) * 100, 1),
+            'slowRequests' => (int) $aggregate['slowRequests'],
+            'latencySamples' => $samples,
+            'latencyCoveragePercent' => $requests === 0 ? 0 : round(($samples / $requests) * 100, 1),
+            'averageServerProcessingTimeMs' => $samples === 0 ? null : round((float) $aggregate['responseTimeSumMs'] / $samples, 1),
+            'p50ServerProcessingTimeMs' => $this->performancePercentile($aggregate, 50),
+            'p95ServerProcessingTimeMs' => $this->performancePercentile($aggregate, 95),
+            'p99ServerProcessingTimeMs' => $this->performancePercentile($aggregate, 99),
+            'maxServerProcessingTimeMs' => $samples === 0 ? null : round((float) $aggregate['responseTimeMaxMs'], 1),
+            'averageDatabaseQueryTimeMs' => $samples === 0 ? null : round((float) $aggregate['databaseTimeSumMs'] / $samples, 1),
+            'maxDatabaseQueryTimeMs' => $samples === 0 ? null : round((float) $aggregate['databaseTimeMaxMs'], 1),
+        ];
+    }
+
+    /** @param array<string,int|float> $aggregate */
+    private function performancePercentile(array $aggregate, int $percentile): ?float
+    {
+        $samples = (int) $aggregate['latencySamples'];
+        if ($samples === 0) {
+            return null;
+        }
+
+        $rank = (int) ceil($samples * $percentile / 100);
+        $observed = 0;
+        foreach (self::LATENCY_HISTOGRAM_COLUMNS as $index => $column) {
+            $observed += (int) $aggregate[$column];
+            if ($observed >= $rank) {
+                $upperBound = self::LATENCY_HISTOGRAM_UPPER_BOUNDS[$index];
+                return $upperBound === null
+                    ? round((float) $aggregate['responseTimeMaxMs'], 1)
+                    : (float) $upperBound;
+            }
+        }
+
+        return round((float) $aggregate['responseTimeMaxMs'], 1);
     }
 
     private function responseEventAlreadyRecorded(?string $ip, string $ruleCode): bool
