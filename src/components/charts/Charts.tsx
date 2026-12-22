@@ -25,13 +25,20 @@ import { cn, formatCurrency, formatNumber } from '@/lib/utils'
  */
 
 const AXIS_PROPS = {
-  stroke: '#8A8A8A',
+  stroke: 'var(--muted-foreground)',
   fontSize: 12,
   tickLine: false,
   axisLine: false,
 } as const
 
-const PALETTE = ['#111111', '#E8A317', '#0B2C4C', '#C7A67F', '#6B6B6B', '#8A8A8A']
+const PALETTE = [
+  'var(--chart-1)',
+  'var(--chart-2)',
+  'var(--chart-3)',
+  'var(--chart-4)',
+  'var(--chart-5)',
+  'var(--chart-6)',
+]
 
 function ChartTooltip({
   active,
@@ -127,11 +134,11 @@ export function AreaRevenueChart({
         <AreaChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
           <defs>
             <linearGradient id={`area-${dataKey}`} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#111111" stopOpacity={0.22} />
-              <stop offset="100%" stopColor="#111111" stopOpacity={0.02} />
+              <stop offset="0%" stopColor="var(--chart-1)" stopOpacity={0.22} />
+              <stop offset="100%" stopColor="var(--chart-1)" stopOpacity={0.02} />
             </linearGradient>
           </defs>
-          <CartesianGrid strokeDasharray="3 3" stroke="#EDEDED" vertical={false} />
+          <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
           <XAxis dataKey="label" {...AXIS_PROPS} />
           <YAxis
             {...AXIS_PROPS}
@@ -143,7 +150,7 @@ export function AreaRevenueChart({
             type="monotone"
             dataKey={dataKey}
             name={label}
-            stroke="#111111"
+            stroke="var(--chart-1)"
             strokeWidth={2}
             fill={`url(#area-${dataKey})`}
           />
@@ -172,15 +179,15 @@ export function BarSeriesChart({
     <div style={{ height }} role="img" aria-label={ariaLabel}>
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="#EDEDED" vertical={false} />
+          <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
           <XAxis dataKey="label" {...AXIS_PROPS} />
           <YAxis
             {...AXIS_PROPS}
             width={64}
             tickFormatter={(value: number) => (valueFormat === 'currency' ? formatCurrency(value, { compact: true }) : formatNumber(value, true))}
           />
-          <Tooltip content={<ChartTooltip valueFormat={valueFormat} />} cursor={{ fill: '#F7F7F7' }} />
-          <Bar dataKey={dataKey} name={label} fill="#111111" radius={[4, 4, 0, 0]} maxBarSize={44} />
+          <Tooltip content={<ChartTooltip valueFormat={valueFormat} />} cursor={{ fill: 'var(--surface-subtle)' }} />
+          <Bar dataKey={dataKey} name={label} fill="var(--chart-1)" radius={[4, 4, 0, 0]} maxBarSize={44} />
         </BarChart>
       </ResponsiveContainer>
     </div>
@@ -237,7 +244,7 @@ export function LineSeriesChart({
     <div style={{ height }} role="img" aria-label={ariaLabel}>
       <ResponsiveContainer width="100%" height="100%">
         <LineChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="#EDEDED" vertical={false} />
+          <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
           <XAxis dataKey="label" {...AXIS_PROPS} />
           <YAxis {...AXIS_PROPS} width={56} tickFormatter={(value: number) => formatNumber(value, true)} />
           <Tooltip content={<ChartTooltip valueFormat="number" />} />

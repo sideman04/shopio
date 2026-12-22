@@ -12,10 +12,113 @@
 @layer base {
   :root {
     color-scheme: light;
-    /* Brand gold from the official logo (#E8A317 family in tailwind.config). */
+    --background: #ffffff;
+    --foreground: #111111;
+    --card: #ffffff;
+    --card-foreground: #111111;
+    --muted: #f7f7f7;
+    --muted-foreground: #6b6b6b;
+    --border: #d9d9d9;
+    --border-strong: #b4b4b4;
+    --input: #d9d9d9;
+    --primary: #111111;
+    --primary-foreground: #ffffff;
+    --secondary: #f7f7f7;
+    --secondary-foreground: #2e2e2e;
+    --accent: #fbf6e9;
+    --accent-foreground: #a36610;
+    --destructive: #d92d20;
+    --destructive-foreground: #ffffff;
+    --success: #039855;
+    --success-strong: #027a48;
+    --success-subtle: #ecfdf3;
+    --success-border: #d1fadf;
+    --danger-subtle: #fef3f2;
+    --danger-border: #fee4e2;
+    --danger-strong: #b42318;
+    --info: #1570ef;
+    --info-strong: #175cd3;
+    --info-subtle: #eff8ff;
+    --info-border: #d1e9ff;
+    --gold-50: #fbf6e9;
+    --gold-100: #f6eac8;
+    --gold-200: #efd694;
+    --gold-300: #eac25e;
+    --gold-600: #c98412;
+    --gold-700: #a36610;
+    --sand-50: #fbf8f4;
+    --sand-100: #f6efe6;
+    --sand-200: #efe3d4;
+    --sand-300: #e4d2bb;
+    --sand-400: #d7be9e;
+    --sand-500: #c7a67f;
+    --surface-subtle: #f7f7f7;
+    --surface-muted: #ededed;
+    --foreground-secondary: #2e2e2e;
+    --scrollbar-thumb: rgba(17, 17, 17, 0.22);
+    --chart-1: #111111;
+    --chart-2: #e8a317;
+    --chart-3: #0b2c4c;
+    --chart-4: #c7a67f;
+    --chart-5: #6b6b6b;
+    --chart-6: #8a8a8a;
     --ragize-gold: #e8a317;
     --ragize-navy: #0b2c4c;
     --ragize-ink: #111111;
+  }
+
+  :root[data-theme='dark'] {
+    color-scheme: dark;
+    --background: #17191c;
+    --foreground: #f2f4f6;
+    --card: #202328;
+    --card-foreground: #f2f4f6;
+    --muted: #292d33;
+    --muted-foreground: #a2abb5;
+    --border: #383e46;
+    --border-strong: #4a525c;
+    --input: #414852;
+    --primary: #353b43;
+    --primary-foreground: #ffffff;
+    --secondary: #292d33;
+    --secondary-foreground: #d4d8de;
+    --accent: #3a3020;
+    --accent-foreground: #f2c56b;
+    --destructive: #ff8075;
+    --destructive-foreground: #27100e;
+    --success: #4fd39b;
+    --success-strong: #84e7b5;
+    --success-subtle: #183629;
+    --success-border: #28523d;
+    --danger-subtle: #3c2323;
+    --danger-border: #603332;
+    --danger-strong: #ffaaa2;
+    --info: #80b7ff;
+    --info-strong: #a6ccff;
+    --info-subtle: #1d2c40;
+    --info-border: #2e4665;
+    --gold-50: #332915;
+    --gold-100: #453719;
+    --gold-200: #67501e;
+    --gold-300: #9a7124;
+    --gold-600: #edb936;
+    --gold-700: #f2cf7d;
+    --sand-50: #1d2024;
+    --sand-100: #24282e;
+    --sand-200: #2d3238;
+    --sand-300: #3a4047;
+    --sand-400: #525a64;
+    --sand-500: #6a737d;
+    --surface-subtle: #1d2024;
+    --surface-muted: #25292e;
+    --foreground-secondary: #d4d8de;
+    --scrollbar-thumb: rgba(255, 255, 255, 0.22);
+    --chart-1: #f2f4f6;
+    --chart-2: #f2b83b;
+    --chart-3: #72b5ef;
+    --chart-4: #d7be9e;
+    --chart-5: #a2abb5;
+    --chart-6: #7d8792;
   }
 
   html {
@@ -26,7 +129,7 @@
   }
 
   body {
-    @apply bg-white font-sans text-ink antialiased;
+    @apply bg-background font-sans text-foreground antialiased;
     overflow-x: clip;
     -webkit-tap-highlight-color: transparent;
     text-rendering: optimizeLegibility;
@@ -41,7 +144,7 @@
 
   /* Consistent, accessible focus ring across the app (gold-tinted, ink core). */
   :focus-visible {
-    @apply outline-none ring-2 ring-ink/70 ring-offset-2 ring-offset-white;
+    @apply outline-none ring-2 ring-ink/70 ring-offset-2 ring-offset-background;
   }
 
   ::selection {
@@ -59,14 +162,14 @@
   /* Thin, neutral scrollbars inside dashboard regions only. */
   .nice-scroll {
     scrollbar-width: thin;
-    scrollbar-color: rgba(17, 17, 17, 0.22) transparent;
+    scrollbar-color: var(--scrollbar-thumb) transparent;
   }
   .nice-scroll::-webkit-scrollbar {
     width: 6px;
     height: 6px;
   }
   .nice-scroll::-webkit-scrollbar-thumb {
-    background: rgba(17, 17, 17, 0.18);
+    background: var(--scrollbar-thumb);
     border-radius: 999px;
   }
 
@@ -156,7 +259,6 @@
   }
   .skeleton {
     @apply relative isolate overflow-hidden bg-ink-100;
-    background-color: #ededed;
   }
   .skeleton::after {
     content: '';
@@ -180,6 +282,57 @@
       opacity: 0.25;
       transform: translateX(0);
     }
+  }
+}
+
+@layer utilities {
+  .dark .bg-ink {
+    background-color: var(--primary);
+  }
+
+  .dark .bg-ink-700 {
+    background-color: #292d33;
+  }
+
+  .dark .bg-ink-800 {
+    background-color: #25292e;
+  }
+
+  .dark .bg-ink-900 {
+    background-color: #1d2024;
+  }
+
+  .dark .bg-gold-400,
+  .dark .bg-gold-500 {
+    color: #111111;
+  }
+
+  .dark .bg-danger-600 {
+    background-color: #a8322c;
+  }
+
+  .dark .bg-success-600 {
+    background-color: #16794f;
+  }
+
+  .dark .bg-info-600 {
+    background-color: #175cd3;
+  }
+
+  .dark .bg-white {
+    background-color: var(--card);
+  }
+
+  .dark [class~='bg-white/70'] {
+    background-color: color-mix(in srgb, var(--card) 70%, transparent);
+  }
+
+  .dark [class~='bg-white/90'] {
+    background-color: color-mix(in srgb, var(--card) 90%, transparent);
+  }
+
+  .dark [class~='bg-white/95'] {
+    background-color: color-mix(in srgb, var(--card) 95%, transparent);
   }
 }
 

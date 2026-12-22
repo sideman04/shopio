@@ -23,6 +23,13 @@
     "active": "Selected",
     "saved": "You can change your language at any time from the menu."
   },
+  "theme": {
+    "selectTheme": "Theme preference",
+    "light": "Light",
+    "dark": "Dark",
+    "system": "System default",
+    "currentOption": "{{theme}} (current)"
+  },
   "common": {
     "actions": {
       "save": "Save",
@@ -366,6 +373,11 @@
     "breadcrumb": "Categories",
     "title": "Shop by category",
     "description": "Browse {{products}} active products across {{categories}} categories.",
+    "mainDescription": "Choose from {{categories}} main categories to explore the catalogue.",
+    "subcategories": "Browse subcategories",
+    "directProducts": "Products in this category",
+    "allProducts": "All products in this category and subcategories",
+    "browseAllProducts": "Browse all products in this category",
     "items": "{{formattedCount}} items",
     "browse": "Browse {{category}}",
     "notFound": "Category not found",

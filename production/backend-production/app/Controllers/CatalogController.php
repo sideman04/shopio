@@ -57,7 +57,20 @@ final class CatalogController extends Controller
 
     public function categories(Request $request): Response
     {
-        return $this->success($this->catalog->categories(), 'Categories retrieved successfully', 200, [], $request);
+        $parentId = $request->query('parent_id');
+        if ($parentId !== null
+            && ((!is_string($parentId) && !is_int($parentId))
+                || preg_match('/^[1-9]\d*$/', (string) $parentId) !== 1)) {
+            throw new ValidationException(['parent_id' => ['Must be a positive integer.']]);
+        }
+
+        return $this->success(
+            $this->catalog->categories($parentId === null ? null : (int) $parentId),
+            'Categories retrieved successfully',
+            200,
+            [],
+            $request,
+        );
     }
 
     /**
@@ -65,7 +78,13 @@ final class CatalogController extends Controller
      */
     public function category(Request $request, array $params): Response
     {
-        return $this->success($this->catalog->category((string) ($params['slug'] ?? '')), 'Category retrieved successfully', 200, [], $request);
+        return $this->success(
+            $this->catalog->category((string) ($params['path'] ?? $params['slug'] ?? '')),
+            'Category retrieved successfully',
+            200,
+            [],
+            $request,
+        );
     }
 
     public function banners(Request $request): Response

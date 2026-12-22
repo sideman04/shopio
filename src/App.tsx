@@ -13,6 +13,7 @@ import { RouteSeo } from '@/components/seo/RouteSeo'
 import { OnboardingCoordinator } from '@/components/onboarding/OnboardingCoordinator'
 import { platformSettingsService } from '@/services'
 import { usePlatformSettingsStore } from '@/context/platformSettingsStore'
+import { ThemeProvider } from '@/context/ThemeContext'
 
 /**
  * Application root. Routes render immediately; session restoration and
@@ -33,19 +34,21 @@ export default function App() {
   }, [])
 
   return (
-    <BrowserRouter>
-      <MotionConfig reducedMotion="user">
-        <CookieConsentProvider>
-          <OnboardingCoordinator />
-          <RouteSeo />
-          <NetworkStatus />
-          <AppRoutes />
-          <InstallPrompt />
-          <CookieConsentManager />
-          <LanguageGate />
-          <LanguageAnnouncer />
-        </CookieConsentProvider>
-      </MotionConfig>
-    </BrowserRouter>
+    <ThemeProvider>
+      <BrowserRouter>
+        <MotionConfig reducedMotion="user">
+          <CookieConsentProvider>
+            <OnboardingCoordinator />
+            <RouteSeo />
+            <NetworkStatus />
+            <AppRoutes />
+            <InstallPrompt />
+            <CookieConsentManager />
+            <LanguageGate />
+            <LanguageAnnouncer />
+          </CookieConsentProvider>
+        </MotionConfig>
+      </BrowserRouter>
+    </ThemeProvider>
   )
 }

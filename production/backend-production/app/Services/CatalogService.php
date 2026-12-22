@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Shopio\Services;
 
 use Shopio\Exceptions\NotFoundException;
+use Shopio\Exceptions\ValidationException;
 use Shopio\Auth\AuthenticatedUser;
 use Shopio\Http\Request;
 use Shopio\Repositories\BannerRepository;
@@ -53,6 +54,7 @@ final class CatalogService
             'in_stock' => $request->query('in_stock'),
             'condition' => $request->query('condition'),
             'category' => $request->query('category'),
+            'include_descendants' => $request->query('include_descendants'),
             'seller' => $request->query('seller'),
         ]));
 
@@ -67,6 +69,12 @@ final class CatalogService
                 'in_stock' => $request->query('in_stock'),
             ];
 
+            $includeDescendants = $request->query('include_descendants');
+            if ($includeDescendants !== null && !in_array($includeDescendants, [true, false, 0, 1, '0', '1'], true)) {
+                throw new ValidationException(['include_descendants' => ['Must be a boolean value.']]);
+            }
+            $filters['include_descendants'] = in_array($includeDescendants, [true, 1, '1'], true);
+
             if ($request->query('condition') !== null) {
                 $filters['condition'] = is_array($request->query('condition'))
                     ? $request->query('condition')
@@ -75,10 +83,11 @@ final class CatalogService
 
             $categorySlug = $request->query('category');
             if (is_string($categorySlug) && $categorySlug !== '') {
-                $category = $this->categories->findActiveBySlug($categorySlug);
-                if ($category !== null) {
-                    $filters['category_id'] = (int) $category['id'];
+                $category = $this->categories->resolvePath($categorySlug);
+                if ($category === null) {
+                    throw new NotFoundException('The requested category does not exist.');
                 }
+                $filters['category_id'] = (int) $category['id'];
             }
 
             $sellerSlug = $request->query('seller');
@@ -138,13 +147,26 @@ final class CatalogService
     /**
      * @return list<array<string,mixed>>
      */
-    public function categories(): array
+    public function categories(?int $parentId = null): array
     {
         return $this->cache->remember(
             'catalog',
-            'categories',
+            $parentId === null ? 'categories:roots' : 'categories:parent:' . $parentId,
             300,
-            fn (): array => array_map([Presenter::class, 'category'], $this->categories->publicList()),
+            function () use ($parentId): array {
+                if ($parentId !== null) {
+                    $breadcrumb = $this->categories->breadcrumb($parentId);
+                    if ($breadcrumb === [] || $breadcrumb[0]['parent_id'] !== null
+                        || (int) $breadcrumb[array_key_last($breadcrumb)]['id'] !== $parentId) {
+                        throw new NotFoundException('The requested parent category does not exist.');
+                    }
+                }
+
+                return array_map(
+                    [Presenter::class, 'category'],
+                    $this->categories->publicList($parentId),
+                );
+            },
         );
     }
 
@@ -166,12 +188,43 @@ final class CatalogService
     /**
      * @return list<string>
      */
-    public function sitemapCategorySlugs(): array
+    public function sitemapCategoryPaths(): array
     {
-        return array_values(array_map(
-            static fn (array $category): string => (string) $category['slug'],
-            array_filter($this->categories(), static fn (array $category): bool => (int) ($category['productCount'] ?? 0) > 0),
-        ));
+        return $this->cache->remember('catalog', 'category_paths', 300, function (): array {
+            $categories = $this->categories->publicAll();
+            $byId = [];
+            foreach ($categories as $category) {
+                $byId[(int) $category['id']] = $category;
+            }
+
+            $paths = [];
+            foreach ($categories as $category) {
+                $parts = [];
+                $current = $category;
+                $seen = [];
+                $hasRoot = false;
+                while (!isset($seen[(int) $current['id']])) {
+                    $currentId = (int) $current['id'];
+                    $seen[$currentId] = true;
+                    array_unshift($parts, (string) $current['slug']);
+                    if ($current['parent_id'] === null) {
+                        $hasRoot = true;
+                        break;
+                    }
+                    $parentId = (int) $current['parent_id'];
+                    if (!isset($byId[$parentId])) {
+                        break;
+                    }
+                    $current = $byId[$parentId];
+                }
+
+                if ($hasRoot) {
+                    $paths[] = implode('/', $parts);
+                }
+            }
+
+            return $paths;
+        });
     }
 
     /**
@@ -188,10 +241,10 @@ final class CatalogService
     /**
      * @return array<string,mixed>
      */
-    public function category(string $slug): array
+    public function category(string $path): array
     {
-        return $this->cache->remember('catalog', 'category:' . $slug, 300, function () use ($slug): array {
-            $category = $this->categories->findActiveBySlug($slug);
+        return $this->cache->remember('catalog', 'category:' . $path, 300, function () use ($path): array {
+            $category = $this->categories->resolvePath($path);
             if ($category === null) {
                 throw new NotFoundException('The requested category does not exist.');
             }
@@ -199,7 +252,7 @@ final class CatalogService
             $presented = Presenter::category($category);
             $presented['children'] = array_map(
                 [Presenter::class, 'category'],
-                $this->categories->activeChildren((int) $category['id']),
+                $this->categories->publicList((int) $category['id']),
             );
             $presented['breadcrumb'] = array_map(
                 [Presenter::class, 'category'],

@@ -23,6 +23,13 @@
     "active": "Imechaguliwa",
     "saved": "Unaweza kubadilisha lugha wakati wowote kwenye menyu."
   },
+  "theme": {
+    "selectTheme": "Mwonekano",
+    "light": "Mwangaza",
+    "dark": "Giza",
+    "system": "Mipangilio ya kifaa",
+    "currentOption": "{{theme}} (sasa)"
+  },
   "common": {
     "actions": {
       "save": "Hifadhi",
@@ -366,6 +373,11 @@
     "breadcrumb": "Makundi",
     "title": "Nunua kwa kundi",
     "description": "Tazama bidhaa {{products}} zinazopatikana katika makundi {{categories}}.",
+    "mainDescription": "Chagua mojawapo ya makundi makuu {{categories}} ili kuvinjari bidhaa.",
+    "subcategories": "Vinjari makundi madogo",
+    "directProducts": "Bidhaa katika kundi hili",
+    "allProducts": "Bidhaa zote katika kundi hili na makundi madogo",
+    "browseAllProducts": "Vinjari bidhaa zote katika kundi hili",
     "items": "Bidhaa {{formattedCount}}",
     "browse": "Tazama {{category}}",
     "notFound": "Kundi halijapatikana",

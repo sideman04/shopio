@@ -34,6 +34,7 @@ import { homeRouteForRole, useActiveRole, useAuthStore, useIsAuthenticated } fro
 import { toast } from '@/context/uiStore'
 import { useCategories } from '@/context/catalogStore'
 import { LanguageSwitcher } from '@/components/i18n/LanguageSwitcher'
+import { ThemeSelector } from '@/components/navigation/ThemeSelector'
 import { errorMessage } from '@/services/apiClient'
 
 const NAV = [
@@ -213,6 +214,9 @@ export function Header() {
               <span className="hidden sm:inline-flex">
                 <LanguageSwitcher variant="compact" />
               </span>
+              <span className="hidden sm:inline-flex">
+                <ThemeSelector />
+              </span>
 
               {authenticated && user && (
                 <NotificationBell userId={user.id} notificationsHref={notificationsHref} poll />
@@ -352,6 +356,11 @@ export function Header() {
         <div className="mt-5 border-t border-ink-200 pt-4">
           <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-ink-400">{t('language.menuLabel')}</p>
           <LanguageSwitcher align="left" />
+        </div>
+
+        <div className="mt-5 border-t border-ink-200 pt-4">
+          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-ink-400">{t('theme.selectTheme')}</p>
+          <ThemeSelector showLabel align="left" />
         </div>
 
         <div className="mt-6 border-t border-ink-200 pt-5">

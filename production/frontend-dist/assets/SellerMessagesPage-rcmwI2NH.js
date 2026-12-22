@@ -1,0 +1,1 @@
+import{j as e}from"./index-Chv05LmW.js";import{C as o}from"./ConversationInbox-EAKL4DcL.js";import"./PageHeader-_OA_7jPz.js";import"./marketplaceService-TZXD6iy-.js";function i(){return e.jsx(o,{scope:"seller"})}export{i as default};

@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { SlidersHorizontal } from 'lucide-react'
-import type { Product, SortKey } from '@/types'
+import type { CategoryDetail, Product, SortKey } from '@/types'
 import { ProductGrid } from '@/components/products/ProductGrid'
 import {
   EMPTY_FILTERS,
@@ -28,6 +28,7 @@ import { isBannerLive, sortBanners } from '@/lib/banners'
 import { useBannerRotation } from '@/components/storefront/useBannerRotation'
 import { LoadError } from '@/components/ui/LoadError'
 import { CategoryGridSkeleton, ProductGridSkeleton } from '@/components/ui/Skeleton'
+import { ApiError } from '@/services/apiClient'
 
 const PAGE_SIZE = 12
 
@@ -45,27 +46,16 @@ function countActive(filters: ProductFilters) {
 /** Category listing: scoped filters, sorting and pagination for one category. */
 export default function CategoryDetailPage() {
   const { t } = useTranslation()
-  const { slug = '' } = useParams()
+  const { '*': routePath = '' } = useParams()
+  const navigate = useNavigate()
   const categories = useCategories()
   const banners = useCatalogStore((s) => s.banners)
-  const categoryLoadState = useCatalogStore((s) => s.categoryLoadState)
-  const categoryLoadError = useCatalogStore((s) => s.categoryLoadError)
-  const category = categories.find((c) => c.slug === slug)
-  const childCategories = categories.filter((candidate) => candidate.parentId === category?.id)
-  const breadcrumbCategories = useMemo(() => {
-    if (!category) return []
-    const path: typeof categories = []
-    let current: (typeof categories)[number] | undefined = category
-    const seen = new Set<number>()
-    while (current && !seen.has(current.id)) {
-      seen.add(current.id)
-      path.unshift(current)
-      current = current.parentId === null
-        ? undefined
-        : categories.find((candidate) => candidate.id === current?.parentId)
-    }
-    return path
-  }, [categories, category])
+  const [category, setCategory] = useState<CategoryDetail | null>(null)
+  const [categoryLoading, setCategoryLoading] = useState(true)
+  const [categoryError, setCategoryError] = useState<unknown>(null)
+  const [categoryRetry, setCategoryRetry] = useState(0)
+  const childCategories = category?.children ?? []
+  const breadcrumbCategories = category?.breadcrumb ?? []
   const categoryBanners = useMemo(
     () => sortBanners(banners.filter((banner) => banner.placement === 'category' && isBannerLive(banner))),
     [banners],
@@ -75,6 +65,7 @@ export default function CategoryDetailPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const sort = (searchParams.get('sort') as SortKey) ?? 'popularity'
   const page = Number(searchParams.get('page') ?? 1)
+  const allProducts = searchParams.get('products') === 'all'
 
   const [filters, setFilters] = useState<ProductFilters>(EMPTY_FILTERS)
   const [items, setItems] = useState<Product[]>([])
@@ -90,10 +81,37 @@ export default function CategoryDetailPage() {
 
   useEffect(() => {
     let cancelled = false
+    setCategory(null)
+    setCategoryError(null)
+    setCategoryLoading(true)
+    categoryService.getCategory(routePath)
+      .then((result) => {
+        if (cancelled) return
+        setCategory(result)
+        const canonicalPath = result.breadcrumb.map((item) => item.slug).join('/')
+        if (canonicalPath && routePath !== canonicalPath) {
+          navigate(`/categories/${canonicalPath}${window.location.search}`, { replace: true })
+        }
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) setCategoryError(error)
+      })
+      .finally(() => {
+        if (!cancelled) setCategoryLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [routePath, categoryRetry, navigate])
+
+  useEffect(() => {
+    if (!category) return
+    let cancelled = false
     setLoading(true)
     productService
       .queryProducts({
-        categories: slug ? [slug] : undefined,
+        categories: [category.slug],
+        includeDescendants: allProducts,
         sort,
         page,
         pageSize: PAGE_SIZE,
@@ -121,32 +139,32 @@ export default function CategoryDetailPage() {
     return () => {
       cancelled = true
     }
-  }, [slug, sort, page, filters, retry])
+  }, [category, allProducts, sort, page, filters, retry])
+
+  if (categoryLoading) {
+    return (
+      <div className="container-page py-8">
+        <CategoryGridSkeleton count={1} />
+        <div className="mt-8">
+          <ProductGridSkeleton count={8} />
+        </div>
+      </div>
+    )
+  }
+
+  if (categoryError && !(categoryError instanceof ApiError && categoryError.status === 404)) {
+    return (
+      <div className="container-page py-16">
+        <LoadError
+          title={t('categories.loadError')}
+          message={categoryError instanceof Error ? categoryError.message : t('errors.networkRetry')}
+          onRetry={() => setCategoryRetry((value) => value + 1)}
+        />
+      </div>
+    )
+  }
 
   if (!category) {
-    if (categoryLoadState !== 'ready' && categoryLoadState !== 'error') {
-      return (
-        <div className="container-page py-8">
-          <CategoryGridSkeleton count={1} />
-          <div className="mt-8">
-            <ProductGridSkeleton count={8} />
-          </div>
-        </div>
-      )
-    }
-
-    if (categoryLoadState === 'error') {
-      return (
-        <div className="container-page py-16">
-          <LoadError
-            title={t('categories.loadError')}
-            message={categoryLoadError ?? t('errors.networkRetry')}
-            onRetry={() => void categoryService.listCategories({ status: 'active' }).catch(() => undefined)}
-          />
-        </div>
-      )
-    }
-
     return (
       <div className="container-page py-20">
         <EmptyState
@@ -175,9 +193,11 @@ export default function CategoryDetailPage() {
         <div className="container-page py-8 sm:py-10">
           <Breadcrumbs items={[
             { label: t('categories.breadcrumb'), to: '/categories' },
-            ...breadcrumbCategories.map((item) => ({
+            ...breadcrumbCategories.map((item, index) => ({
               label: item.name,
-              ...(item.id === category.id ? {} : { to: `/categories/${item.slug}` }),
+              ...(item.id === category.id ? {} : {
+                to: `/categories/${breadcrumbCategories.slice(0, index + 1).map((part) => part.slug).join('/')}`,
+              }),
             })),
           ]} />
           <div className="mt-5 grid items-center gap-6 sm:grid-cols-[1fr_auto]">
@@ -225,16 +245,35 @@ export default function CategoryDetailPage() {
 
       {childCategories.length > 0 && (
         <div className="border-b border-ink-200 bg-white">
-          <div className="container-page flex gap-2 overflow-x-auto py-4">
-            {childCategories.map((child) => (
-              <Link
-                key={child.id}
-                to={`/categories/${child.slug}`}
-                className="shrink-0 rounded-full border border-ink-200 px-4 py-2 text-sm font-medium text-ink-700 transition hover:border-ink-400 hover:text-ink"
-              >
-                {child.name}
-              </Link>
-            ))}
+          <div className="container-page py-6">
+            <h2 className="mb-4 text-sm font-semibold text-ink-700">{t('categories.subcategories')}</h2>
+            <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {childCategories.map((child) => (
+                <li key={child.id}>
+                  <Link
+                    to={`/categories/${[...breadcrumbCategories.map((item) => item.slug), child.slug].join('/')}`}
+                    className="group flex h-full flex-col overflow-hidden rounded-card border border-ink-200 bg-white shadow-card transition-shadow hover:shadow-lift focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/70 focus-visible:ring-offset-2"
+                  >
+                    <SmartImage
+                      src={child.imageUrl ?? undefined}
+                      alt={child.name}
+                      wrapperClassName="aspect-[16/10]"
+                      fallbackLabel={child.name}
+                      className="transition-transform duration-500 group-hover:scale-105"
+                    />
+                    <span className="flex items-center justify-between gap-3 p-4 text-sm font-semibold text-ink">
+                      {child.name}
+                      <span className="text-xs font-medium text-ink-500">
+                        {t('categories.items', {
+                          count: child.productCount ?? 0,
+                          formattedCount: formatNumber(child.productCount ?? 0),
+                        })}
+                      </span>
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
           </div>
         </div>
       )}
@@ -260,6 +299,18 @@ export default function CategoryDetailPage() {
 
           <div>
             <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+              {childCategories.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setParam({ products: allProducts ? null : 'all', page: null })
+                  }}
+                  className="text-sm font-medium text-ink underline underline-offset-4"
+                  aria-pressed={allProducts}
+                >
+                  {allProducts ? t('categories.directProducts') : t('categories.browseAllProducts')}
+                </button>
+              )}
               <Button
                 variant="outline"
                 size="sm"
@@ -286,6 +337,9 @@ export default function CategoryDetailPage() {
               />
             ) : (
               <>
+                <h2 className="mb-4 text-lg font-semibold text-ink">
+                  {allProducts ? t('categories.allProducts') : t('categories.directProducts')}
+                </h2>
                 {loadError && (
                   <LoadError
                     className="mb-5"

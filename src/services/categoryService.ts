@@ -1,6 +1,6 @@
-import type { Category, Paginated } from '@/types'
+import type { Category, CategoryDetail, Paginated } from '@/types'
 import { useCatalogStore } from '@/context/catalogStore'
-import { api } from './apiClient'
+import { ApiError, api } from './apiClient'
 import { mapCategory, paginate } from './mappers'
 
 /** Category service — `/categories` and `/categories/{slug}`. */
@@ -8,6 +8,8 @@ import { mapCategory, paginate } from './mappers'
 export interface CategoryQuery {
   q?: string
   status?: Category['status']
+  /** Omit or pass null for roots; an id loads only that category's children. */
+  parentId?: number | null
   page?: number
   pageSize?: number
 }
@@ -20,11 +22,14 @@ function remember(categories: Category[]) {
 }
 
 export async function listCategories(query: CategoryQuery = {}): Promise<Paginated<Category>> {
-  const { page = 1, pageSize = 50, status, q } = query
+  const { page = 1, pageSize = 500, status, q, parentId } = query
   const state = useCatalogStore.getState()
   state.setCategoryLoadState('loading')
   try {
-    const response = await api.get<Record<string, unknown>[]>('/categories', { anonymous: true })
+    const response = await api.get<Record<string, unknown>[]>('/categories', {
+      anonymous: true,
+      query: { parent_id: parentId },
+    })
     let items = (response.data ?? []).map(mapCategory)
 
     remember(items)
@@ -52,35 +57,46 @@ export async function listCategories(query: CategoryQuery = {}): Promise<Paginat
   }
 }
 
-export async function getCategory(slug: string): Promise<Category | undefined> {
-  try {
-    const response = await api.get<Record<string, unknown>>(`/categories/${encodeURIComponent(slug)}`, {
-      anonymous: true,
-    })
-    const category = mapCategory(response.data)
-    remember([category])
-    return category
-  } catch {
-    return undefined
+export async function getCategory(path: string): Promise<CategoryDetail> {
+  const encodedPath = path.split('/').map((part) => encodeURIComponent(part)).join('/')
+  const response = await api.get<Record<string, unknown>>(`/categories/${encodedPath}`, {
+    anonymous: true,
+  })
+  if (!response.data || typeof response.data !== 'object') {
+    throw new ApiError('The requested category does not exist.', 404)
   }
+  const detail: CategoryDetail = {
+    ...mapCategory(response.data),
+    children: Array.isArray(response.data.children)
+      ? response.data.children.map((row) => mapCategory(row as Record<string, unknown>))
+      : [],
+    breadcrumb: Array.isArray(response.data.breadcrumb)
+      ? response.data.breadcrumb.map((row) => mapCategory(row as Record<string, unknown>))
+      : [],
+  }
+  remember([...detail.breadcrumb, detail, ...detail.children])
+  return detail
 }
 
 /** Active product counts keyed by category slug, from loaded catalogue data. */
 export function countByCategory(): Record<string, number> {
   const counts: Record<string, number> = {}
   const { products, categories } = useCatalogStore.getState()
+  const authoritative = new Set<string>()
 
   categories.forEach((category) => {
-    if (category.productCount !== undefined) counts[category.slug] = category.productCount
+    if (category.productCount !== undefined) {
+      counts[category.slug] = category.productCount
+      authoritative.add(category.slug)
+    }
   })
 
   products
     .filter((product) => product.status === 'active')
     .forEach((product) => {
       if (!product.categorySlug) return
-      if (counts[product.categorySlug] === undefined) {
-        counts[product.categorySlug] = 0
-      }
+      if (authoritative.has(product.categorySlug)) return
+      if (counts[product.categorySlug] === undefined) counts[product.categorySlug] = 0
       counts[product.categorySlug] += 1
     })
 

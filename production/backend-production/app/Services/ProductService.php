@@ -96,6 +96,9 @@ final class ProductService
             if ($category === null || ($category['status'] ?? null) !== 'active') {
                 throw new ValidationException(['category_id' => ['The selected category does not exist or is inactive.']]);
             }
+            $this->validateCategoryPath((int) $data['category_id'], $data['category_path'] ?? null);
+        } elseif (!empty($data['category_path'])) {
+            throw new ValidationException(['category_path' => ['A category path requires a selected category.']]);
         }
 
         $productId = $this->db->transaction(function () use ($data, $sellerId): int {
@@ -150,6 +153,9 @@ final class ProductService
             if ($category === null || ($category['status'] ?? null) !== 'active') {
                 throw new ValidationException(['category_id' => ['Choose an available active category.']]);
             }
+            $this->validateCategoryPath((int) $data['category_id'], $data['category_path'] ?? null);
+        } elseif (!empty($data['category_path'])) {
+            throw new ValidationException(['category_path' => ['A category path requires a selected category.']]);
         }
 
         $this->db->transaction(function () use ($productId, $data): void {
@@ -714,5 +720,12 @@ final class ProductService
         }
 
         return $slug;
+    }
+
+    private function validateCategoryPath(int $categoryId, mixed $path): void
+    {
+        if ($path !== null && (!is_string($path) || !$this->categories->matchesActivePath($categoryId, $path))) {
+            throw new ValidationException(['category_path' => ['The selected category path is invalid. Reload categories and choose again.']]);
+        }
     }
 }

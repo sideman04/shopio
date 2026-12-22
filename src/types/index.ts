@@ -161,6 +161,11 @@ export interface Category {
   productCount?: number
 }
 
+export interface CategoryDetail extends Category {
+  children: Category[]
+  breadcrumb: Category[]
+}
+
 export type ProductStatus = 'draft' | 'pending_review' | 'active' | 'rejected' | 'archived'
 export type ConditionType = 'new' | 'used' | 'refurbished'
 

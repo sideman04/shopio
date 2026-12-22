@@ -22,7 +22,6 @@ export default function CategoriesPage() {
   const loadState = useCatalogStore((state) => state.categoryLoadState)
   const loadError = useCatalogStore((state) => state.categoryLoadError)
 
-  const total = useMemo(() => Object.values(counts).reduce((a, b) => a + b, 0), [counts])
   const mainCategories = useMemo(() => categories.filter((category) => category.parentId === null), [categories])
 
   return (
@@ -32,24 +31,21 @@ export default function CategoriesPage() {
           <Breadcrumbs items={[{ label: t('categories.breadcrumb') }]} />
           <h1 className="mt-4 text-2xl font-bold tracking-tight sm:text-3xl">{t('categories.title')}</h1>
           <p className="mt-2 max-w-2xl text-sm text-ink-600">
-            {t('categories.description', {
-              products: formatNumber(total),
-              categories: formatNumber(categories.length),
-            })}
+            {t('categories.mainDescription', { categories: formatNumber(mainCategories.length) })}
           </p>
         </div>
       </div>
 
       <div className="container-page py-8 sm:py-10">
-        {loadState === 'error' && categories.length === 0 ? (
+        {loadState === 'error' && mainCategories.length === 0 ? (
           <LoadError
             title={t('categories.loadError')}
             message={loadError ?? t('errors.networkRetry')}
             onRetry={() => void categoryService.listCategories({ status: 'active' }).catch(() => undefined)}
           />
-        ) : loadState !== 'ready' && categories.length === 0 ? (
+        ) : loadState !== 'ready' && mainCategories.length === 0 ? (
           <CategoryGridSkeleton />
-        ) : categories.length === 0 ? (
+        ) : mainCategories.length === 0 ? (
           <EmptyState
             icon={<PackageSearch className="h-5 w-5" />}
             title={t('categories.emptyTitle')}

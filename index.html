@@ -43,8 +43,8 @@
         min-height: 100vh;
         min-height: 100dvh;
         place-items: center;
-        background: #fff;
-        color: #111;
+        background: var(--boot-background, #fff);
+        color: var(--boot-foreground, #111);
         font-family: Inter, Arial, sans-serif;
       }
 
@@ -133,6 +133,37 @@
       } catch (error) {
         // Storage can be unavailable in private browsing; the app falls back
         // to English and shows the language chooser.
+      }
+    </script>
+    <script>
+      // Resolve the saved theme before first paint to avoid a light flash.
+      try {
+        var savedTheme = localStorage.getItem('ragize.theme')
+        var selectedTheme =
+          savedTheme === 'light' || savedTheme === 'dark' || savedTheme === 'system'
+            ? savedTheme
+            : 'light'
+        var resolvedTheme =
+          selectedTheme === 'system'
+            ? window.matchMedia('(prefers-color-scheme: dark)').matches
+              ? 'dark'
+              : 'light'
+            : selectedTheme
+        document.documentElement.dataset.theme = resolvedTheme
+        document.documentElement.classList.toggle('dark', resolvedTheme === 'dark')
+        document.documentElement.style.colorScheme = resolvedTheme
+        document.documentElement.style.setProperty(
+          '--boot-background',
+          resolvedTheme === 'dark' ? '#17191c' : '#ffffff',
+        )
+        document.documentElement.style.setProperty(
+          '--boot-foreground',
+          resolvedTheme === 'dark' ? '#f2f4f6' : '#111111',
+        )
+        var themeColor = document.querySelector('meta[name="theme-color"]')
+        if (themeColor) themeColor.content = resolvedTheme === 'dark' ? '#17191c' : '#ffffff'
+      } catch (error) {
+        document.documentElement.dataset.theme = 'light'
       }
     </script>
     <script>

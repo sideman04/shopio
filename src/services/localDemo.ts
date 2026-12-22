@@ -704,10 +704,70 @@ async function handleLocalRequest<T>(
       item.store_slug === slug && item.verification_status === 'approved' && item.status === 'active',
     ) ?? null) as T)
   }
-  if (path === '/products') return envelope(publicProducts() as T)
+  if (path === '/products') {
+    let rows = publicProducts()
+    const categorySlug = query?.category
+    if (typeof categorySlug === 'string' && categorySlug) {
+      const allCategories = demoCategories()
+      const category = allCategories.find((item) => item.slug === categorySlug && item.status === 'active')
+      if (!category) return envelope([] as T)
+
+      const categoryIds = new Set<number>([Number(category.id)])
+      if (query?.include_descendants === 1 || query?.include_descendants === '1') {
+        let frontier = [Number(category.id)]
+        while (frontier.length > 0) {
+          const next = allCategories
+            .filter((item) => item.status === 'active' && frontier.includes(Number(item.parent_id)))
+            .map((item) => Number(item.id))
+            .filter((id) => !categoryIds.has(id))
+          next.forEach((id) => categoryIds.add(id))
+          frontier = next
+        }
+      }
+      rows = rows.filter((product) => categoryIds.has(Number(product.category_id)))
+    }
+    return envelope(rows as T)
+  }
   if (path.startsWith('/products/')) { const product = publicProducts().find((item) => item.slug === decodeURIComponent(path.slice('/products/'.length))); return envelope((product ?? null) as T) }
-  if (path === '/categories') return envelope(demoCategories() as T)
-  if (path.startsWith('/categories/')) return envelope((demoCategories().find((item) => item.slug === decodeURIComponent(path.split('/').pop() || '')) ?? null) as T)
+  if (path === '/categories') {
+    const parentId = query?.parent_id
+    const rows = demoCategories().filter((category) =>
+      category.status === 'active' &&
+      (parentId == null
+        ? category.parent_id == null
+        : Number(category.parent_id) === Number(parentId)),
+    )
+    return envelope(rows as T)
+  }
+  if (path.startsWith('/categories/')) {
+    const allCategories = demoCategories()
+    const pathParts = path.slice('/categories/'.length).split('/').map(decodeURIComponent)
+    const category = allCategories.find((item) =>
+      item.status === 'active' && item.slug === pathParts[pathParts.length - 1],
+    )
+    if (!category) return envelope(null as T)
+
+    const breadcrumb: Row[] = []
+    let current: Row | undefined = category
+    const seen = new Set<number>()
+    while (current && !seen.has(Number(current.id))) {
+      seen.add(Number(current.id))
+      breadcrumb.unshift(current)
+      current = current.parent_id == null
+        ? undefined
+        : allCategories.find((item) => item.id === Number(current?.parent_id) && item.status === 'active')
+    }
+    if (pathParts.length > 1 && breadcrumb.map((item) => item.slug).join('/') !== pathParts.join('/')) {
+      return envelope(null as T)
+    }
+    return envelope({
+      ...category,
+      children: allCategories.filter((item) =>
+        item.status === 'active' && Number(item.parent_id) === Number(category.id),
+      ),
+      breadcrumb,
+    } as T)
+  }
   if (path === '/banners') {
     const defaults = [{ id: 1, title: 'Thoughtful pieces for everyday living', subtitle: 'Discover the RAGIZE demo collection', image_url: imgWide(PHOTOS.furniture[2]), button_text: 'Shop now', target_url: '/shop', placement: 'home_hero', status: 'active', sort_order: 1 }]
     return envelope(storedRows(keys.banners, defaults) as T)

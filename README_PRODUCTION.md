@@ -41,6 +41,14 @@ Required PHP: PHP 8.3 or later. Required extensions: `pdo_mysql`, `mbstring`, `f
 
 Composer/vendor dependencies are included in `production/backend-production/vendor/`; Composer execution is not required on cPanel. The document-generation bundle requires the included Dompdf and PhpSpreadsheet packages and must not be deployed as the old backend-only vendor directory.
 
+## Category Hierarchy
+
+The public `GET /api/v1/categories` endpoint returns active root categories only. Pass `parent_id` to retrieve only that active category's direct children. Category detail routes accept hierarchy paths such as `/categories/fashion/men`; detail responses include direct children and a root-to-category breadcrumb. Legacy single-slug links remain resolvable and are canonicalized by the storefront.
+
+`GET /api/v1/products?category=<slug>` returns products assigned directly to that category. Add `include_descendants=1` to also include active descendant-category products. Both modes retain the public active-product and approved-seller visibility rules.
+
+The hierarchy uses the existing `categories.parent_id`; this feature adds no category records, rewrites, or product reassignment migration. Migration `0023_hierarchical_categories.sql` supplies the child-navigation indexes and self-parent guard for databases that have not applied it. Check migration state first and never apply it twice.
+
 ## Document Generation Installation
 
 The production backend includes branded server-side PDF generation for payment receipts, customer and seller invoices, packing slips, payout statements, and financial reports, plus XLSX exports. Generated PDFs use the RAGIZE logo from `backend-production/public/logo.png`; keep that asset with the deployed backend.

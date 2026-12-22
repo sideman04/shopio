@@ -94,7 +94,7 @@ return static function (Router $r): void {
     $r->get('/products/{slug}', [CatalogController::class, 'product']);
     $r->get('/products/{slug}/reviews', [CatalogController::class, 'productReviews']);
     $r->get('/categories', [CatalogController::class, 'categories']);
-    $r->get('/categories/{slug}', [CatalogController::class, 'category']);
+    $r->get('/categories/{path:.*}', [CatalogController::class, 'category']);
     $r->get('/banners', [CatalogController::class, 'banners']);
     $r->get('/storefront/settings', [PlatformSettingsController::class, 'storefront']);
     $r->get('/stores/{slug}', [CatalogController::class, 'store'], ['mw.auth.optional']);

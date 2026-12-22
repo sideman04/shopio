@@ -94,6 +94,8 @@ export default function SellerProductFormPage() {
   const [product, setProduct] = useState<Product | null>(null)
   const [categories, setCategories] = useState<Category[]>([])
   const [categoryPath, setCategoryPath] = useState<number[]>([])
+  const [categoryPathLoading, setCategoryPathLoading] = useState(false)
+  const [categoryPathError, setCategoryPathError] = useState<string | null>(null)
   const [productLoading, setProductLoading] = useState(isEdit)
   const [productLoadError, setProductLoadError] = useState<string | null>(null)
   const [categoryLoading, setCategoryLoading] = useState(true)
@@ -108,6 +110,7 @@ export default function SellerProductFormPage() {
   const submittedRef = useRef(false)
   const [previewOpen, setPreviewOpen] = useState(false)
   const [cameraOpen, setCameraOpen] = useState(false)
+  const categorySelectionRequest = useRef(0)
 
   const loadCategories = useCallback(async () => {
     setCategoryLoading(true)
@@ -197,22 +200,47 @@ export default function SellerProductFormPage() {
   }, [defaultValues, isEdit, product, reset])
 
   useEffect(() => {
-    if (isEdit && product?.categoryId && categories.length > 0) {
-      const path: number[] = []
-      let current = categories.find((category) => category.id === product.categoryId)
-      const seen = new Set<number>()
-      while (current && !seen.has(current.id)) {
-        seen.add(current.id)
-        path.unshift(current.id)
-        current = current.parentId === null
-          ? undefined
-          : categories.find((category) => category.id === current?.parentId)
-      }
-      setCategoryPath(path)
-    } else if (!isEdit) {
-      setCategoryPath([])
+    if (!isEdit || !product?.categorySlug) {
+      if (!isEdit) setCategoryPath([])
+      return
     }
-  }, [categories, isEdit, product])
+
+    let active = true
+    const categorySlug = product.categorySlug
+    setCategoryPathLoading(true)
+    setCategoryPathError(null)
+    void (async () => {
+      const detail = await categoryService.getCategory(categorySlug)
+      const intermediateChildren = await Promise.all(
+        detail.breadcrumb.slice(0, -1).map(async (ancestor) =>
+          (await categoryService.listCategories({ status: 'active', parentId: ancestor.id })).items,
+        ),
+      )
+      if (!active) return
+
+      const pathCategories = [
+        ...detail.breadcrumb,
+        ...intermediateChildren.flat(),
+        ...detail.children,
+      ]
+      setCategories((current) => {
+        const byId = new Map(current.map((category) => [category.id, category]))
+        pathCategories.forEach((category) => byId.set(category.id, { ...byId.get(category.id), ...category }))
+        return Array.from(byId.values())
+      })
+      setCategoryPath(detail.breadcrumb.map((category) => category.id))
+    })()
+      .catch((error: unknown) => {
+        if (active) setCategoryPathError(errorMessage(error, 'The product category path could not be loaded.'))
+      })
+      .finally(() => {
+        if (active) setCategoryPathLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [isEdit, product])
 
   const nameValue = watch('name') ?? ''
   const priceValue = watch('price') || 0
@@ -225,6 +253,7 @@ export default function SellerProductFormPage() {
   const categoryLevels = useMemo(() => {
     const levels: Category[][] = []
     let parentId: number | null = null
+    const seen = new Set<number>()
     while (true) {
       const options = categories.filter((category) =>
         parentId === null ? category.parentId === null : category.parentId === parentId,
@@ -233,6 +262,8 @@ export default function SellerProductFormPage() {
       levels.push(options)
       const selectedId = categoryPath[levels.length - 1]
       if (selectedId === undefined) break
+      if (seen.has(selectedId)) break
+      seen.add(selectedId)
       parentId = selectedId
     }
     return levels
@@ -447,6 +478,10 @@ export default function SellerProductFormPage() {
   const save = (status: ProductStatus) => {
     void handleSubmit(async (values) => {
       if (submittedRef.current) return
+      if (!Number.isInteger(values.categoryId) || values.categoryId < 1) {
+        toast.error('Choose a product category', 'Select a category with no further subcategories before saving.')
+        return
+      }
       if (images.length === 0) {
         toast.error('At least one image is required', 'Add a product photo before saving.')
         return
@@ -459,6 +494,7 @@ export default function SellerProductFormPage() {
       const payload: ProductFormValues = {
         name: values.name.trim(),
         categoryId: values.categoryId,
+        categoryPath,
         shortDescription: values.shortDescription.trim(),
         description: values.description.trim(),
         brand: values.brand.trim(),
@@ -561,20 +597,55 @@ export default function SellerProductFormPage() {
                       label={levelIndex === 0 ? 'Main category' : `Subcategory level ${levelIndex + 1}`}
                       placeholder={levelIndex === 0 ? 'Select a main category' : 'Select a subcategory'}
                       value={categoryPath[levelIndex] ? String(categoryPath[levelIndex]) : ''}
-                      onChange={(event) => {
+                      onChange={async (event) => {
                         const nextId = Number(event.target.value)
                         const nextPath = categoryPath.slice(0, levelIndex)
-                        if (Number.isInteger(nextId) && nextId > 0) nextPath.push(nextId)
+                        const selected = options.find((category) => category.id === nextId)
+                        if (!selected) {
+                          categorySelectionRequest.current += 1
+                          setCategoryPath(nextPath)
+                          setValue('categoryId', 0, { shouldValidate: true })
+                          setCategoryPathError(null)
+                          return
+                        }
+
+                        nextPath.push(nextId)
                         setCategoryPath(nextPath)
-                        setValue('categoryId', nextId, { shouldValidate: true })
+                        setValue('categoryId', 0, { shouldValidate: true })
+                        setCategoryPathError(null)
+                        const requestId = ++categorySelectionRequest.current
+                        try {
+                          const children = await categoryService.listCategories({
+                            status: 'active',
+                            parentId: nextId,
+                          })
+                          if (requestId !== categorySelectionRequest.current) return
+                          setCategories((current) => {
+                            const byId = new Map(current.map((category) => [category.id, category]))
+                            children.items.forEach((category) => byId.set(category.id, category))
+                            return Array.from(byId.values())
+                          })
+                          setValue('categoryId', children.items.length === 0 ? nextId : 0, {
+                            shouldValidate: true,
+                          })
+                        } catch (error) {
+                          if (requestId === categorySelectionRequest.current) {
+                            setCategoryPathError(errorMessage(error, 'Subcategories could not be loaded.'))
+                          }
+                        }
                       }}
                       options={options.map((category) => ({ label: category.name, value: String(category.id) }))}
                       error={levelIndex === categoryLevels.length - 1 ? errors.categoryId?.message : undefined}
-                      disabled={options.length === 0}
+                      disabled={options.length === 0 || categoryPathLoading}
                     />
                   ))
                 )}
               </div>
+              {categoryPathError && (
+                <Alert tone="danger" title="Category selection could not be loaded">
+                  {categoryPathError}
+                </Alert>
+              )}
               {categoryLoadError ? (
                 <div className="sm:col-span-2">
                   <Alert tone="danger" title="Categories could not be loaded">
@@ -588,7 +659,8 @@ export default function SellerProductFormPage() {
                 <p className="sm:col-span-2 text-sm text-ink-500" role="status">
                   No active categories are available right now.
                 </p>
-              ) : !categoryLoading && product?.categoryId && !categories.some((category) => category.id === product.categoryId) ? (
+              ) : !categoryLoading && !categoryPathLoading && product?.categoryId &&
+                !categories.some((category) => category.id === product.categoryId) ? (
                 <p className="sm:col-span-2 text-sm text-gold-700" role="status">
                   This product’s current category is inactive. Choose an active category before saving.
                 </p>

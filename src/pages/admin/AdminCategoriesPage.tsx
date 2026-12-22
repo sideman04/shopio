@@ -74,7 +74,36 @@ export default function AdminCategoriesPage() {
       .catch((error) => toast.error('Could not load categories', errorMessage(error)))
   }, [])
 
-  const sorted = useMemo(() => [...categories].sort((a, b) => a.sortOrder - b.sortOrder), [categories])
+  const sorted = useMemo(() => {
+    const byParent = new Map<number | null, Category[]>()
+    const compare = (a: Category, b: Category) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name)
+    categories.forEach((category) => {
+      const siblings = byParent.get(category.parentId) ?? []
+      siblings.push(category)
+      byParent.set(category.parentId, siblings)
+    })
+    byParent.forEach((siblings) => siblings.sort(compare))
+
+    const tree: Category[] = []
+    const visited = new Set<number>()
+    const appendChildren = (parentId: number | null) => {
+      for (const category of byParent.get(parentId) ?? []) {
+        if (visited.has(category.id)) continue
+        visited.add(category.id)
+        tree.push(category)
+        appendChildren(category.id)
+      }
+    }
+
+    appendChildren(null)
+    categories.slice().sort(compare).forEach((category) => {
+      if (visited.has(category.id)) return
+      visited.add(category.id)
+      tree.push(category)
+      appendChildren(category.id)
+    })
+    return tree
+  }, [categories])
   const filtered = useMemo(() => {
     const needle = search.trim().toLowerCase()
     if (!needle) return sorted
@@ -248,7 +277,7 @@ export default function AdminCategoriesPage() {
     <div className="space-y-6">
       <PageHeader
         title="Categories"
-        description="The top-level taxonomy that structures storefront navigation and search."
+        description="Manage main categories, subcategories, and nested storefront navigation."
         actions={
           <Button onClick={openAdd}>
             <Plus className="h-4 w-4" />
@@ -258,7 +287,7 @@ export default function AdminCategoriesPage() {
       />
 
       <section aria-label="Category summary" className="grid grid-cols-2 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
-        <StatCard label="Total categories" value={formatNumber(categories.length)} icon={<FolderTree className="h-4 w-4" />} hint="top-level" />
+        <StatCard label="Total categories" value={formatNumber(categories.length)} icon={<FolderTree className="h-4 w-4" />} hint="main and nested" />
         <StatCard label="Active / inactive" value={`${activeCount} / ${inactiveCount}`} icon={<FolderTree className="h-4 w-4" />} hint="shown in navigation" />
         <StatCard label="Products categorised" value={formatNumber(totalProducts)} icon={<FolderTree className="h-4 w-4" />} hint="active listings" />
       </section>
@@ -309,6 +338,9 @@ export default function AdminCategoriesPage() {
                       <span className="font-medium text-ink" style={{ marginLeft: `${depthFor(category) * 16}px` }}>
                         {depthFor(category) > 0 ? '└ ' : ''}{category.name}
                       </span>
+                      <Badge tone={depthFor(category) === 0 ? 'dark' : 'neutral'}>
+                        {depthFor(category) === 0 ? 'Main' : `Level ${depthFor(category) + 1}`}
+                      </Badge>
                     </div>
                   </TD>
                   <TD className="whitespace-nowrap text-ink-500">/{category.slug}</TD>
