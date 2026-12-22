@@ -22,6 +22,7 @@ import { sortBanners } from '@/lib/banners'
 export interface ProductFormValues {
   name: string
   categoryId: number
+  categoryPath?: number[]
   shortDescription: string
   description: string
   brand: string
@@ -229,11 +230,16 @@ export function useCategoryCounts() {
   return useCatalogStore(
     useShallow((s) => {
       const counts: Record<string, number> = {}
+      const authoritative = new Set<string>()
       s.categories.forEach((category) => {
-        if (category.productCount !== undefined) counts[category.slug] = category.productCount
+        if (category.productCount !== undefined) {
+          counts[category.slug] = category.productCount
+          authoritative.add(category.slug)
+        }
       })
       s.products.forEach((p) => {
         if (!p.categorySlug || p.status !== 'active') return
+        if (authoritative.has(p.categorySlug)) return
         if (counts[p.categorySlug] === undefined) counts[p.categorySlug] = 0
         counts[p.categorySlug] += 1
       })

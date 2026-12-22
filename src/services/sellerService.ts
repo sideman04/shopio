@@ -126,6 +126,7 @@ export async function updatePreferences(preferences: Record<string, unknown>): P
 interface ProductPayload {
   name: string
   category_id: number | null
+  category_path?: string
   short_description: string | null
   description: string | null
   brand: string | null
@@ -156,6 +157,9 @@ function formToCreatePayload(values: ProductFormValues): ProductPayload {
   return {
     name: values.name,
     category_id: values.categoryId ?? null,
+    ...(values.categoryPath?.length
+      ? { category_path: values.categoryPath.join('/') }
+      : {}),
     brand: values.brand.trim() || null,
     description: values.description.trim() || null,
     short_description: values.shortDescription.trim() || null,
@@ -299,6 +303,7 @@ export async function updateSellerProduct(
   }
   if (values.categoryId !== undefined && values.categoryId !== current.categoryId) {
     payload.category_id = values.categoryId
+    if (values.categoryPath?.length) payload.category_path = values.categoryPath.join('/')
   }
   if (imageChanges) {
     payload.images = imageChanges.map((image, index) => ({
@@ -606,11 +611,10 @@ export async function fetchPayouts(
   return paginate(items, response.meta, pageSize)
 }
 
-export async function requestPayout(_sellerIdIgnored: number | null, amount: number, method: string, destination: string) {
+export async function requestPayout(_sellerIdIgnored: number | null, method: string, destination: string) {
   const response = await api.post<Record<string, unknown>>(
     '/sellers/payouts',
     {
-      amount: amount > 0 ? amount : null,
       payout_method: method,
       destination_label: destination,
     },

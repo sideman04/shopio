@@ -32,7 +32,7 @@ import { formatCurrency } from '@/lib/utils'
 import { errorMessage } from '@/services/apiClient'
 import { uploadImage } from '@/services/uploadService'
 import type { ProductFormValues } from '@/context'
-import type { ConditionType, ProductOptionType } from '@/types'
+import type { Category, ConditionType, ProductOptionType } from '@/types'
 
 export interface BulkProductDraft extends Omit<ProductFormValues, 'status' | 'sellerId'> {
   guidelines: boolean
@@ -144,6 +144,9 @@ export const BulkProductCard = forwardRef<BulkProductCardHandle, BulkProductCard
   ref,
 ) {
   const categories = useCategories()
+  const [categoryPath, setCategoryPath] = useState<number[]>(
+    initialDraft?.categoryId ? [initialDraft.categoryId] : [],
+  )
   const [images, setImages] = useState<string[]>(initialDraft?.images ?? [])
   const [options, setOptions] = useState<OptionDraft[]>(
     initialDraft?.options.map((option) => ({ name: option.name, valuesText: option.values.join(', ') })) ?? [],
@@ -160,11 +163,42 @@ export const BulkProductCard = forwardRef<BulkProductCardHandle, BulkProductCard
     register,
     trigger,
     getValues,
+    setValue,
     watch,
     formState: { errors: fieldErrors, isValid },
   } = useForm<FormValues>({ mode: 'onChange', defaultValues: toFormValues(initialDraft) })
 
   const values = watch()
+  useEffect(() => {
+    const selectedId = Number(values.categoryId)
+    if (!selectedId || categories.length === 0) return
+    const path: number[] = []
+    let current = categories.find((category) => category.id === selectedId)
+    const seen = new Set<number>()
+    while (current && !seen.has(current.id)) {
+      seen.add(current.id)
+      path.unshift(current.id)
+      current = current.parentId === null
+        ? undefined
+        : categories.find((category) => category.id === current?.parentId)
+    }
+    setCategoryPath(path)
+  }, [categories, values.categoryId])
+  const categoryLevels = useMemo(() => {
+    const levels: Category[][] = []
+    let parentId: number | null = null
+    while (true) {
+      const options = categories.filter((category) =>
+        parentId === null ? category.parentId === null : category.parentId === parentId,
+      )
+      if (options.length === 0) break
+      levels.push(options)
+      const selectedId = categoryPath[levels.length - 1]
+      if (selectedId === undefined) break
+      parentId = selectedId
+    }
+    return levels
+  }, [categories, categoryPath])
   const categorySlug = categories.find((category) => category.id === values.categoryId)?.slug
   const photoGroup: readonly string[] =
     categorySlug && categorySlug in PHOTOS ? PHOTOS[categorySlug as keyof typeof PHOTOS] : PHOTOS.furniture
@@ -216,7 +250,7 @@ export const BulkProductCard = forwardRef<BulkProductCardHandle, BulkProductCard
     }
   }
 
-  const cardReady = isValid && images.length > 0 && Boolean(values.guidelines)
+  const cardReady = isValid && Number(values.categoryId) > 0 && images.length > 0 && Boolean(values.guidelines)
 
   useEffect(() => {
     onDraftChange(snapshot(), cardReady)
@@ -376,18 +410,25 @@ export const BulkProductCard = forwardRef<BulkProductCardHandle, BulkProductCard
                   })}
                 />
                 <Input label="Brand" placeholder="e.g. Your store name" disabled={disabled} {...register('brand')} />
-                <Select
-                  label="Category"
-                  placeholder="Select a category"
-                  options={categories.map((category) => ({ label: category.name, value: category.id }))}
-                  error={fieldErrors.categoryId?.message}
-                  disabled={disabled}
-                  {...register('categoryId', {
-                    required: 'Choose an active category',
-                    valueAsNumber: true,
-                    validate: (value) => Number.isFinite(value) && value > 0 || 'Choose an active category',
-                  })}
-                />
+                <div className="sm:col-span-2 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  {categoryLevels.map((options, levelIndex) => (
+                    <Select
+                      key={levelIndex}
+                      label={levelIndex === 0 ? 'Main category' : `Subcategory level ${levelIndex + 1}`}
+                      placeholder={levelIndex === 0 ? 'Select a main category' : 'Select a subcategory'}
+                      value={categoryPath[levelIndex] ? String(categoryPath[levelIndex]) : ''}
+                      onChange={(event) => {
+                        const nextId = Number(event.target.value)
+                        const nextPath = categoryPath.slice(0, levelIndex)
+                        if (Number.isInteger(nextId) && nextId > 0) nextPath.push(nextId)
+                        setCategoryPath(nextPath)
+                        setValue('categoryId', nextId, { shouldValidate: true })
+                      }}
+                      options={options.map((category) => ({ label: category.name, value: String(category.id) }))}
+                      disabled={disabled}
+                    />
+                  ))}
+                </div>
                 <Select label="Condition" options={CONDITION_OPTIONS} disabled={disabled} {...register('conditionType')} />
                 <Input label="SKU (optional)" placeholder="e.g. MAV-SOFA-3S" disabled={disabled} {...register('sku')} />
                 <div className="sm:col-span-2">

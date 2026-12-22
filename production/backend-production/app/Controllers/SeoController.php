@@ -25,7 +25,7 @@ final class SeoController extends Controller
 
         if ($type === 'index') {
             $locations = [$this->sitemapLocation($siteUrl, 'static')];
-            if ($this->catalog->sitemapCategorySlugs() !== []) {
+            if ($this->catalog->sitemapCategoryPaths() !== []) {
                 $locations[] = $this->sitemapLocation($siteUrl, 'categories');
             }
             if ($this->catalog->sitemapStoreSlugs() !== []) {
@@ -52,8 +52,11 @@ final class SeoController extends Controller
                 '/shipping-returns', '/privacy-policy', '/cookie-policy', '/terms',
             ],
             'categories' => array_map(
-                static fn (string $slug): string => '/categories/' . rawurlencode($slug),
-                $this->catalog->sitemapCategorySlugs(),
+                static fn (string $path): string => '/categories/' . implode(
+                    '/',
+                    array_map('rawurlencode', explode('/', $path)),
+                ),
+                $this->catalog->sitemapCategoryPaths(),
             ),
             'stores' => array_map(
                 static fn (string $slug): string => '/store/' . rawurlencode($slug),

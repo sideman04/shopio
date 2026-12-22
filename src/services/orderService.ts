@@ -143,9 +143,9 @@ export async function createOrder(payload: CreateOrderPayload): Promise<CreateOr
     coupon_code: payload.couponCode || null,
     customer_note: payload.customerNote || null,
     reward_points: payload.rewardPoints ?? 0,
-    payment_provider: payload.paymentProvider ?? 'sandbox',
     payment_method: payload.paymentMethod ?? null,
   }
+  if (payload.paymentProvider) body.payment_provider = payload.paymentProvider
 
   if (payload.addressId) {
     body.address_id = payload.addressId
@@ -261,11 +261,16 @@ export async function updateItemFulfillment(
   orderItemId: number,
   status: Order['items'][number]['fulfillmentStatus'],
   scope: OrderScope = activeRole(),
+  shipment?: { carrier?: string; trackingNumber?: string },
 ) {
   if (scope === 'seller') {
     const response = await api.patch<Record<string, unknown>>(
       `/sellers/orders/${orderId}/items/${orderItemId}`,
-      { status },
+      {
+        status,
+        carrier: shipment?.carrier,
+        tracking_number: shipment?.trackingNumber,
+      },
     )
     const order = mapOrder(response.data)
     useOrderStore.getState().upsertOrder(order)

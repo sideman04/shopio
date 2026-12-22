@@ -40,16 +40,88 @@ final class ShipmentRepository extends Repository
         return $this->db->lastInsertId();
     }
 
+    public function upsertForOrderItem(
+        int $orderId,
+        int $orderItemId,
+        ?string $carrier,
+        ?string $trackingNumber,
+        string $status,
+        ?string $shippingCost = null,
+        ?string $trackingUrl = null,
+        ?string $defaultCarrier = null,
+    ): int {
+        $this->db->execute(
+            'INSERT INTO shipments
+                (order_id, order_item_id, carrier, tracking_number, status, shipping_cost, tracking_url,
+                 shipped_at, delivered_at)
+             VALUES
+                (:order_id, :order_item_id, COALESCE(:carrier_insert, :default_carrier), :tracking_number, :status_insert,
+                 COALESCE(:shipping_cost_insert, 0), :tracking_url,
+                 CASE WHEN :shipped_status_insert IN (\'shipped\', \'in_transit\', \'delivered\')
+                      THEN UTC_TIMESTAMP() ELSE NULL END,
+                 CASE WHEN :delivered_status_insert = \'delivered\' THEN UTC_TIMESTAMP() ELSE NULL END)
+             ON DUPLICATE KEY UPDATE
+                 id = LAST_INSERT_ID(id),
+                 carrier = COALESCE(:carrier_update, carrier),
+                 tracking_number = COALESCE(:tracking_number_update, tracking_number),
+                 status = :status_update,
+                 shipping_cost = COALESCE(:shipping_cost_update, shipping_cost),
+                 tracking_url = COALESCE(:tracking_url_update, tracking_url),
+                 shipped_at = CASE WHEN :shipped_status_update IN (\'shipped\', \'in_transit\', \'delivered\')
+                                   THEN COALESCE(shipped_at, UTC_TIMESTAMP()) ELSE shipped_at END,
+                 delivered_at = CASE WHEN :delivered_status_update = \'delivered\'
+                                     THEN COALESCE(delivered_at, UTC_TIMESTAMP()) ELSE delivered_at END',
+            [
+                'order_id' => $orderId,
+                'order_item_id' => $orderItemId,
+                'carrier_insert' => $carrier,
+                'default_carrier' => $defaultCarrier,
+                'tracking_number' => $trackingNumber,
+                'status_insert' => $status,
+                'shipping_cost_insert' => $shippingCost,
+                'tracking_url' => $trackingUrl,
+                'shipped_status_insert' => $status,
+                'delivered_status_insert' => $status,
+                'carrier_update' => $carrier,
+                'tracking_number_update' => $trackingNumber,
+                'status_update' => $status,
+                'shipping_cost_update' => $shippingCost,
+                'tracking_url_update' => $trackingUrl,
+                'shipped_status_update' => $status,
+                'delivered_status_update' => $status,
+            ],
+        );
+
+        return $this->db->lastInsertId();
+    }
+
     /**
      * @return list<array<string,mixed>>
      */
     public function forOrder(int $orderId): array
     {
         return $this->db->select(
-            'SELECT id, order_id, carrier, service_name, tracking_number, status, shipping_cost,
+            'SELECT id, order_id, order_item_id, carrier, service_name, tracking_number, status, shipping_cost,
                     shipped_at, delivered_at, tracking_url, created_at, updated_at
              FROM shipments WHERE order_id = :order_id ORDER BY id ASC',
             ['order_id' => $orderId],
+        );
+    }
+
+    /**
+     * @return list<array<string,mixed>>
+     */
+    public function forOrderAndSeller(int $orderId, int $sellerId): array
+    {
+        return $this->db->select(
+            'SELECT sh.id, sh.order_id, sh.order_item_id, sh.carrier, sh.service_name, sh.tracking_number,
+                    sh.status, sh.shipping_cost, sh.shipped_at, sh.delivered_at, sh.tracking_url,
+                    sh.created_at, sh.updated_at
+             FROM shipments sh
+             INNER JOIN order_items oi ON oi.id = sh.order_item_id
+             WHERE sh.order_id = :order_id AND oi.seller_id = :seller_id
+             ORDER BY sh.id ASC',
+            ['order_id' => $orderId, 'seller_id' => $sellerId],
         );
     }
 

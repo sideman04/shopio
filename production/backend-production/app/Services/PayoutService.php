@@ -12,8 +12,12 @@ use Shopio\Http\Request;
 use Shopio\Repositories\OrderRepository;
 use Shopio\Repositories\PayoutRepository;
 use Shopio\Repositories\SellerRepository;
+use Shopio\Repositories\SettingsRepository;
 use Shopio\Support\Money;
+use Shopio\Support\PayoutSchedule;
 use Shopio\Support\Presenter;
+use DateTimeImmutable;
+use DateTimeZone;
 
 /**
  * Seller payouts.
@@ -32,6 +36,7 @@ final class PayoutService
         private readonly SellerRepository $sellers,
         private readonly NotificationService $notifications,
         private readonly AuditService $audit,
+        private readonly SettingsRepository $settings,
     ) {
     }
 
@@ -61,8 +66,12 @@ final class PayoutService
     public function request(AuthenticatedUser $auth, array $data, Request $request): array
     {
         $sellerId = $this->sellerId($auth);
+        $scheduledFor = PayoutSchedule::nextDueDate(
+            (string) $this->settings->get('payout_schedule', 'bi-weekly'),
+            new DateTimeImmutable('now', new DateTimeZone('UTC')),
+        )->format('Y-m-d');
 
-        $payoutId = $this->db->transaction(function () use ($sellerId, $data): int {
+        $payoutId = $this->db->transaction(function () use ($sellerId, $data, $scheduledFor): int {
             $items = $this->orders->lockPayoutEligibleItems($sellerId);
             if ($items === []) {
                 throw new ConflictException('There are no settled earnings available for payout.');
@@ -87,7 +96,15 @@ final class PayoutService
                 throw new ConflictException('There are no settled earnings available for payout.');
             }
 
-            $currency = \Shopio\Config\Config::get('DEFAULT_CURRENCY', 'TZS') ?? 'TZS';
+            $minimumPayout = Money::format((string) $this->settings->get('minimum_payout', '50000'));
+            if (Money::compare($total, $minimumPayout) < 0) {
+                throw new ConflictException(
+                    'Payout requests must be at least ' . $minimumPayout . ' '
+                    . 'TZS.',
+                );
+            }
+
+            $currency = 'TZS';
 
             $payoutId = $this->payouts->create(
                 $sellerId,
@@ -96,6 +113,7 @@ final class PayoutService
                 $currency,
                 $data['payout_method'] ?? null,
                 $data['destination_label'] ?? null,
+                $scheduledFor,
             );
 
             foreach ($breakdown as $entry) {
@@ -110,7 +128,7 @@ final class PayoutService
             $auth->id,
             'payout',
             'Withdrawal requested',
-            'Your payout request has been received and is being reviewed.',
+            'Your payout request has been queued for the next scheduled release date.',
             '/seller/payouts',
             ['payoutId' => $payoutId],
             'payout-requested:' . $payoutId . ':seller:' . $auth->id,
@@ -119,12 +137,21 @@ final class PayoutService
             'admin',
             'payout',
             'New withdrawal request',
-            'A seller submitted a withdrawal request.',
+            'A seller submitted a withdrawal request queued for its scheduled release date.',
             '/admin/payouts',
             'payout-requested:' . $payoutId . ':admin',
         );
 
         return Presenter::payout($this->payouts->findById($payoutId) ?? []);
+    }
+
+    public function processScheduledPayouts(?DateTimeImmutable $now = null): int
+    {
+        $date = ($now ?? new DateTimeImmutable('now', new DateTimeZone('UTC')))
+            ->setTimezone(new DateTimeZone('UTC'))
+            ->format('Y-m-d');
+
+        return $this->payouts->releaseDueScheduled($date);
     }
 
     /**

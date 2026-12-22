@@ -43,8 +43,8 @@
         min-height: 100vh;
         min-height: 100dvh;
         place-items: center;
-        background: #fff;
-        color: #111;
+        background: var(--boot-background, #fff);
+        color: var(--boot-foreground, #111);
         font-family: Inter, Arial, sans-serif;
       }
 
@@ -114,14 +114,45 @@
       }
     </script>
     <script>
+      // Resolve the saved theme before first paint to avoid a light flash.
+      try {
+        var savedTheme = localStorage.getItem('ragize.theme')
+        var selectedTheme =
+          savedTheme === 'light' || savedTheme === 'dark' || savedTheme === 'system'
+            ? savedTheme
+            : 'light'
+        var resolvedTheme =
+          selectedTheme === 'system'
+            ? window.matchMedia('(prefers-color-scheme: dark)').matches
+              ? 'dark'
+              : 'light'
+            : selectedTheme
+        document.documentElement.dataset.theme = resolvedTheme
+        document.documentElement.classList.toggle('dark', resolvedTheme === 'dark')
+        document.documentElement.style.colorScheme = resolvedTheme
+        document.documentElement.style.setProperty(
+          '--boot-background',
+          resolvedTheme === 'dark' ? '#17191c' : '#ffffff',
+        )
+        document.documentElement.style.setProperty(
+          '--boot-foreground',
+          resolvedTheme === 'dark' ? '#f2f4f6' : '#111111',
+        )
+        var themeColor = document.querySelector('meta[name="theme-color"]')
+        if (themeColor) themeColor.content = resolvedTheme === 'dark' ? '#17191c' : '#ffffff'
+      } catch (error) {
+        document.documentElement.dataset.theme = 'light'
+      }
+    </script>
+    <script>
       window.addEventListener('error', function (event) {
         if (event.target instanceof HTMLScriptElement && event.target.type === 'module') {
           document.getElementById('app-boot')?.remove()
         }
       }, true)
     </script>
-    <script type="module" crossorigin src="/assets/index-DCItWhLZ.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-C2vCDHnr.css">
+    <script type="module" crossorigin src="/assets/index-Chv05LmW.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-BTKBwTJ2.css">
   </head>
   <body>
     <div id="root"><main><h1>Shipping and returns</h1><p>Read the RAGIZE shipping and returns information.</p><nav aria-label="RAGIZE public pages"><a href="/shop">Shop products</a><a href="/categories">Categories</a><a href="/become-a-seller">Become a seller</a><a href="/about">About us</a><a href="/contact">Contact us</a><a href="/faq">FAQs</a></nav></main></div>

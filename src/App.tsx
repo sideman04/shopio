@@ -11,6 +11,9 @@ import { LanguageGate } from '@/components/i18n/LanguageGate'
 import { LanguageAnnouncer } from '@/components/i18n/LanguageAnnouncer'
 import { RouteSeo } from '@/components/seo/RouteSeo'
 import { OnboardingCoordinator } from '@/components/onboarding/OnboardingCoordinator'
+import { platformSettingsService } from '@/services'
+import { usePlatformSettingsStore } from '@/context/platformSettingsStore'
+import { ThemeProvider } from '@/context/ThemeContext'
 
 /**
  * Application root. Routes render immediately; session restoration and
@@ -23,22 +26,29 @@ export default function App() {
 
   useEffect(() => {
     void bootstrap()
+    void platformSettingsService.fetchPlatformSettings().catch((error) => {
+      const message = error instanceof Error ? error.message : 'Unknown error'
+      usePlatformSettingsStore.getState().setLoadError(message)
+      console.error('[RAGIZE] Could not load public platform settings:', error)
+    })
   }, [])
 
   return (
-    <BrowserRouter>
-      <MotionConfig reducedMotion="user">
-        <CookieConsentProvider>
-          <OnboardingCoordinator />
-          <RouteSeo />
-          <NetworkStatus />
-          <AppRoutes />
-          <InstallPrompt />
-          <CookieConsentManager />
-          <LanguageGate />
-          <LanguageAnnouncer />
-        </CookieConsentProvider>
-      </MotionConfig>
-    </BrowserRouter>
+    <ThemeProvider>
+      <BrowserRouter>
+        <MotionConfig reducedMotion="user">
+          <CookieConsentProvider>
+            <OnboardingCoordinator />
+            <RouteSeo />
+            <NetworkStatus />
+            <AppRoutes />
+            <InstallPrompt />
+            <CookieConsentManager />
+            <LanguageGate />
+            <LanguageAnnouncer />
+          </CookieConsentProvider>
+        </MotionConfig>
+      </BrowserRouter>
+    </ThemeProvider>
   )
 }

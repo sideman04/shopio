@@ -273,10 +273,79 @@ final class AdminValidator
                 throw new ValidationException(['settings' => ["Setting '{$key}' is too long."]]);
             }
 
+            self::validatePlatformSetting((string) $key, $value);
             $clean[(string) $key] = $value;
         }
 
         return ['settings' => $clean];
+    }
+
+    private static function validatePlatformSetting(string $key, mixed $value): void
+    {
+        $ranges = [
+            'commission_rate' => [0, 40],
+            'minimum_payout' => [0, 99999999999.99],
+            'free_shipping_threshold' => [0, 99999999999.99],
+            'flat_shipping_fee' => [0, 99999999999.99],
+            'vat_rate' => [0, 100],
+        ];
+        if (isset($ranges[$key])) {
+            [$minimum, $maximum] = $ranges[$key];
+            if (!is_numeric($value) || !is_finite((float) $value)
+                || (float) $value < $minimum || (float) $value > $maximum) {
+                throw new ValidationException([$key => ["The {$key} value is outside the supported range."]]);
+            }
+
+            return;
+        }
+
+        $booleanKeys = [
+            'auto_approve_products', 'auto_approve_sellers', 'review_moderation', 'tax_inclusive',
+            'maintenance_mode', 'emails.order_confirmation', 'emails.shipping_notification',
+            'emails.delivery_confirmation', 'emails.welcome_email', 'emails.abandoned_cart',
+            'email_order_confirmation', 'email_shipping_notification', 'email_delivery_confirmation',
+            'email_welcome', 'email_abandoned_cart',
+        ];
+        if (in_array($key, $booleanKeys, true)
+            && !in_array($value, [true, false, 0, 1, '0', '1'], true)) {
+            throw new ValidationException([$key => ["The {$key} setting must be a boolean."]]);
+        }
+
+        if (in_array($key, ['support_email', 'emails.reply_to', 'email_reply_to'], true)
+            && (!is_string($value) || filter_var($value, FILTER_VALIDATE_EMAIL) === false)) {
+            throw new ValidationException([$key => ["The {$key} setting must be a valid email address."]]);
+        }
+
+        if (in_array($key, ['site_name', 'support_phone', 'emails.from_name', 'email_from_name', 'carrier'], true)
+            && (!is_string($value) || preg_match('/[\r\n\x00-\x1F\x7F]/', $value) === 1)) {
+            throw new ValidationException([$key => ["The {$key} setting contains invalid characters."]]);
+        }
+
+        if ($key === 'payment_methods') {
+            $allowed = ['Mobile Money', 'M-Pesa', 'Tigo Pesa', 'Airtel Money'];
+            if (!is_array($value) || array_filter($value, static fn (mixed $method): bool => !is_string($method) || !in_array($method, $allowed, true)) !== []) {
+                throw new ValidationException([$key => ['Choose only supported payment methods.']]);
+            }
+        }
+
+        if ($key === 'currency' && $value !== 'TZS') {
+            throw new ValidationException([$key => ['Only TZS is supported by the current catalogue and payment provider.']]);
+        }
+
+        if ($key === 'timezone'
+            && (!is_string($value)
+                || (!in_array($value, \DateTimeZone::listIdentifiers(), true) && $value !== 'UTC'))) {
+            throw new ValidationException([$key => ['Choose a supported timezone.']]);
+        }
+
+        if ($key === 'country'
+            && (!is_string($value) || preg_match('/^[A-Z]{2}$/D', $value) !== 1)) {
+            throw new ValidationException([$key => ['Choose a valid two-letter country code.']]);
+        }
+
+        if ($key === 'payout_schedule' && !in_array($value, ['weekly', 'bi-weekly', 'monthly'], true)) {
+            throw new ValidationException([$key => ['Choose a supported payout schedule.']]);
+        }
     }
 
     /**

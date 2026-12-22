@@ -39,6 +39,7 @@ const IMAGE_SUGGESTIONS = [
 interface CategoryDraft {
   name: string
   slug: string
+  parentId: string
   description: string
   imageUrl: string
   sortOrder: string
@@ -48,6 +49,7 @@ interface CategoryDraft {
 const EMPTY_DRAFT: CategoryDraft = {
   name: '',
   slug: '',
+  parentId: '',
   description: '',
   imageUrl: '',
   sortOrder: '',
@@ -64,6 +66,7 @@ export default function AdminCategoriesPage() {
   const [draft, setDraft] = useState<CategoryDraft>(EMPTY_DRAFT)
   const [busy, setBusy] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<Category | null>(null)
+  const [search, setSearch] = useState('')
 
   useEffect(() => {
     void adminService
@@ -71,7 +74,44 @@ export default function AdminCategoriesPage() {
       .catch((error) => toast.error('Could not load categories', errorMessage(error)))
   }, [])
 
-  const sorted = useMemo(() => [...categories].sort((a, b) => a.sortOrder - b.sortOrder), [categories])
+  const sorted = useMemo(() => {
+    const byParent = new Map<number | null, Category[]>()
+    const compare = (a: Category, b: Category) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name)
+    categories.forEach((category) => {
+      const siblings = byParent.get(category.parentId) ?? []
+      siblings.push(category)
+      byParent.set(category.parentId, siblings)
+    })
+    byParent.forEach((siblings) => siblings.sort(compare))
+
+    const tree: Category[] = []
+    const visited = new Set<number>()
+    const appendChildren = (parentId: number | null) => {
+      for (const category of byParent.get(parentId) ?? []) {
+        if (visited.has(category.id)) continue
+        visited.add(category.id)
+        tree.push(category)
+        appendChildren(category.id)
+      }
+    }
+
+    appendChildren(null)
+    categories.slice().sort(compare).forEach((category) => {
+      if (visited.has(category.id)) return
+      visited.add(category.id)
+      tree.push(category)
+      appendChildren(category.id)
+    })
+    return tree
+  }, [categories])
+  const filtered = useMemo(() => {
+    const needle = search.trim().toLowerCase()
+    if (!needle) return sorted
+    return sorted.filter((category) =>
+      category.name.toLowerCase().includes(needle) ||
+      category.slug.toLowerCase().includes(needle),
+    )
+  }, [search, sorted])
 
   const activeCount = categories.filter((c) => c.status === 'active').length
   const inactiveCount = categories.length - activeCount
@@ -81,6 +121,44 @@ export default function AdminCategoriesPage() {
   )
 
   const countFor = (category: Category) => counts[category.slug] ?? category.productCount ?? 0
+  const depthFor = (category: Category) => {
+    let depth = 0
+    let parentId = category.parentId
+    const seen = new Set<number>()
+    while (parentId !== null && !seen.has(parentId)) {
+      seen.add(parentId)
+      depth += 1
+      parentId = categories.find((candidate) => candidate.id === parentId)?.parentId ?? null
+    }
+    return depth
+  }
+  const parentOptions = useMemo(() => {
+    if (!editing) return [{ label: 'Main category', value: '' }, ...categories.map((category) => ({
+      label: `${'— '.repeat(depthFor(category))}${category.name}`,
+      value: String(category.id),
+    }))]
+
+    const invalidIds = new Set<number>([editing.id])
+    let changed = true
+    while (changed) {
+      changed = false
+      categories.forEach((category) => {
+        if (category.parentId !== null && invalidIds.has(category.parentId) && !invalidIds.has(category.id)) {
+          invalidIds.add(category.id)
+          changed = true
+        }
+      })
+    }
+    return [
+      { label: 'Main category', value: '' },
+      ...categories
+        .filter((category) => !invalidIds.has(category.id))
+        .map((category) => ({
+          label: `${'— '.repeat(depthFor(category))}${category.name}`,
+          value: String(category.id),
+        })),
+    ]
+  }, [categories, editing])
 
   const openAdd = () => {
     setIsAdd(true)
@@ -94,6 +172,7 @@ export default function AdminCategoriesPage() {
     setDraft({
       name: category.name,
       slug: category.slug,
+      parentId: category.parentId ? String(category.parentId) : '',
       description: category.description ?? '',
       imageUrl: category.imageUrl ?? '',
       sortOrder: String(category.sortOrder),
@@ -132,6 +211,7 @@ export default function AdminCategoriesPage() {
         const created = await adminService.createCategory({
           name,
           slug,
+          parentId: draft.parentId ? Number(draft.parentId) : null,
           description: draft.description.trim() || null,
           imageUrl: draft.imageUrl || null,
           status: draft.status,
@@ -144,6 +224,7 @@ export default function AdminCategoriesPage() {
         await adminService.updateCategory(editing.id, {
           name,
           slug,
+          parentId: draft.parentId ? Number(draft.parentId) : null,
           description: draft.description.trim() || null,
           imageUrl: draft.imageUrl || null,
           sortOrder: Number.isFinite(sortOrder) && sortOrder > 0 ? sortOrder : editing.sortOrder,
@@ -161,6 +242,13 @@ export default function AdminCategoriesPage() {
 
   const requestDelete = (category: Category) => {
     const count = countFor(category)
+    if (categories.some((candidate) => candidate.parentId === category.id)) {
+      toast.error(
+        'Category has subcategories',
+        `Move or delete the subcategories under ${category.name} before deleting it.`,
+      )
+      return
+    }
     if (count > 0) {
       toast.error(
         'Category still has products',
@@ -189,7 +277,7 @@ export default function AdminCategoriesPage() {
     <div className="space-y-6">
       <PageHeader
         title="Categories"
-        description="The top-level taxonomy that structures storefront navigation and search."
+        description="Manage main categories, subcategories, and nested storefront navigation."
         actions={
           <Button onClick={openAdd}>
             <Plus className="h-4 w-4" />
@@ -199,13 +287,21 @@ export default function AdminCategoriesPage() {
       />
 
       <section aria-label="Category summary" className="grid grid-cols-2 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
-        <StatCard label="Total categories" value={formatNumber(categories.length)} icon={<FolderTree className="h-4 w-4" />} hint="top-level" />
+        <StatCard label="Total categories" value={formatNumber(categories.length)} icon={<FolderTree className="h-4 w-4" />} hint="main and nested" />
         <StatCard label="Active / inactive" value={`${activeCount} / ${inactiveCount}`} icon={<FolderTree className="h-4 w-4" />} hint="shown in navigation" />
         <StatCard label="Products categorised" value={formatNumber(totalProducts)} icon={<FolderTree className="h-4 w-4" />} hint="active listings" />
       </section>
 
       <div className="rounded-card border border-ink-200 bg-white shadow-card">
-        {sorted.length === 0 ? (
+        <div className="border-b border-ink-200 p-4">
+          <Input
+            label="Search categories"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Name or slug"
+          />
+        </div>
+        {filtered.length === 0 ? (
           <div className="p-6">
             <EmptyState
               size="sm"
@@ -229,7 +325,7 @@ export default function AdminCategoriesPage() {
               </TR>
             </THead>
             <TBody>
-              {sorted.map((category) => (
+              {filtered.map((category) => (
                 <TR key={category.id}>
                   <TD>
                     <div className="flex items-center gap-3">
@@ -239,7 +335,12 @@ export default function AdminCategoriesPage() {
                         wrapperClassName="h-10 w-10 shrink-0 rounded-lg"
                         fallbackLabel={category.name}
                       />
-                      <span className="font-medium text-ink">{category.name}</span>
+                      <span className="font-medium text-ink" style={{ marginLeft: `${depthFor(category) * 16}px` }}>
+                        {depthFor(category) > 0 ? '└ ' : ''}{category.name}
+                      </span>
+                      <Badge tone={depthFor(category) === 0 ? 'dark' : 'neutral'}>
+                        {depthFor(category) === 0 ? 'Main' : `Level ${depthFor(category) + 1}`}
+                      </Badge>
                     </div>
                   </TD>
                   <TD className="whitespace-nowrap text-ink-500">/{category.slug}</TD>
@@ -311,6 +412,13 @@ export default function AdminCategoriesPage() {
               Generate
             </Button>
           </div>
+          <Select
+            label="Parent category"
+            value={draft.parentId}
+            onChange={(event) => setDraft({ ...draft, parentId: event.target.value })}
+            options={parentOptions}
+            hint="Choose a parent to create a subcategory, or leave empty for a main category."
+          />
           <Textarea
             label="Description"
             value={draft.description}

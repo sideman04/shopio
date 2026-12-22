@@ -75,6 +75,19 @@ final class BulkProductService
                     }
                 }
 
+                $categoryPath = trim((string) ($rawItem['category_path'] ?? ''));
+                if (($rawItem['category_id'] ?? null) === null || $rawItem['category_id'] === '') {
+                    if ($categoryPath !== '') {
+                        $resolvedCategoryId = $this->resolveCategoryPath($categoryPath);
+                        if ($resolvedCategoryId === null) {
+                            throw new ValidationException([
+                                'category_path' => ['The category path does not exist or contains an inactive category.'],
+                            ]);
+                        }
+                        $rawItem['category_id'] = $resolvedCategoryId;
+                    }
+                }
+
                 $data = CatalogValidator::productCreate($rawItem);
                 $this->validateProductRequirements($data);
 
@@ -130,6 +143,34 @@ final class BulkProductService
             'rejected' => $rejected,
             'results' => $results,
         ];
+    }
+
+    /** @param array<string,mixed> $product */
+    private function resolveCategoryPath(string $path): ?int
+    {
+        $parts = array_values(array_filter(array_map('trim', explode('/', $path)), static fn (string $part): bool => $part !== ''));
+        if ($parts === []) {
+            return null;
+        }
+
+        $parentId = null;
+        $resolvedId = null;
+        foreach ($parts as $slug) {
+            $row = $this->db->selectOne(
+                "SELECT id FROM categories
+                 WHERE slug = :slug AND status = 'active'
+                   AND " . ($parentId === null ? 'parent_id IS NULL' : 'parent_id = :parent_id') . '
+                 LIMIT 1',
+                $parentId === null ? ['slug' => $slug] : ['slug' => $slug, 'parent_id' => $parentId],
+            );
+            if ($row === null) {
+                return null;
+            }
+            $resolvedId = (int) $row['id'];
+            $parentId = $resolvedId;
+        }
+
+        return $resolvedId;
     }
 
     /** @param array<string,mixed> $product */

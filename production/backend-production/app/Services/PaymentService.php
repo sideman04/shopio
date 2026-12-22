@@ -15,6 +15,7 @@ use Shopio\Payments\PaymentIntent;
 use Shopio\Payments\WebhookEvent;
 use Shopio\Repositories\OrderRepository;
 use Shopio\Repositories\PaymentRepository;
+use Shopio\Repositories\SettingsRepository;
 use Shopio\Repositories\WebhookEventRepository;
 use Shopio\Support\Logger;
 use Shopio\Support\Money;
@@ -44,6 +45,7 @@ final class PaymentService
         private readonly ReferralRewardsService $referralRewards,
         private readonly EmailNotificationOutboxService $emailNotifications,
         private readonly MailService $mail,
+        private readonly SettingsRepository $settings,
     ) {
     }
 
@@ -52,6 +54,12 @@ final class PaymentService
      */
     public function initiate(int $orderId, string $provider, ?string $paymentMethod, Request $request, ?string $idempotencyKey = null, array $metadata = []): array
     {
+        if (strtolower($provider) === 'harakapay'
+            && (!PlatformSettingsService::harakaPayAvailable()
+                || !PlatformSettingsService::mobileMoneyEnabled($this->settings->get('payment_methods', ['Mobile Money'])))) {
+            throw new ConflictException('Mobile money payments are not currently available.');
+        }
+
         $order = $this->orders->findById($orderId);
         if ($order === null) {
             throw new NotFoundException('The requested order does not exist.');
@@ -270,7 +278,9 @@ final class PaymentService
                 fn (int $paymentId, ?string $reference, string $method, array $payload): bool =>
                     $this->payments->markSucceeded($paymentId, $reference, $method, $payload),
                 fn (int $paymentId): ?array => $this->payments->lockById($paymentId),
-                fn (int $orderId): mixed => $this->orders->setPaymentStatus($orderId, 'paid'),
+                function (int $orderId): void {
+                    $this->orders->setPaymentStatus($orderId, 'paid');
+                },
                 (int) $payment['id'],
                 $orderId,
                 $event->providerReference ?? ($payment['provider_reference'] !== null ? (string) $payment['provider_reference'] : null),
@@ -435,7 +445,7 @@ final class PaymentService
     private function onRefundFailed(WebhookEvent $event): string
     {
         $refund = $this->db->selectOne(
-            'SELECT id FROM refunds WHERE provider_reference = :ref LIMIT 1',
+            'SELECT id, order_id FROM refunds WHERE provider_reference = :ref LIMIT 1',
             ['ref' => $event->providerReference],
         );
 

@@ -16,8 +16,9 @@ import {
   Tabs,
 } from '@/components/ui'
 import { toast } from '@/context/uiStore'
+import { usePlatformSettingsStore } from '@/context/platformSettingsStore'
 import { shippingCarriers } from '@/content/marketing'
-import { adminService, geoService } from '@/services'
+import { adminService, geoService, platformSettingsService } from '@/services'
 import { errorMessage } from '@/services/apiClient'
 import type { Country } from '@/types'
 
@@ -62,7 +63,7 @@ interface SettingsState {
   }
 }
 
-const PAYMENT_METHODS = ['M-Pesa', 'Tigo Pesa', 'Airtel Money', 'Card', 'Bank transfer']
+const PAYMENT_METHODS = ['Mobile Money']
 
 /** Flat key names used by the `site_settings` table. */
 const KEYS = {
@@ -82,13 +83,13 @@ const KEYS = {
   vatRate: 'vat_rate',
   taxInclusive: 'tax_inclusive',
   carrier: 'carrier',
-  orderConfirmation: 'email_order_confirmation',
-  shippingNotification: 'email_shipping_notification',
-  deliveryConfirmation: 'email_delivery_confirmation',
-  welcomeEmail: 'email_welcome',
-  abandonedCart: 'email_abandoned_cart',
-  fromName: 'email_from_name',
-  replyTo: 'email_reply_to',
+  orderConfirmation: 'emails.order_confirmation',
+  shippingNotification: 'emails.shipping_notification',
+  deliveryConfirmation: 'emails.delivery_confirmation',
+  welcomeEmail: 'emails.welcome_email',
+  abandonedCart: 'emails.abandoned_cart',
+  fromName: 'emails.from_name',
+  replyTo: 'emails.reply_to',
   methods: 'payment_methods',
   payoutSchedule: 'payout_schedule',
   maintenanceMode: 'maintenance_mode',
@@ -136,7 +137,7 @@ const DEFAULTS: SettingsState = {
     replyTo: 'no-reply@ragize.com',
   },
   payments: {
-    methods: ['M-Pesa', 'Card', 'Bank transfer'],
+    methods: ['Mobile Money'],
     payoutSchedule: 'bi-weekly',
   },
   maintenance: {
@@ -179,15 +180,29 @@ function flatten(state: SettingsState): Record<string, unknown> {
 /** Merge a flat key/value response over the defaults. */
 function hydrate(flat: Record<string, unknown>): SettingsState {
   const next: SettingsState = structuredClone(DEFAULTS)
-  const str = (key: string, fallback: string) =>
-    typeof flat[key] === 'string' ? (flat[key] as string) : fallback
-  const bool = (key: string, fallback: boolean) =>
-    typeof flat[key] === 'boolean' ? (flat[key] as boolean) : fallback
+  const legacyKeys: Record<string, string> = {
+    [KEYS.orderConfirmation]: 'email_order_confirmation',
+    [KEYS.shippingNotification]: 'email_shipping_notification',
+    [KEYS.deliveryConfirmation]: 'email_delivery_confirmation',
+    [KEYS.welcomeEmail]: 'email_welcome',
+    [KEYS.abandonedCart]: 'email_abandoned_cart',
+    [KEYS.fromName]: 'email_from_name',
+    [KEYS.replyTo]: 'email_reply_to',
+  }
+  const value = (key: string) => flat[key] ?? flat[legacyKeys[key]]
+  const str = (key: string, fallback: string) => {
+    const current = value(key)
+    return typeof current === 'string' ? current : fallback
+  }
+  const bool = (key: string, fallback: boolean) => {
+    const current = value(key)
+    return typeof current === 'boolean' ? current : fallback
+  }
 
   next.general.siteName = str(KEYS.siteName, DEFAULTS.general.siteName)
   next.general.supportEmail = str(KEYS.supportEmail, DEFAULTS.general.supportEmail)
   next.general.supportPhone = str(KEYS.supportPhone, DEFAULTS.general.supportPhone)
-  next.general.currency = str(KEYS.currency, DEFAULTS.general.currency)
+  next.general.currency = DEFAULTS.general.currency
   next.general.timezone = str(KEYS.timezone, DEFAULTS.general.timezone)
   next.general.country = str(KEYS.country, DEFAULTS.general.country)
   next.commerce.commissionRate = str(KEYS.commissionRate, DEFAULTS.commerce.commissionRate)
@@ -207,8 +222,11 @@ function hydrate(flat: Record<string, unknown>): SettingsState {
   next.emails.abandonedCart = bool(KEYS.abandonedCart, DEFAULTS.emails.abandonedCart)
   next.emails.fromName = str(KEYS.fromName, DEFAULTS.emails.fromName)
   next.emails.replyTo = str(KEYS.replyTo, DEFAULTS.emails.replyTo)
-  if (Array.isArray(flat[KEYS.methods])) {
-    next.payments.methods = (flat[KEYS.methods] as unknown[]).map(String)
+  const methods = flat[KEYS.methods]
+  if (Array.isArray(methods)) {
+    next.payments.methods = methods.some(
+      (method: unknown) => method === 'Mobile Money' || method === 'M-Pesa' || method === 'Tigo Pesa' || method === 'Airtel Money',
+    ) ? ['Mobile Money'] : []
   }
   next.payments.payoutSchedule = str(KEYS.payoutSchedule, DEFAULTS.payments.payoutSchedule)
   next.maintenance.maintenanceMode = bool(KEYS.maintenanceMode, DEFAULTS.maintenance.maintenanceMode)
@@ -299,6 +317,11 @@ export default function AdminSettingsPage() {
         setDirtySections(new Set())
       }
 
+      void platformSettingsService.fetchPlatformSettings().catch((error) => {
+        const message = error instanceof Error ? error.message : 'Unknown error'
+        console.error('[RAGIZE] Could not refresh public platform settings:', error)
+        usePlatformSettingsStore.getState().setLoadError(message)
+      })
       toast.success(`${label} settings saved`, 'The configuration was stored on the server.')
     } catch (error) {
       toast.error('Settings not saved', errorMessage(error, 'Please try again.'))
@@ -357,14 +380,13 @@ export default function AdminSettingsPage() {
           <Select
             label="Default currency"
             value={settings.general.currency}
-            onChange={(e) => update('general', { currency: e.target.value })}
-            options={[
-              { label: 'Tanzanian Shilling (TZS)', value: 'TZS' },
-              { label: 'Kenyan Shilling (KES)', value: 'KES' },
-              { label: 'US Dollar (USD)', value: 'USD' },
-            ]}
+            disabled
+            options={[{ label: 'Tanzanian Shilling (TZS)', value: 'TZS' }]}
           />
         </div>
+        <p className="text-xs text-ink-500">
+          The current catalogue and payment provider support TZS only.
+        </p>
         <div className="grid gap-4 sm:grid-cols-2">
           <Select
             label="Timezone"
@@ -571,7 +593,8 @@ export default function AdminSettingsPage() {
       </CardHeader>
       <CardBody className="space-y-5">
         <Alert tone="warning" title="Payment methods">
-          Enabled methods are offered at checkout. Actual charges are handled by the configured payment provider.
+          Only mobile money through the configured HarakaPay gateway is currently supported. The payment option
+          appears at checkout only when the gateway credentials are enabled on the server.
         </Alert>
         <fieldset>
           <legend className="mb-2 text-sm font-medium text-ink">Enabled payment methods</legend>

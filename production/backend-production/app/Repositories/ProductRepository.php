@@ -131,7 +131,11 @@ final class ProductRepository extends Repository
         }
 
         if (!empty($filters['category_id'])) {
-            $ids = array_merge([(int) $filters['category_id']], $this->descendantCategoryIds((int) $filters['category_id']));
+            $categoryId = (int) $filters['category_id'];
+            $ids = [(int) $categoryId];
+            if (!empty($filters['include_descendants'])) {
+                $ids = array_merge($ids, $this->descendantCategoryIds($categoryId));
+            }
             $placeholders = [];
             foreach ($ids as $index => $id) {
                 $key = 'cat' . $index;
@@ -1071,29 +1075,20 @@ final class ProductRepository extends Repository
      */
     private function descendantCategoryIds(int $categoryId): array
     {
-        $ids = [];
-        $frontier = [$categoryId];
-        $guard = 0;
+        $rows = $this->db->select(
+            "WITH RECURSIVE descendants (id) AS (
+                 SELECT id FROM categories WHERE parent_id = :category_id AND status = 'active'
+                 UNION
+                 SELECT child.id
+                 FROM categories child
+                 JOIN descendants parent ON child.parent_id = parent.id
+                 WHERE child.status = 'active'
+             )
+             SELECT id FROM descendants",
+            ['category_id' => $categoryId],
+        );
 
-        while ($frontier !== [] && $guard < 25) {
-            $guard++;
-            $placeholders = implode(', ', array_fill(0, count($frontier), '?'));
-            $rows = $this->db->select(
-                "SELECT id FROM categories WHERE parent_id IN ({$placeholders})",
-                $frontier,
-            );
-            $next = [];
-            foreach ($rows as $row) {
-                $id = (int) $row['id'];
-                if (!in_array($id, $ids, true)) {
-                    $ids[] = $id;
-                    $next[] = $id;
-                }
-            }
-            $frontier = $next;
-        }
-
-        return $ids;
+        return array_map(static fn (array $row): int => (int) $row['id'], $rows);
     }
 
     private function escapeLike(string $value): string

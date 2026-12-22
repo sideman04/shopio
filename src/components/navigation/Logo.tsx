@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import { cn } from '@/lib/utils'
+import { usePlatformSettingsStore } from '@/context/platformSettingsStore'
 
 const logoUrl = '/logo.png?v=20261215'
 
@@ -22,6 +23,7 @@ export function Logo({
   to?: string
 }) {
   const { t } = useTranslation()
+  const siteName = usePlatformSettingsStore((state) => state.settings.general.siteName)
   return (
     <Link
       to={to}
@@ -29,7 +31,7 @@ export function Logo({
         'inline-flex shrink-0 items-center rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/70 focus-visible:ring-offset-2',
         className,
       )}
-      aria-label={`${t('app.name')} — ${t('nav.home')}`}
+      aria-label={`${siteName} — ${t('nav.home')}`}
     >
       {/* Preserve the artwork's aspect ratio so the complete logo is shown. */}
       <span
@@ -45,6 +47,7 @@ export function Logo({
           className={cn('absolute inset-0 h-full w-full object-contain', variant === 'light' && 'brightness-110')}
         />
       </span>
+      <span className="sr-only">{siteName}</span>
     </Link>
   )
 }

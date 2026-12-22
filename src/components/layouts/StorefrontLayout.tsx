@@ -6,6 +6,8 @@ import { Footer } from '@/components/navigation/Footer'
 import { Toaster } from '@/components/ui/Toaster'
 import { PageTransition } from './PageTransition'
 import { categoryService, catalogService } from '@/services'
+import { usePlatformSettingsStore } from '@/context/platformSettingsStore'
+import { Alert } from '@/components/ui/Alert'
 
 /**
  * Public storefront shell: announcement bar, header, page content and footer.
@@ -14,6 +16,7 @@ import { categoryService, catalogService } from '@/services'
 export function StorefrontLayout() {
   const { t } = useTranslation()
   const { pathname, hash } = useLocation()
+  const maintenanceMode = usePlatformSettingsStore((s) => s.settings.maintenanceMode)
 
   useEffect(() => {
     void categoryService.listCategories({ status: 'active' }).catch((error) => {
@@ -47,6 +50,13 @@ export function StorefrontLayout() {
       </a>
 
       <Header />
+      {maintenanceMode && (
+        <div className="container-page pt-4">
+          <Alert tone="warning" title="Maintenance mode">
+            The storefront is temporarily read-only. Checkout and account changes are unavailable.
+          </Alert>
+        </div>
+      )}
 
       <main id="main" className="flex-1 pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0">
         <PageTransition>

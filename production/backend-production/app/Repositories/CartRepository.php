@@ -145,6 +145,7 @@ final class CartRepository extends Repository
              ON DUPLICATE KEY UPDATE quantity = quantity + VALUES(quantity)',
             ['cart_id' => $cartId, 'variant_id' => $variantId, 'quantity' => $quantity],
         );
+        $this->touch($cartId);
     }
 
     public function setQuantity(int $itemId, int $cartId, int $quantity): bool
@@ -154,7 +155,12 @@ final class CartRepository extends Repository
             ['quantity' => $quantity, 'id' => $itemId, 'cart_id' => $cartId],
         );
 
-        return $this->db->affectedRows($statement) > 0;
+        $changed = $this->db->affectedRows($statement) > 0;
+        if ($changed) {
+            $this->touch($cartId);
+        }
+
+        return $changed;
     }
 
     public function removeItem(int $itemId, int $cartId): bool
@@ -164,20 +170,33 @@ final class CartRepository extends Repository
             ['id' => $itemId, 'cart_id' => $cartId],
         );
 
-        return $this->db->affectedRows($statement) > 0;
+        $changed = $this->db->affectedRows($statement) > 0;
+        if ($changed) {
+            $this->touch($cartId);
+        }
+
+        return $changed;
     }
 
     public function clear(int $cartId): int
     {
-        return $this->db->affectedRows($this->db->execute(
+        $removed = $this->db->affectedRows($this->db->execute(
             'DELETE FROM cart_items WHERE cart_id = :cart_id',
             ['cart_id' => $cartId],
         ));
+        if ($removed > 0) {
+            $this->touch($cartId);
+        }
+
+        return $removed;
     }
 
     public function touch(int $cartId): void
     {
-        $this->db->execute('UPDATE carts SET updated_at = CURRENT_TIMESTAMP WHERE id = :id', ['id' => $cartId]);
+        $this->db->execute(
+            'UPDATE carts SET updated_at = UTC_TIMESTAMP(), activity_version = activity_version + 1 WHERE id = :id',
+            ['id' => $cartId],
+        );
     }
 
     public function markConverted(int $cartId): void
@@ -191,6 +210,79 @@ final class CartRepository extends Repository
     public function countItems(int $cartId): int
     {
         return (int) $this->db->scalar('SELECT COUNT(*) FROM cart_items WHERE cart_id = :cart_id', ['cart_id' => $cartId]);
+    }
+
+    /**
+     * @return list<array{
+     *     cart_id:int,
+     *     activity_version:int,
+     *     email:string,
+     *     items:list<array{variant_id:int,quantity:int}>
+     * }>
+     */
+    public function abandonedReminderCandidates(int $limit): array
+    {
+        $limit = max(1, min(100, $limit));
+        $rows = $this->db->select(
+            "SELECT c.id AS cart_id, c.activity_version, u.email,
+                    ci.variant_id, ci.quantity
+             FROM (
+                 SELECT c.id, c.updated_at
+                 FROM carts c
+                 INNER JOIN users u ON u.id = c.user_id
+                 WHERE c.status = 'active'
+                   AND c.updated_at <= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 24 HOUR)
+                   AND u.status = 'active'
+                   AND u.email_verified_at IS NOT NULL
+                   AND u.deleted_at IS NULL
+                   AND EXISTS (SELECT 1 FROM cart_items ci WHERE ci.cart_id = c.id)
+                 ORDER BY c.updated_at ASC, c.id ASC
+                 LIMIT {$limit}
+             ) eligible
+             INNER JOIN carts c ON c.id = eligible.id
+             INNER JOIN users u ON u.id = c.user_id
+             INNER JOIN cart_items ci ON ci.cart_id = c.id
+             ORDER BY c.updated_at ASC, c.id ASC, ci.variant_id ASC",
+        );
+
+        $carts = [];
+        foreach ($rows as $row) {
+            $cartId = (int) $row['cart_id'];
+            if (!isset($carts[$cartId])) {
+                $carts[$cartId] = [
+                    'cart_id' => $cartId,
+                    'activity_version' => (int) $row['activity_version'],
+                    'email' => (string) $row['email'],
+                    'items' => [],
+                ];
+            }
+            $carts[$cartId]['items'][] = [
+                'variant_id' => (int) $row['variant_id'],
+                'quantity' => (int) $row['quantity'],
+            ];
+        }
+
+        return array_values($carts);
+    }
+
+    public function reminderSnapshotIsCurrent(int $cartId, int $activityVersion, string $email): bool
+    {
+        return $this->db->scalar(
+            "SELECT 1
+             FROM carts c
+             INNER JOIN users u ON u.id = c.user_id
+             WHERE c.id = :cart_id
+               AND c.status = 'active'
+               AND c.activity_version = :activity_version
+               AND c.updated_at <= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 24 HOUR)
+               AND u.email = :email
+               AND u.status = 'active'
+               AND u.email_verified_at IS NOT NULL
+               AND u.deleted_at IS NULL
+               AND EXISTS (SELECT 1 FROM cart_items ci WHERE ci.cart_id = c.id)
+             LIMIT 1",
+            ['cart_id' => $cartId, 'activity_version' => $activityVersion, 'email' => $email],
+        ) !== null;
     }
 
     /**

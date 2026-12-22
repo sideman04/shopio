@@ -29,6 +29,7 @@ use Shopio\Controllers\MonitoringController;
 use Shopio\Controllers\NotificationCampaignController;
 use Shopio\Controllers\OrderController;
 use Shopio\Controllers\PaymentWebhookController;
+use Shopio\Controllers\PlatformSettingsController;
 use Shopio\Controllers\ProductDiscoveryController;
 use Shopio\Controllers\RewardsController;
 use Shopio\Controllers\SellerController;
@@ -93,8 +94,9 @@ return static function (Router $r): void {
     $r->get('/products/{slug}', [CatalogController::class, 'product']);
     $r->get('/products/{slug}/reviews', [CatalogController::class, 'productReviews']);
     $r->get('/categories', [CatalogController::class, 'categories']);
-    $r->get('/categories/{slug}', [CatalogController::class, 'category']);
+    $r->get('/categories/{path:.*}', [CatalogController::class, 'category']);
     $r->get('/banners', [CatalogController::class, 'banners']);
+    $r->get('/storefront/settings', [PlatformSettingsController::class, 'storefront']);
     $r->get('/stores/{slug}', [CatalogController::class, 'store'], ['mw.auth.optional']);
     $r->get('/sellers/{id}/followers/count', [SellerFollowingController::class, 'count']);
     $r->get('/customers/following/feed', [SellerFollowingController::class, 'buyerFollowingFeed'], $auth);

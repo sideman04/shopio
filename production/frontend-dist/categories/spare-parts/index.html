@@ -43,8 +43,8 @@
         min-height: 100vh;
         min-height: 100dvh;
         place-items: center;
-        background: #fff;
-        color: #111;
+        background: var(--boot-background, #fff);
+        color: var(--boot-foreground, #111);
         font-family: Inter, Arial, sans-serif;
       }
 
@@ -114,17 +114,48 @@
       }
     </script>
     <script>
+      // Resolve the saved theme before first paint to avoid a light flash.
+      try {
+        var savedTheme = localStorage.getItem('ragize.theme')
+        var selectedTheme =
+          savedTheme === 'light' || savedTheme === 'dark' || savedTheme === 'system'
+            ? savedTheme
+            : 'light'
+        var resolvedTheme =
+          selectedTheme === 'system'
+            ? window.matchMedia('(prefers-color-scheme: dark)').matches
+              ? 'dark'
+              : 'light'
+            : selectedTheme
+        document.documentElement.dataset.theme = resolvedTheme
+        document.documentElement.classList.toggle('dark', resolvedTheme === 'dark')
+        document.documentElement.style.colorScheme = resolvedTheme
+        document.documentElement.style.setProperty(
+          '--boot-background',
+          resolvedTheme === 'dark' ? '#17191c' : '#ffffff',
+        )
+        document.documentElement.style.setProperty(
+          '--boot-foreground',
+          resolvedTheme === 'dark' ? '#f2f4f6' : '#111111',
+        )
+        var themeColor = document.querySelector('meta[name="theme-color"]')
+        if (themeColor) themeColor.content = resolvedTheme === 'dark' ? '#17191c' : '#ffffff'
+      } catch (error) {
+        document.documentElement.dataset.theme = 'light'
+      }
+    </script>
+    <script>
       window.addEventListener('error', function (event) {
         if (event.target instanceof HTMLScriptElement && event.target.type === 'module') {
           document.getElementById('app-boot')?.remove()
         }
       }, true)
     </script>
-    <script type="module" crossorigin src="/assets/index-DCItWhLZ.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-C2vCDHnr.css">
+    <script type="module" crossorigin src="/assets/index-Chv05LmW.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-BTKBwTJ2.css">
   </head>
   <body>
-    <div id="root"><main><h1>Spare Parts</h1><nav aria-label="Breadcrumb"><a href="/">RAGIZE</a> &gt; <a href="/categories">Categories</a> &gt; Spare Parts</nav><ul><li><a href="/product/gloves-nusu">Gloves nusu</a></li><li><a href="/product/battery-n5">Battery N5</a></li><li><a href="/product/spoket-set-houjue-express">Spoket set houjue express</a></li><li><a href="/product/clutch-center-bm">Clutch Center Bm</a></li><li><a href="/product/maharage">Maharage</a></li></ul><nav aria-label="RAGIZE public pages"><a href="/shop">Shop products</a><a href="/categories">Categories</a><a href="/become-a-seller">Become a seller</a><a href="/about">About us</a><a href="/contact">Contact us</a><a href="/faq">FAQs</a></nav></main></div>
+    <div id="root"><main><h1>Spare Parts</h1><nav aria-label="Breadcrumb"><a href="/">RAGIZE</a> &gt; <a href="/categories">Categories</a> &gt; Spare Parts</nav><ul><li><a href="/product/helmet-za-rally">Helmet za rally</a></li><li><a href="/product/dashboard-ya-kijanja">Dashboard ya kijanja</a></li><li><a href="/product/sidecover-za-xl-urembo">Sidecover za xl urembo</a></li><li><a href="/product/side-cover-sinoray-cc-200">Side Cover sinoray cc 200</a></li><li><a href="/product/helmets-double-mirror">Helmets Double mirror</a></li><li><a href="/product/mbera">Mbera</a></li><li><a href="/product/shockup-ya-mbele-sinoray">Shockup ya mbele sinoray</a></li><li><a href="/product/endictator-ya-pikipiki-urembo">Endictator ya pikipiki urembo</a></li><li><a href="/product/taa-mwanga-mkali">Taa mwanga mkali</a></li><li><a href="/product/taa-feni">Taa feni</a></li><li><a href="/product/horn-harier">Horn Harier</a></li><li><a href="/product/exost-sry">Exost sry</a></li><li><a href="/product/helmet-monster">Helmet Monster</a></li><li><a href="/product/madigad-ya-nyuma-ya-rangi">Madigad ya nyuma ya rangi</a></li><li><a href="/product/shockup-za-urembo">Shockup za urembo</a></li><li><a href="/product/madgad-ya-taa">Madgad ya taa</a></li><li><a href="/product/gloves-nusu">Gloves nusu</a></li></ul><nav aria-label="RAGIZE public pages"><a href="/shop">Shop products</a><a href="/categories">Categories</a><a href="/become-a-seller">Become a seller</a><a href="/about">About us</a><a href="/contact">Contact us</a><a href="/faq">FAQs</a></nav></main></div>
     <div id="app-boot" role="status" aria-label="Loading RAGIZE">
       <div id="app-boot-content">
         <img src="/logo.png?v=20261215" alt="RAGIZE" width="112" height="75" />

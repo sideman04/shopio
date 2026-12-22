@@ -20,6 +20,7 @@ import {
   X,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import type { Category } from '@/types'
 import { Button } from '@/components/ui/Button'
 import { Drawer } from '@/components/ui/Drawer'
 import { Dropdown } from '@/components/ui/Dropdown'
@@ -33,6 +34,7 @@ import { homeRouteForRole, useActiveRole, useAuthStore, useIsAuthenticated } fro
 import { toast } from '@/context/uiStore'
 import { useCategories } from '@/context/catalogStore'
 import { LanguageSwitcher } from '@/components/i18n/LanguageSwitcher'
+import { ThemeSelector } from '@/components/navigation/ThemeSelector'
 import { errorMessage } from '@/services/apiClient'
 
 const NAV = [
@@ -50,6 +52,34 @@ const MOBILE_NAV = [
   { key: 'wishlist', to: '/wishlist', icon: Heart },
   { key: 'cart', to: '/cart', icon: ShoppingCart },
 ] as const
+
+function MobileCategoryGroup({ category, categories, depth = 0 }: {
+  category: Category
+  categories: Category[]
+  depth?: number
+}) {
+  const children = categories.filter((candidate) => candidate.parentId === category.id)
+  return (
+    <details className="group">
+      <summary
+        className="flex cursor-pointer list-none items-center justify-between rounded-lg px-3 py-2 text-sm text-ink-600 hover:bg-ink-50 hover:text-ink"
+        style={{ paddingLeft: `${12 + depth * 12}px` }}
+      >
+        <Link to={`/categories/${category.slug}`} onClick={(event) => event.stopPropagation()}>
+          {category.name}
+        </Link>
+        {children.length > 0 && <ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" />}
+      </summary>
+      {children.length > 0 && (
+        <div className="ml-2 border-l border-ink-200 pl-1">
+          {children.map((child) => (
+            <MobileCategoryGroup key={child.id} category={child} categories={categories} depth={depth + 1} />
+          ))}
+        </div>
+      )}
+    </details>
+  )
+}
 
 /**
  * Storefront header.
@@ -183,6 +213,9 @@ export function Header() {
 
               <span className="hidden sm:inline-flex">
                 <LanguageSwitcher variant="compact" />
+              </span>
+              <span className="hidden sm:inline-flex">
+                <ThemeSelector />
               </span>
 
               {authenticated && user && (
@@ -325,18 +358,17 @@ export function Header() {
           <LanguageSwitcher align="left" />
         </div>
 
+        <div className="mt-5 border-t border-ink-200 pt-4">
+          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-ink-400">{t('theme.selectTheme')}</p>
+          <ThemeSelector showLabel align="left" />
+        </div>
+
         <div className="mt-6 border-t border-ink-200 pt-5">
           <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-ink-400">{t('nav.shopByCategory')}</p>
           <div className="flex flex-col gap-1">
-            {categories.map((category) => (
-              <Link
-                key={category.id}
-                to={`/categories/${category.slug}`}
-                className="rounded-lg px-3 py-2 text-sm text-ink-600 transition hover:bg-ink-50 hover:text-ink"
-              >
-                {category.name}
-              </Link>
-            ))}
+            {categories.filter((category) => category.parentId === null).map((category) => {
+              return <MobileCategoryGroup key={category.id} category={category} categories={categories} />
+            })}
           </div>
         </div>
 

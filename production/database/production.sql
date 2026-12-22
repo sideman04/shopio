@@ -213,6 +213,8 @@ CREATE TABLE categories (
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   KEY idx_categories_parent_status (parent_id,status,sort_order),
+  KEY idx_categories_status_parent_sort (status,parent_id,sort_order),
+  KEY idx_categories_name_status (name,status),
   CONSTRAINT fk_categories_parent FOREIGN KEY (parent_id) REFERENCES categories(id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
@@ -343,8 +345,10 @@ CREATE TABLE carts (
   expires_at DATETIME NULL,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  activity_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
   KEY idx_carts_user_status (user_id,status,updated_at),
   KEY idx_carts_expiry (status,expires_at),
+  KEY idx_carts_abandoned_reminder (status,updated_at,id),
   CONSTRAINT fk_carts_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
@@ -428,6 +432,7 @@ CREATE TABLE orders (
   customer_name VARCHAR(150) NOT NULL,
   customer_phone VARCHAR(32) NOT NULL,
   currency CHAR(3) NOT NULL DEFAULT 'TZS',
+  tax_inclusive TINYINT(1) NOT NULL DEFAULT 0,
   status ENUM('pending','confirmed','processing','partially_shipped','shipped','delivered','cancelled','refunded') NOT NULL DEFAULT 'pending',
   payment_status ENUM('unpaid','pending','paid','partially_refunded','refunded','failed') NOT NULL DEFAULT 'unpaid',
   fulfillment_status ENUM('unfulfilled','partial','fulfilled','returned') NOT NULL DEFAULT 'unfulfilled',
@@ -606,6 +611,7 @@ CREATE TABLE payments (
 CREATE TABLE shipments (
   id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   order_id BIGINT UNSIGNED NOT NULL,
+  order_item_id BIGINT UNSIGNED NULL,
   carrier VARCHAR(100) NULL,
   service_name VARCHAR(100) NULL,
   tracking_number VARCHAR(150) NULL,
@@ -616,9 +622,11 @@ CREATE TABLE shipments (
   tracking_url VARCHAR(2048) NULL,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_shipments_order_item (order_item_id),
   KEY idx_shipments_order_status (order_id,status),
   KEY idx_shipments_tracking (tracking_number),
   CONSTRAINT fk_shipments_order FOREIGN KEY (order_id) REFERENCES orders(id),
+  CONSTRAINT fk_shipments_order_item FOREIGN KEY (order_item_id) REFERENCES order_items(id),
   CONSTRAINT chk_shipment_cost CHECK (shipping_cost >= 0)
 ) ENGINE=InnoDB;
 
@@ -651,8 +659,9 @@ CREATE TABLE seller_payouts (
   currency CHAR(3) NOT NULL DEFAULT 'TZS',
   payout_method VARCHAR(60) NULL,
   destination_label VARCHAR(150) NULL,
-  status ENUM('requested','pending','processing','paid','rejected','failed') NOT NULL DEFAULT 'requested',
+  status ENUM('scheduled','requested','pending','processing','paid','rejected','failed') NOT NULL DEFAULT 'scheduled',
   requested_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  scheduled_for DATE NULL,
   processed_at DATETIME NULL,
   processed_by BIGINT UNSIGNED NULL,
   provider_reference VARCHAR(190) NULL,
@@ -661,6 +670,7 @@ CREATE TABLE seller_payouts (
   updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   KEY idx_payout_seller_status (seller_id,status,requested_at),
   KEY idx_payout_status_date (status,requested_at),
+  KEY idx_payout_schedule_release (status,scheduled_for,id),
   CONSTRAINT fk_payout_seller FOREIGN KEY (seller_id) REFERENCES seller_profiles(id),
   CONSTRAINT fk_payout_processor FOREIGN KEY (processed_by) REFERENCES users(id) ON DELETE SET NULL,
   CONSTRAINT chk_payout_amount CHECK (amount > 0)
@@ -1151,7 +1161,8 @@ SELECT o.id AS order_id,
        COALESCE(a.tax_total,0.00) AS tax_total,
        COALESCE(a.other_adjustments,0.00) AS other_adjustments,
        COALESCE(i.items_subtotal,0.00) - COALESCE(i.items_discount,0.00)
-         + COALESCE(a.shipping_total,0.00) + COALESCE(a.tax_total,0.00)
+         + COALESCE(a.shipping_total,0.00)
+         + CASE WHEN o.tax_inclusive = 1 THEN 0.00 ELSE COALESCE(a.tax_total,0.00) END
          + COALESCE(a.other_adjustments,0.00) AS grand_total
 FROM orders o
 LEFT JOIN (

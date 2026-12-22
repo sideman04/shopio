@@ -23,13 +23,13 @@ final class PayoutRepository extends Repository
         string $currency,
         ?string $payoutMethod,
         ?string $destinationLabel,
-        string $status = 'requested',
+        string $scheduledFor,
     ): int {
         $this->db->execute(
             'INSERT INTO seller_payouts
-                (seller_id, payout_reference, amount, currency, payout_method, destination_label, status, requested_at)
+                (seller_id, payout_reference, amount, currency, payout_method, destination_label, status, requested_at, scheduled_for)
              VALUES
-                (:seller_id, :reference, :amount, :currency, :method, :destination, :status, UTC_TIMESTAMP())',
+                (:seller_id, :reference, :amount, :currency, :method, :destination, \'scheduled\', UTC_TIMESTAMP(), :scheduled_for)',
             [
                 'seller_id' => $sellerId,
                 'reference' => $reference,
@@ -37,7 +37,7 @@ final class PayoutRepository extends Repository
                 'currency' => $currency,
                 'method' => $payoutMethod,
                 'destination' => $destinationLabel,
-                'status' => $status,
+                'scheduled_for' => $scheduledFor,
             ],
         );
 
@@ -107,7 +107,7 @@ final class PayoutRepository extends Repository
 
         $rows = $this->db->select(
             "SELECT p.id, p.seller_id, p.payout_reference, p.amount, p.currency, p.payout_method,
-                    p.destination_label, p.status, p.requested_at, p.processed_at, p.admin_note,
+                    p.destination_label, p.status, p.requested_at, p.scheduled_for, p.processed_at, p.admin_note,
                     (SELECT COUNT(*) FROM payout_items pi WHERE pi.payout_id = p.id) AS item_count
              FROM seller_payouts p
              WHERE p.seller_id = :seller_id
@@ -153,7 +153,7 @@ final class PayoutRepository extends Repository
 
         $rows = $this->db->select(
             "SELECT p.id, p.seller_id, p.payout_reference, p.amount, p.currency, p.payout_method,
-                    p.destination_label, p.status, p.requested_at, p.processed_at, p.processed_by,
+                    p.destination_label, p.status, p.requested_at, p.scheduled_for, p.processed_at, p.processed_by,
                     p.provider_reference, p.admin_note, s.store_name AS seller_name,
                     u.full_name AS processed_by_name,
                     (SELECT COUNT(*) FROM payout_items pi WHERE pi.payout_id = p.id) AS item_count
@@ -195,11 +195,23 @@ final class PayoutRepository extends Repository
         );
     }
 
+    public function releaseDueScheduled(string $date): int
+    {
+        $statement = $this->db->execute(
+            "UPDATE seller_payouts
+             SET status = 'pending'
+             WHERE status = 'scheduled' AND scheduled_for <= :date",
+            ['date' => $date],
+        );
+
+        return $this->db->affectedRows($statement);
+    }
+
     public function requestedTotal(int $sellerId): string
     {
         return Money::format((string) $this->db->scalar(
             "SELECT COALESCE(SUM(amount), 0) FROM seller_payouts
-             WHERE seller_id = :seller_id AND status IN ('requested', 'pending', 'processing')",
+             WHERE seller_id = :seller_id AND status IN ('scheduled', 'requested', 'pending', 'processing')",
             ['seller_id' => $sellerId],
         ));
     }
@@ -216,7 +228,7 @@ final class PayoutRepository extends Repository
     public function pendingCount(): int
     {
         return (int) $this->db->scalar(
-            "SELECT COUNT(*) FROM seller_payouts WHERE status IN ('requested', 'pending', 'processing')",
+            "SELECT COUNT(*) FROM seller_payouts WHERE status IN ('scheduled', 'requested', 'pending', 'processing')",
         );
     }
 

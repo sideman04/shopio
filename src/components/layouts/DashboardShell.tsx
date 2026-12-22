@@ -25,6 +25,7 @@ import { CookieSettingsButton } from '@/components/privacy/CookieSettingsButton'
 import { homeRouteForRole, useActiveRole, useAuthStore } from '@/context/authStore'
 import { toast } from '@/context/uiStore'
 import { LanguageSwitcher } from '@/components/i18n/LanguageSwitcher'
+import { ThemeSelector } from '@/components/navigation/ThemeSelector'
 import { PageTransition } from './PageTransition'
 import { errorMessage } from '@/services/apiClient'
 import { accountService } from '@/services'
@@ -307,6 +308,7 @@ export function DashboardShell({ roleLabel, navGroups, notificationUserId, child
               </Link>
 
               <LanguageSwitcher variant="compact" />
+              <ThemeSelector />
 
               <NotificationBell userId={notificationUserId} notificationsHref={notificationsHref} />
 
@@ -362,6 +364,12 @@ export function DashboardShell({ roleLabel, navGroups, notificationUserId, child
         </div>
         {renderNav(false)}
         <div className="mt-6 border-t border-ink-200 pt-4">
+          <div className="mb-3">
+            <p className="mb-2 px-3 text-xs font-semibold uppercase tracking-wide text-ink-400">
+              {t('theme.selectTheme')}
+            </p>
+            <ThemeSelector showLabel align="left" />
+          </div>
           <CookieSettingsButton className={cn(sidebarFooterLink, 'mb-1 w-full')} />
           <Link to="/" className={sidebarFooterLink}>
             <ExternalLink className="h-[18px] w-[18px]" aria-hidden="true" />

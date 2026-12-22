@@ -1,13 +1,14 @@
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
-import { Clock, Mail, MapPin } from 'lucide-react'
+import { Clock, Mail, MapPin, Phone } from 'lucide-react'
 import { Breadcrumbs } from '@/components/ui/Breadcrumbs'
 import { Button } from '@/components/ui/Button'
 import { Input, Select, Textarea } from '@/components/ui/Input'
 import { Alert } from '@/components/ui/Alert'
 import { accountService } from '@/services'
 import { toast } from '@/context/uiStore'
+import { usePlatformSettingsStore } from '@/context/platformSettingsStore'
 
 interface ContactForm {
   name: string
@@ -24,24 +25,18 @@ const SUBJECTS = [
   { translationKey: 'subjectOther', value: 'other' },
 ]
 
-const CHANNELS = [
-  {
-    icon: Mail,
-    titleKey: 'emailSupport',
-    value: 'support@ragize.com',
-    descriptionKey: 'replyWithinDay',
-  },
-  {
-    icon: MapPin,
-    titleKey: 'headOffice',
-    value: 'Dar es Salaam, Tanzania',
-    descriptionKey: 'appointmentOnly',
-  },
-]
-
 /** Contact page with a validated support form backed by the support API. */
 export default function ContactPage() {
   const { t } = useTranslation()
+  const supportEmail = usePlatformSettingsStore((s) => s.settings.general.supportEmail)
+  const supportPhone = usePlatformSettingsStore((s) => s.settings.general.supportPhone)
+  const country = usePlatformSettingsStore((s) => s.settings.general.country)
+  const countryName = new Intl.DisplayNames(['en'], { type: 'region' }).of(country) ?? country
+  const channels = [
+    { icon: Mail, titleKey: 'emailSupport', value: supportEmail, descriptionKey: 'replyWithinDay' },
+    { icon: Phone, titleKey: 'phone', value: supportPhone, descriptionKey: 'replyWithinDay' },
+    { icon: MapPin, titleKey: 'headOffice', value: countryName, descriptionKey: 'appointmentOnly' },
+  ]
   const [sent, setSent] = useState(false)
 
   const {
@@ -145,7 +140,7 @@ export default function ContactPage() {
         {/* Channels */}
         <aside className="space-y-6">
           <ul className="space-y-4">
-            {CHANNELS.map((channel) => (
+            {channels.map((channel) => (
               <li key={channel.titleKey} className="flex gap-4 rounded-card border border-ink-200 bg-white p-5 shadow-card">
                 <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-ink-50 text-ink">
                   <channel.icon className="h-5 w-5" aria-hidden="true" />

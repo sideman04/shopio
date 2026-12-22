@@ -166,7 +166,7 @@ export function AppRoutes() {
         <Route path="/newsletter/unsubscribe" element={renderPage(NewsletterUnsubscribePage)} />
         <Route path="/shop" element={renderPage(ShopPage)} />
         <Route path="/categories" element={renderPage(CategoriesPage)} />
-        <Route path="/categories/:slug" element={renderPage(CategoryDetailPage)} />
+        <Route path="/categories/*" element={renderPage(CategoryDetailPage)} />
         <Route path="/product/:slug" element={renderPage(ProductDetailPage)} />
         <Route path="/search" element={renderPage(SearchPage)} />
         <Route path="/store/:slug" element={renderPage(StorePage)} />

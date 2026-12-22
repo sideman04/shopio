@@ -161,6 +161,11 @@ export interface Category {
   productCount?: number
 }
 
+export interface CategoryDetail extends Category {
+  children: Category[]
+  breadcrumb: Category[]
+}
+
 export type ProductStatus = 'draft' | 'pending_review' | 'active' | 'rejected' | 'archived'
 export type ConditionType = 'new' | 'used' | 'refurbished'
 
@@ -410,6 +415,7 @@ export interface Order {
   items: OrderItem[]
   adjustments: OrderAdjustment[]
   history: OrderStatusEvent[]
+  shipments?: Shipment[]
   itemsSubtotal: number
   itemsDiscount: number
   shippingTotal: number
@@ -441,6 +447,7 @@ export interface Payment {
 export interface Shipment {
   id: number
   orderId: number
+  orderItemId: number | null
   carrier: string | null
   serviceName: string | null
   trackingNumber: string | null
@@ -448,9 +455,10 @@ export interface Shipment {
   shippingCost: number
   shippedAt: string | null
   deliveredAt: string | null
+  trackingUrl: string | null
 }
 
-export type PayoutStatus = 'requested' | 'pending' | 'processing' | 'paid' | 'rejected' | 'failed'
+export type PayoutStatus = 'scheduled' | 'requested' | 'pending' | 'processing' | 'paid' | 'rejected' | 'failed'
 
 export interface SellerPayout {
   id: number
@@ -462,6 +470,7 @@ export interface SellerPayout {
   destinationLabel: string | null
   status: PayoutStatus
   requestedAt: string
+  scheduledFor?: string | null
   processedAt: string | null
   adminNote: string | null
   sellerName?: string

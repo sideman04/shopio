@@ -1,1 +1,0 @@
-import{u as e,j as n,a6 as i,B as c}from"./index-DCItWhLZ.js";function m({title:t,message:s,onRetry:r,className:o}){const{t:a}=e();return n.jsx("div",{className:o,children:n.jsxs(i,{tone:"danger",title:t,children:[n.jsx("p",{children:s}),n.jsx(c,{type:"button",size:"sm",variant:"outline",className:"mt-3",onClick:r,children:a("common.actions.tryAgain")})]})})}export{m as L};

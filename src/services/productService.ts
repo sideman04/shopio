@@ -15,6 +15,8 @@ export interface ProductQuery {
   q?: string
   /** Category slugs. */
   categories?: string[]
+  /** Include active descendant-category products for the selected category. */
+  includeDescendants?: boolean
   minPrice?: number
   maxPrice?: number
   /** Variant option values, e.g. ["Black", "Sand"]. */
@@ -56,6 +58,27 @@ function rememberProducts(products: Product[]) {
 
 function applyClientFilters(products: Product[], query: ProductQuery): Product[] {
   const needle = query.q?.trim().toLowerCase()
+  const categorySlugs = new Set(query.categories ?? [])
+  if (query.includeDescendants && query.categories?.length) {
+    const categories = useCatalogStore.getState().categories
+    const categoryIds = new Set(
+      categories
+        .filter((category) => categorySlugs.has(category.slug))
+        .map((category) => category.id),
+    )
+    categories.forEach((category) => {
+      let parentId = category.parentId
+      const seen = new Set<number>()
+      while (parentId !== null && !seen.has(parentId)) {
+        if (categoryIds.has(parentId)) {
+          categorySlugs.add(category.slug)
+          break
+        }
+        seen.add(parentId)
+        parentId = categories.find((candidate) => candidate.id === parentId)?.parentId ?? null
+      }
+    })
+  }
 
   return products.filter((product) => {
     if (needle) {
@@ -75,8 +98,7 @@ function applyClientFilters(products: Product[], query: ProductQuery): Product[]
       if (!haystack.includes(needle)) return false
     }
     if (query.categories?.length) {
-      const slugs = new Set(query.categories)
-      if (!product.categorySlug || !slugs.has(product.categorySlug)) return false
+      if (!product.categorySlug || !categorySlugs.has(product.categorySlug)) return false
     }
     if (query.brands?.length) {
       const brands = new Set(query.brands)
@@ -136,6 +158,7 @@ export async function queryProducts(query: ProductQuery = {}): Promise<Paginated
       query: {
         q: query.q,
         category: query.categories?.[0],
+        include_descendants: query.includeDescendants ? 1 : undefined,
         brand: query.brands?.[0],
         seller: query.sellerSlug,
         sort,

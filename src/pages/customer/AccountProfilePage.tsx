@@ -20,6 +20,7 @@ import { toast, useAuthStore } from '@/context'
 import { authService } from '@/services'
 import { errorMessage } from '@/services/apiClient'
 import { formatDate, isEmail } from '@/lib/utils'
+import { ThemeSelector } from '@/components/navigation/ThemeSelector'
 
 interface ProfileForm {
   fullName: string
@@ -114,6 +115,21 @@ export default function AccountProfilePage() {
         title="Personal information"
         description="Keep your contact details up to date so orders and updates reach you."
       />
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Appearance</CardTitle>
+        </CardHeader>
+        <CardBody className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <p className="text-sm font-medium text-ink">Theme preference</p>
+            <p className="mt-1 text-sm text-ink-500">
+              Choose a light or dark appearance, or follow your device setting.
+            </p>
+          </div>
+          <ThemeSelector showLabel />
+        </CardBody>
+      </Card>
 
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
         <Card>

@@ -106,6 +106,7 @@ export function StatusBadge({ status, kind = 'order' }: { status: string; kind?:
     verification: VERIFICATION_TONES,
     fulfillment: FULFILLMENT_TONES,
     payout: {
+      scheduled: 'info',
       requested: 'warning',
       pending: 'warning',
       processing: 'info',

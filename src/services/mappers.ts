@@ -33,6 +33,7 @@ import type {
   Seller,
   SellerDocument,
   SellerPayout,
+  Shipment,
   SupportMessage,
   Transaction,
   User,
@@ -492,6 +493,22 @@ export function mapOrderHistory(row: Row): OrderStatusEvent {
   }
 }
 
+export function mapShipment(row: Row): Shipment {
+  return {
+    id: num(row.id),
+    orderId: num(row.orderId ?? row.order_id),
+    orderItemId: numOrNull(row.orderItemId ?? row.order_item_id),
+    carrier: strOrNull(row.carrier),
+    serviceName: strOrNull(row.serviceName ?? row.service_name),
+    trackingNumber: strOrNull(row.trackingNumber ?? row.tracking_number),
+    status: (row.status ?? 'pending') as Shipment['status'],
+    shippingCost: num(row.shippingCost ?? row.shipping_cost),
+    shippedAt: strOrNull(row.shippedAt ?? row.shipped_at),
+    deliveredAt: strOrNull(row.deliveredAt ?? row.delivered_at),
+    trackingUrl: strOrNull(row.trackingUrl ?? row.tracking_url),
+  }
+}
+
 export function mapOrder(row: Row): Order {
   return {
     id: num(row.id),
@@ -517,6 +534,7 @@ export function mapOrder(row: Row): Order {
     items: Array.isArray(row.items) ? row.items.map(mapOrderItem) : [],
     adjustments: Array.isArray(row.adjustments) ? row.adjustments.map(mapOrderAdjustment) : [],
     history: Array.isArray(row.history) ? row.history.map(mapOrderHistory) : [],
+    shipments: Array.isArray(row.shipments) ? row.shipments.map(mapShipment) : [],
     itemsSubtotal: num(row.itemsSubtotal ?? row.items_subtotal),
     itemsDiscount: num(row.itemsDiscount ?? row.items_discount),
     shippingTotal: num(row.shippingTotal ?? row.shipping_total),
@@ -599,6 +617,7 @@ export function mapPayout(row: Row): SellerPayout {
     destinationLabel: strOrNull(row.destinationLabel ?? row.destination_label),
     status: (row.status ?? 'requested') as SellerPayout['status'],
     requestedAt: str(row.requestedAt ?? row.requested_at),
+    scheduledFor: strOrNull(row.scheduledFor ?? row.scheduled_for),
     processedAt: strOrNull(row.processedAt ?? row.processed_at),
     adminNote: strOrNull(row.adminNote ?? row.admin_note),
     sellerName: strOrNull(row.sellerName ?? row.seller_name) ?? undefined,

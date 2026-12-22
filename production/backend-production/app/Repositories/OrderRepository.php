@@ -29,12 +29,12 @@ final class OrderRepository extends Repository
     {
         $this->db->execute(
             'INSERT INTO orders
-                (order_number, user_id, customer_email, customer_name, customer_phone, currency, status,
+                (order_number, user_id, customer_email, customer_name, customer_phone, currency, tax_inclusive, status,
                  payment_status, fulfillment_status, shipping_address_line, shipping_district, shipping_city,
                  shipping_region, shipping_country_code, shipping_postal_code, shipping_instructions, customer_note,
                  placed_at)
              VALUES
-                (:order_number, :user_id, :customer_email, :customer_name, :customer_phone, :currency, :status,
+                (:order_number, :user_id, :customer_email, :customer_name, :customer_phone, :currency, :tax_inclusive, :status,
                  :payment_status, :fulfillment_status, :shipping_address_line, :shipping_district, :shipping_city,
                  :shipping_region, :shipping_country_code, :shipping_postal_code, :shipping_instructions, :customer_note,
                  UTC_TIMESTAMP())',
@@ -45,6 +45,7 @@ final class OrderRepository extends Repository
                 'customer_name' => $data['customer_name'],
                 'customer_phone' => $data['customer_phone'],
                 'currency' => $data['currency'] ?? 'TZS',
+                'tax_inclusive' => !empty($data['tax_inclusive']) ? 1 : 0,
                 'status' => $data['status'] ?? 'pending',
                 'payment_status' => $data['payment_status'] ?? 'unpaid',
                 'fulfillment_status' => $data['fulfillment_status'] ?? 'unfulfilled',

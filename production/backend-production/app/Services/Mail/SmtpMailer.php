@@ -6,12 +6,17 @@ namespace Shopio\Services\Mail;
 
 use PHPMailer\PHPMailer\PHPMailer;
 use Shopio\Config\Config;
+use Shopio\Repositories\SettingsRepository;
 use Shopio\Support\Logger;
 use Throwable;
 
 final class SmtpMailer implements FailureAwareMailer
 {
     private ?MailFailure $lastFailure = null;
+
+    public function __construct(private readonly SettingsRepository $settings)
+    {
+    }
 
     public function name(): string
     {
@@ -41,7 +46,11 @@ final class SmtpMailer implements FailureAwareMailer
             $username = trim((string) Config::get('MAIL_USERNAME', ''));
             $password = (string) Config::get('MAIL_PASSWORD', '');
             $from = trim((string) Config::get('MAIL_FROM', $username));
-            $fromName = trim((string) Config::get('MAIL_FROM_NAME', 'Ragize'));
+            $fromName = trim((string) $this->settings->get(
+                'emails.from_name',
+                Config::get('MAIL_FROM_NAME', 'Ragize') ?? 'Ragize',
+            ));
+            $replyTo = trim((string) $this->settings->get('emails.reply_to', ''));
             $encryption = strtolower(trim(
                 (string) Config::get('MAIL_ENCRYPTION', 'ssl')
             ));
@@ -65,6 +74,14 @@ final class SmtpMailer implements FailureAwareMailer
                     'SMTP recipient validation failed',
                     forcedCategory: 'invalid_recipient',
                     recipient: $to,
+                );
+
+                return false;
+            }
+            if ($replyTo !== '' && filter_var($replyTo, FILTER_VALIDATE_EMAIL) === false) {
+                $this->logFailure(
+                    'SMTP reply-to validation failed',
+                    forcedCategory: 'smtp_configuration_failure',
                 );
 
                 return false;
@@ -95,6 +112,9 @@ final class SmtpMailer implements FailureAwareMailer
             }
 
             $mail->setFrom($from, $fromName);
+            if ($replyTo !== '') {
+                $mail->addReplyTo($replyTo, $fromName);
+            }
             $mail->addAddress($to, $name ?? '');
             $mail->Subject = str_replace(["\r", "\n"], ' ', $subject);
             $mail->isHTML($htmlBody !== null);

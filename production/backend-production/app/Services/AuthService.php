@@ -15,6 +15,7 @@ use Shopio\Http\Cookie;
 use Shopio\Http\Request;
 use Shopio\Repositories\RoleRepository;
 use Shopio\Repositories\SellerRepository;
+use Shopio\Repositories\SettingsRepository;
 use Shopio\Repositories\CategoryRepository;
 use Shopio\Repositories\UserRepository;
 use Shopio\Services\Mail\MailService;
@@ -52,6 +53,7 @@ final class AuthService
         private readonly NotificationService $notifications,
         private readonly ReferralRewardsService $referralRewards,
         private readonly CategoryRepository $categories,
+        private readonly SettingsRepository $settings,
     ) {
     }
 
@@ -112,7 +114,10 @@ final class AuthService
                     $slug,
                     isset($data['store_description']) ? (string) $data['store_description'] : null,
                     $businessCategory !== '' ? $businessCategory : null,
-                    Money::format(Config::get('DEFAULT_COMMISSION_RATE', '10.00') ?? '10.00'),
+                    Money::format((string) $this->settings->get(
+                        'commission_rate',
+                        Config::get('DEFAULT_COMMISSION_RATE', '10.00') ?? '10.00',
+                    )),
                 );
                 $storeFields = array_intersect_key($data, array_flip([
                     'contact_phone',
@@ -379,7 +384,9 @@ final class AuthService
         $this->audit->record(null, 'auth.email_verified', 'user', $userId, $request);
 
         $user = $this->presentUser($userId);
-        if (!empty($user['email']) && !empty($user['fullName'])) {
+        $welcomeEmailEnabled = $this->settings->get('emails.welcome_email', true);
+        $welcomeEmailEnabled = in_array($welcomeEmailEnabled, [true, 1, '1', 'true'], true);
+        if ($welcomeEmailEnabled && !empty($user['email']) && !empty($user['fullName'])) {
             try {
                 $this->mail->sendWelcome((string) $user['email'], (string) $user['fullName']);
             } catch (\Throwable $e) {
