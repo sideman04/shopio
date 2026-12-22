@@ -129,7 +129,7 @@ final class OrderService
         }
 
         $presented = $this->present($order);
-        $presented['shipments'] = $this->shipments->forOrderAndSeller($orderId, $this->sellerId($auth));
+        $presented['shipments'] = $this->shipments->forOrder($orderId);
 
         return $presented;
     }
