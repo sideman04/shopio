@@ -2,7 +2,7 @@
   "app": {
     "name": "RAGIZE",
     "tagline": "Multi-vendor marketplace for Tanzania",
-    "copyright": "© {{year}} RAGIZE. All rights reserved.",
+    "copyright": "© {{year}} {{siteName}}. All rights reserved.",
     "documentTitle": "RAGIZE — Modern Marketplace",
     "metaDescription": "RAGIZE — a modern multi-vendor marketplace for furniture, electronics, fashion, home decor and accessories."
   },

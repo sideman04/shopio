@@ -23,6 +23,7 @@ final class CatalogValidator
             'name' => 'required|safe_text|string|min:3|max:200',
             'slug' => 'sometimes|slug|max:230',
             'category_id' => 'nullable|integer|min:1',
+            'category_path' => 'sometimes|nullable|string|max:500',
             'short_description' => 'nullable|safe_text|string|max:500',
             'description' => 'nullable|safe_text|string|max:20000',
             'brand' => 'nullable|safe_text|string|max:120',

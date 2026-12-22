@@ -2,7 +2,7 @@
   "app": {
     "name": "RAGIZE",
     "tagline": "Soko la wauzaji wengi kwa Tanzania",
-    "copyright": "© {{year}} RAGIZE. Haki zote zimehifadhiwa.",
+    "copyright": "© {{year}} {{siteName}}. Haki zote zimehifadhiwa.",
     "documentTitle": "RAGIZE — Soko la Kisasa",
     "metaDescription": "RAGIZE — soko la kisasa la wauzaji wengi kwa samani, vifaa vya elektroniki, mitindo, mapambo ya nyumbani na vifaa vya ziada."
   },

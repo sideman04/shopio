@@ -134,6 +134,12 @@ Apply the existing migrations first, then apply:
 0019_harakapay_payment_enforcement.sql
 0020_security_monitoring_center.sql
 0021_persistent_auth_sessions.sql
+0022_api_performance_monitoring.sql
+0023_hierarchical_categories.sql
+0024_admin_checkout_settings.sql
+0025_admin_default_carrier_shipments.sql
+0026_admin_payout_schedule.sql
+0027_abandoned_cart_reminders.sql
 ```
 
 For a new database, importing `production/database/production.sql` includes all required fresh-install tables. Do not reapply migrations already recorded in `schema_migrations`.
@@ -145,6 +151,12 @@ Migration `0013` creates the customer-seller conversation tables along with retu
 Migration `0014` adds persistent buyer-to-seller follows. It is included in the fresh-install SQL dump; apply it to existing databases after `0013`. See `ragize_backend/docs/seller-following.md` for the protected endpoints, privacy rules, and response contract.
 
 Migration `0016` extends the existing rewards wallet with referral attribution, reward approval and points-to-money conversion requests. See `ragize_backend/docs/referrals-rewards.md` for endpoint contracts, rollout steps and payout processing boundaries.
+
+Migration `0024` adds an order-level tax-inclusive snapshot and updates `v_order_totals`; apply it to existing databases before deploying the matching checkout code. Admin settings now control checkout shipping thresholds/fees and VAT, new-seller commission defaults, minimum payouts, and transactional email switches. The current catalogue and payment gateway support TZS only.
+
+Migrations `0025`–`0027` add per-order-item shipment records, scheduled payout release dates, and cart activity tracking for reminder idempotency. Apply them to existing databases before deploying the related backend code. The `/api/v1/internal/maintenance` job releases scheduled payout requests and queues eligible abandoned-cart reminders; schedule it regularly and configure `CRON_TOKEN`. Payouts still require admin review, and reminders require the email setting plus a working mail transport. Fresh databases receive these schema changes from `production/database/production.sql`.
+
+The public `GET /api/v1/storefront/settings` endpoint exposes only storefront-safe branding, support, shipping/tax, payment availability, country, timezone, and maintenance settings. Checkout offers mobile money only when HarakaPay is enabled with a server-side API key and the method is enabled in admin settings.
 
 ### Security monitoring and response
 

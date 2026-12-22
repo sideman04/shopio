@@ -92,7 +92,7 @@ final class Kernel
         $container->instance(Logger::class, Logger::instance());
         $container->instance(Database::class, new Database());
         $container->instance(RedisStoreInterface::class, new RedisConnectionService());
-        $container->instance(Mailer::class, self::mailer());
+        $container->instance(Mailer::class, self::mailer($container->get(SettingsRepository::class)));
         $container->factory(GatewayRegistry::class, static function (Container $c): GatewayRegistry {
             $registry = new GatewayRegistry();
             $registry->register(new SandboxGateway());
@@ -104,15 +104,15 @@ final class Kernel
         });
     }
 
-  private static function mailer(): Mailer
-{
-    return match (strtolower(Config::get('MAIL_DRIVER', 'log') ?? 'log')) {
-        'null', 'none' => new NullMailer(),
-        'log' => new LogMailer(),
-        'smtp' => new SmtpMailer(),
-        default => throw new \RuntimeException('Unsupported MAIL_DRIVER'),
-    };
-}
+    private static function mailer(SettingsRepository $settings): Mailer
+    {
+        return match (strtolower(Config::get('MAIL_DRIVER', 'log') ?? 'log')) {
+            'null', 'none' => new NullMailer(),
+            'log' => new LogMailer(),
+            'smtp' => new SmtpMailer($settings),
+            default => throw new \RuntimeException('Unsupported MAIL_DRIVER'),
+        };
+    }
 
     /**
      * Registers the named middleware used by the route table. Middleware that

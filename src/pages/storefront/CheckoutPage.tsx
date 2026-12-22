@@ -18,6 +18,7 @@ import { toast } from '@/context/uiStore'
 import { geoService, orderService } from '@/services'
 import { ApiError } from '@/services/apiClient'
 import { fetchRewardQuote } from '@/services/rewardsService'
+import { usePlatformSettingsStore } from '@/context/platformSettingsStore'
 
 interface CheckoutForm {
   fullName: string
@@ -47,6 +48,11 @@ export default function CheckoutPage() {
   const user = useAuthStore((s) => s.session?.user ?? null)
   const authenticated = useIsAuthenticated()
   const savedAddresses = useAddressesFor(user?.id)
+  const platformSettings = usePlatformSettingsStore((s) => s.settings)
+  const platformSettingsLoaded = usePlatformSettingsStore((s) => s.loaded)
+  const paymentEnabled = platformSettings.payments.provider === 'harakapay'
+    && platformSettings.payments.methods.includes('Mobile Money')
+  const checkoutEnabled = platformSettingsLoaded && paymentEnabled && !platformSettings.maintenanceMode
 
   const [regions, setRegions] = useState<Region[]>([])
   const [cities, setCities] = useState<City[]>([])
@@ -56,7 +62,7 @@ export default function CheckoutPage() {
   const [rewardQuote, setRewardQuote] = useState<Record<string, unknown> | null>(null)
 
   const subtotal = items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0)
-  const totals = computeTotals(subtotal, discount)
+  const totals = computeTotals(subtotal, discount, platformSettings.shipping)
 
   useEffect(() => {
     if (!authenticated) return
@@ -106,9 +112,9 @@ export default function CheckoutPage() {
   )
 
   useEffect(() => {
-    void geoService.fetchRegions().then(setRegions).catch(() => setRegions([]))
+    void geoService.fetchRegions(platformSettings.general.country).then(setRegions).catch(() => setRegions([]))
     void geoService.fetchCities().then(setCities).catch(() => setCities([]))
-  }, [])
+  }, [platformSettings.general.country])
 
   useEffect(() => {
     if (!defaultAddress || selectedAddressId != null) return
@@ -155,6 +161,11 @@ export default function CheckoutPage() {
   }
 
   const onSubmit = handleSubmit(async (values) => {
+    if (!checkoutEnabled) {
+      toast.error('Checkout unavailable', 'A supported payment method is not currently configured.')
+      return
+    }
+
     if (!authenticated) {
       navigate('/login', { state: { from: '/checkout' } })
       return
@@ -177,12 +188,11 @@ export default function CheckoutPage() {
           district: values.district.trim() || undefined,
           city: city?.name ?? '',
           region: region?.name ?? '',
-          countryCode: 'TZ',
+          countryCode: platformSettings.general.country,
           postalCode: values.postalCode.trim() || undefined,
           instructions: values.instructions.trim() || undefined,
         },
         couponCode: couponCode || null,
-        paymentProvider: 'sandbox',
         paymentMethod: values.paymentMethod,
         customerNote: values.customerNote.trim() || undefined,
         rewardPoints,
@@ -349,7 +359,7 @@ export default function CheckoutPage() {
               {t('checkout.paymentDescription')}
             </p>
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
-              {PAYMENT_METHODS.map((method) => {
+              {PAYMENT_METHODS.filter((method) => platformSettings.payments.methods.includes(method.id)).map((method) => {
                 const Icon = method.icon
                 const selected = paymentMethod === method.id
                 return (
@@ -377,6 +387,16 @@ export default function CheckoutPage() {
                 )
               })}
             </div>
+            {platformSettings.maintenanceMode && (
+              <Alert tone="warning" title="Maintenance mode" className="mt-4">
+                Checkout is temporarily unavailable while the storefront is read-only.
+              </Alert>
+            )}
+            {(!platformSettingsLoaded || !paymentEnabled) && (
+              <Alert tone="warning" title="Payment temporarily unavailable" className="mt-4">
+                Checkout is unavailable until a supported payment gateway and method are enabled.
+              </Alert>
+            )}
           </section>
 
           <section className="rounded-card border border-ink-200 bg-white p-5 shadow-card">
@@ -471,7 +491,7 @@ export default function CheckoutPage() {
               </div>
             </dl>
 
-            <Button type="submit" size="lg" fullWidth className="mt-5" loading={submitting}>
+            <Button type="submit" size="lg" fullWidth className="mt-5" loading={submitting} disabled={!checkoutEnabled}>
               <Lock className="h-4 w-4" />
               {t('checkout.placeOrder')}
             </Button>

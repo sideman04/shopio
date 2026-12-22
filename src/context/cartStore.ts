@@ -182,8 +182,8 @@ export function useCartSubtotal() {
 /* -------------------------------------------------------------------------- */
 
 export const VAT_RATE = 0.18
-export const FREE_SHIPPING_THRESHOLD = 1_000_000
-export const BASE_SHIPPING = 25_000
+export const FREE_SHIPPING_THRESHOLD = 150_000
+export const BASE_SHIPPING = 12_000
 
 export interface Totals {
   subtotal: number
@@ -196,20 +196,29 @@ export interface Totals {
 export function computeTotals(
   subtotal: number,
   discount = 0,
-  opts: { shipping?: number; freeShipping?: boolean; vatRate?: number } = {},
+  opts: {
+    shipping?: number
+    freeShipping?: boolean
+    freeShippingThreshold?: number
+    flatShippingFee?: number
+    vatRate?: number
+    taxInclusive?: boolean
+  } = {},
 ): Totals {
-  const { vatRate = VAT_RATE } = opts
+  const vatRate = opts.vatRate ?? VAT_RATE * 100
+  const taxInclusive = opts.taxInclusive ?? true
   const taxable = Math.max(0, subtotal - discount)
+  const freeShippingThreshold = opts.freeShippingThreshold ?? FREE_SHIPPING_THRESHOLD
   const shipping =
-    opts.freeShipping || subtotal >= FREE_SHIPPING_THRESHOLD
+    opts.freeShipping || taxable >= freeShippingThreshold
       ? 0
-      : (opts.shipping ?? (subtotal > 0 ? BASE_SHIPPING : 0))
-  const tax = Math.round(taxable * vatRate)
+      : (opts.shipping ?? (taxable > 0 ? opts.flatShippingFee ?? BASE_SHIPPING : 0))
+  const tax = Math.round(taxable * vatRate / (taxInclusive ? 100 + vatRate : 100))
   return {
     subtotal,
     discount,
     shipping,
     tax,
-    total: taxable + shipping + tax,
+    total: taxable + shipping + (taxInclusive ? 0 : tax),
   }
 }

@@ -44,7 +44,7 @@ import { errorMessage } from '@/services/apiClient'
 import { uploadImage } from '@/services/uploadService'
 import { UniversalImagePicker } from '@/components/common/UniversalImagePicker'
 import { PHOTOS, imgCard } from '@/content/images'
-import type { ConditionType, Product, ProductStatus } from '@/types'
+import type { Category, ConditionType, Product, ProductStatus } from '@/types'
 import { cn, discountPercent, formatCurrency, slugify } from '@/lib/utils'
 
 interface FormValues {
@@ -92,7 +92,8 @@ export default function SellerProductFormPage() {
     : null
   const isEdit = id !== undefined
   const [product, setProduct] = useState<Product | null>(null)
-  const [categories, setCategories] = useState<Array<{ id: number; name: string; slug: string }>>([])
+  const [categories, setCategories] = useState<Category[]>([])
+  const [categoryPath, setCategoryPath] = useState<number[]>([])
   const [productLoading, setProductLoading] = useState(isEdit)
   const [productLoadError, setProductLoadError] = useState<string | null>(null)
   const [categoryLoading, setCategoryLoading] = useState(true)
@@ -196,10 +197,22 @@ export default function SellerProductFormPage() {
   }, [defaultValues, isEdit, product, reset])
 
   useEffect(() => {
-    if (!isEdit && !categoryLoading && !categoryLoadError && categories.length > 0 && !getValues('categoryId')) {
-      setValue('categoryId', categories[0].id, { shouldValidate: true })
+    if (isEdit && product?.categoryId && categories.length > 0) {
+      const path: number[] = []
+      let current = categories.find((category) => category.id === product.categoryId)
+      const seen = new Set<number>()
+      while (current && !seen.has(current.id)) {
+        seen.add(current.id)
+        path.unshift(current.id)
+        current = current.parentId === null
+          ? undefined
+          : categories.find((category) => category.id === current?.parentId)
+      }
+      setCategoryPath(path)
+    } else if (!isEdit) {
+      setCategoryPath([])
     }
-  }, [categories, categoryLoadError, categoryLoading, getValues, isEdit, setValue])
+  }, [categories, isEdit, product])
 
   const nameValue = watch('name') ?? ''
   const priceValue = watch('price') || 0
@@ -208,6 +221,22 @@ export default function SellerProductFormPage() {
   const categoryIdValue = watch('categoryId')
   const statusValue = watch('status')
   const shortDescriptionValue = watch('shortDescription') ?? ''
+
+  const categoryLevels = useMemo(() => {
+    const levels: Category[][] = []
+    let parentId: number | null = null
+    while (true) {
+      const options = categories.filter((category) =>
+        parentId === null ? category.parentId === null : category.parentId === parentId,
+      )
+      if (options.length === 0) break
+      levels.push(options)
+      const selectedId = categoryPath[levels.length - 1]
+      if (selectedId === undefined) break
+      parentId = selectedId
+    }
+    return levels
+  }, [categories, categoryPath])
 
   const categorySlug = categories.find((c) => c.id === categoryIdValue)?.slug
   const photoGroup: readonly string[] =
@@ -520,31 +549,32 @@ export default function SellerProductFormPage() {
                 error={errors.brand?.message}
                 {...register('brand')}
               />
-              <Select
-                label="Category"
-                placeholder={
-                  categoryLoading ? 'Loading categories…'
-                    : categoryLoadError ? 'Categories unavailable'
-                      : categories.length === 0 ? 'No active categories'
-                        : 'Select a category'
-                }
-                options={[
-                  ...(product?.categoryId && !categories.some((category) => category.id === product.categoryId)
-                    ? [{ label: `${product.categoryName ?? 'Current category'} (unavailable)`, value: product.categoryId, disabled: true }]
-                    : []),
-                  ...categories.map((category) => ({ label: category.name, value: category.id })),
-                ]}
-                disabled={categoryLoading || categoryLoadError !== null || categories.length === 0}
-                error={errors.categoryId?.message}
-                {...register('categoryId', {
-                  required: 'Choose a category',
-                  valueAsNumber: true,
-                  validate: (value) =>
-                    categories.some((category) => category.id === value) ||
-                    (isEdit && value === product?.categoryId && (categoryLoading || categoryLoadError !== null)) ||
-                    'Choose an active category',
-                })}
-              />
+              <div className="sm:col-span-2 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {categoryLoading ? (
+                  <p className="text-sm text-ink-500">Loading categories…</p>
+                ) : categoryLoadError ? (
+                  <p className="text-sm text-ink-500">Categories unavailable</p>
+                ) : (
+                  categoryLevels.map((options, levelIndex) => (
+                    <Select
+                      key={levelIndex}
+                      label={levelIndex === 0 ? 'Main category' : `Subcategory level ${levelIndex + 1}`}
+                      placeholder={levelIndex === 0 ? 'Select a main category' : 'Select a subcategory'}
+                      value={categoryPath[levelIndex] ? String(categoryPath[levelIndex]) : ''}
+                      onChange={(event) => {
+                        const nextId = Number(event.target.value)
+                        const nextPath = categoryPath.slice(0, levelIndex)
+                        if (Number.isInteger(nextId) && nextId > 0) nextPath.push(nextId)
+                        setCategoryPath(nextPath)
+                        setValue('categoryId', nextId, { shouldValidate: true })
+                      }}
+                      options={options.map((category) => ({ label: category.name, value: String(category.id) }))}
+                      error={levelIndex === categoryLevels.length - 1 ? errors.categoryId?.message : undefined}
+                      disabled={options.length === 0}
+                    />
+                  ))
+                )}
+              </div>
               {categoryLoadError ? (
                 <div className="sm:col-span-2">
                   <Alert tone="danger" title="Categories could not be loaded">

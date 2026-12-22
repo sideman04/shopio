@@ -4,6 +4,7 @@ import type { Product } from '@/types'
 import { useCatalogStore } from '@/context/catalogStore'
 import { usePeopleStore } from '@/context/peopleStore'
 import { generalFaqs, sellerFaqs } from '@/content/marketing'
+import { usePlatformSettingsStore } from '@/context/platformSettingsStore'
 
 const SITE_URL = (import.meta.env.VITE_SITE_URL || 'https://ragize.com').replace(/\/+$/, '')
 const DEFAULT_DESCRIPTION =
@@ -259,6 +260,7 @@ function upsertJsonLd(data: unknown) {
 
 export function RouteSeo() {
   const location = useLocation()
+  const siteName = usePlatformSettingsStore((state) => state.settings.general.siteName)
   const productSlug = location.pathname.match(/^\/product\/([^/]+)\/?$/)?.[1]
   const categorySlug = location.pathname.match(/^\/categories\/([^/]+)\/?$/)?.[1]
   const storeSlug = location.pathname.match(/^\/store\/([^/]+)\/?$/)?.[1]
@@ -294,12 +296,12 @@ export function RouteSeo() {
       (categoryPage && isCategoryIndexable) || (storePage && isStoreIndexable)
 
     const title = productPage && product
-      ? `${product.name} | RAGIZE`
+        ? `${product.name} | ${siteName}`
       : categoryPage && category
-        ? `${category.name} Products | RAGIZE`
+          ? `${category.name} Products | ${siteName}`
         : storePage && store
-          ? `${store.storeName} | RAGIZE`
-          : page?.title ?? 'RAGIZE | Online Marketplace'
+            ? `${store.storeName} | ${siteName}`
+            : (page?.title ?? 'RAGIZE | Online Marketplace').replace(/RAGIZE/g, siteName)
     const description = productPage && product
       ? cleanDescription(product.shortDescription ?? product.description, `Shop ${product.name} on RAGIZE.`)
       : categoryPage && category
@@ -336,7 +338,7 @@ export function RouteSeo() {
     setMeta('og:description', description, 'property')
     setMeta('og:type', productPage ? 'product' : 'website', 'property')
     setMeta('og:url', canonical, 'property')
-    setMeta('og:site_name', 'RAGIZE', 'property')
+    setMeta('og:site_name', siteName, 'property')
     setMeta('og:image', image ?? `${SITE_URL}/icons/icon-512x512.png?v=20261122`, 'property')
     setMeta('og:image:alt', product?.name ?? store?.storeName ?? 'RAGIZE marketplace', 'property')
     setMeta('twitter:card', image ? 'summary_large_image' : 'summary')
@@ -344,7 +346,7 @@ export function RouteSeo() {
     setMeta('twitter:description', description)
     setMeta('twitter:image', image ?? `${SITE_URL}/icons/icon-512x512.png?v=20261122`)
     upsertJsonLd(structuredData)
-  }, [category, categorySlug, location.pathname, location.search, product, productSlug, store, storeSlug])
+  }, [category, categorySlug, location.pathname, location.search, product, productSlug, siteName, store, storeSlug])
 
   return null
 }

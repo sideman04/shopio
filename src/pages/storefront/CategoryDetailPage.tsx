@@ -51,6 +51,21 @@ export default function CategoryDetailPage() {
   const categoryLoadState = useCatalogStore((s) => s.categoryLoadState)
   const categoryLoadError = useCatalogStore((s) => s.categoryLoadError)
   const category = categories.find((c) => c.slug === slug)
+  const childCategories = categories.filter((candidate) => candidate.parentId === category?.id)
+  const breadcrumbCategories = useMemo(() => {
+    if (!category) return []
+    const path: typeof categories = []
+    let current: (typeof categories)[number] | undefined = category
+    const seen = new Set<number>()
+    while (current && !seen.has(current.id)) {
+      seen.add(current.id)
+      path.unshift(current)
+      current = current.parentId === null
+        ? undefined
+        : categories.find((candidate) => candidate.id === current?.parentId)
+    }
+    return path
+  }, [categories, category])
   const categoryBanners = useMemo(
     () => sortBanners(banners.filter((banner) => banner.placement === 'category' && isBannerLive(banner))),
     [banners],
@@ -158,7 +173,13 @@ export default function CategoryDetailPage() {
       {/* Category banner */}
       <div className="border-b border-ink-200 bg-sand-50">
         <div className="container-page py-8 sm:py-10">
-          <Breadcrumbs items={[{ label: t('categories.breadcrumb'), to: '/categories' }, { label: category.name }]} />
+          <Breadcrumbs items={[
+            { label: t('categories.breadcrumb'), to: '/categories' },
+            ...breadcrumbCategories.map((item) => ({
+              label: item.name,
+              ...(item.id === category.id ? {} : { to: `/categories/${item.slug}` }),
+            })),
+          ]} />
           <div className="mt-5 grid items-center gap-6 sm:grid-cols-[1fr_auto]">
             <div>
               <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{category.name}</h1>
@@ -200,6 +221,22 @@ export default function CategoryDetailPage() {
           }}
           className="border-b border-ink-200"
         />
+      )}
+
+      {childCategories.length > 0 && (
+        <div className="border-b border-ink-200 bg-white">
+          <div className="container-page flex gap-2 overflow-x-auto py-4">
+            {childCategories.map((child) => (
+              <Link
+                key={child.id}
+                to={`/categories/${child.slug}`}
+                className="shrink-0 rounded-full border border-ink-200 px-4 py-2 text-sm font-medium text-ink-700 transition hover:border-ink-400 hover:text-ink"
+              >
+                {child.name}
+              </Link>
+            ))}
+          </div>
+        </div>
       )}
 
       <div className="container-page py-8">

@@ -266,7 +266,7 @@ final class AdminService
                 'recommendationEngagement' => (int) $discovery['recommendationEngagement'],
             ],
             'refundsPending' => $this->refunds->pendingCount(),
-            'payoutsPending' => $this->db->scalar("SELECT COUNT(*) FROM seller_payouts WHERE status IN ('requested','pending','processing')"),
+            'payoutsPending' => $this->db->scalar("SELECT COUNT(*) FROM seller_payouts WHERE status IN ('scheduled','requested','pending','processing')"),
             'advanced' => [
                 'rewardsIssued' => $advancedMetrics['rewardsIssued'],
                 'rewardsRedeemed' => abs((float) $advancedMetrics['rewardsRedeemed']),
@@ -666,6 +666,16 @@ final class AdminService
 
         if (!empty($data['parent_id']) && (int) $data['parent_id'] === $categoryId) {
             throw new ValidationException(['parent_id' => ['A category cannot be its own parent.']]);
+        }
+
+        if (!empty($data['parent_id'])) {
+            $parentId = (int) $data['parent_id'];
+            if ($this->categories->findById($parentId) === null) {
+                throw new ValidationException(['parent_id' => ['The selected parent category does not exist.']]);
+            }
+            if ($this->categories->isDescendantOf($parentId, $categoryId)) {
+                throw new ValidationException(['parent_id' => ['A category cannot be moved under its own descendant.']]);
+            }
         }
 
         $this->categories->update($categoryId, $data);

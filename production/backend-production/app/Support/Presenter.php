@@ -641,6 +641,7 @@ final class Presenter
             'destinationLabel' => $row['destination_label'] ?? null,
             'status' => (string) $row['status'],
             'requestedAt' => $row['requested_at'] ?? null,
+            'scheduledFor' => $row['scheduled_for'] ?? null,
             'processedAt' => $row['processed_at'] ?? null,
             'adminNote' => $row['admin_note'] ?? null,
         ];

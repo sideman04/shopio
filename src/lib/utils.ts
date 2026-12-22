@@ -1,6 +1,7 @@
 import { clsx, type ClassValue } from 'clsx'
 import { twMerge } from 'tailwind-merge'
 import { currentLocale } from '@/i18n'
+import { usePlatformSettingsStore } from '@/context/platformSettingsStore'
 import {
   dateInputToIso as dateInputToIsoValue,
   formatDate as formatDateValue,
@@ -66,19 +67,30 @@ export function discountPercent(price: number, compareAt?: number | null) {
 /* -------------------------------------------------------------------------- */
 
 export function formatDate(input: DateInput, style: 'short' | 'long' | 'time' = 'short') {
-  return formatDateValue(input, style, { locale: currentLocale() })
+  return formatDateValue(input, style, {
+    locale: currentLocale(),
+    timeZone: usePlatformSettingsStore.getState().settings.general.timezone,
+  })
 }
 
 export function formatDateTime(input: DateInput) {
-  return formatDateTimeValue(input, { locale: currentLocale() })
+  return formatDateTimeValue(input, {
+    locale: currentLocale(),
+    timeZone: usePlatformSettingsStore.getState().settings.general.timezone,
+  })
 }
 
 export function formatTime(input: DateInput) {
-  return formatTimeValue(input, { locale: currentLocale() })
+  return formatTimeValue(input, {
+    locale: currentLocale(),
+    timeZone: usePlatformSettingsStore.getState().settings.general.timezone,
+  })
 }
 
 export function formatDateInput(input: DateInput) {
-  return formatDateInputValue(input)
+  return formatDateInputValue(input, {
+    timeZone: usePlatformSettingsStore.getState().settings.general.timezone,
+  })
 }
 
 export function dateInputToIso(input: string, endOfDay = false) {

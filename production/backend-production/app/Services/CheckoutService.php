@@ -19,6 +19,7 @@ use Shopio\Repositories\ProductRepository;
 use Shopio\Repositories\SettingsRepository;
 use Shopio\Services\Mail\MailService;
 use Shopio\Services\EmailNotificationOutboxService;
+use Shopio\Support\CheckoutPricing;
 use Shopio\Support\Money;
 use Shopio\Support\Str;
 
@@ -60,6 +61,12 @@ final class CheckoutService
      */
     public function checkout(AuthenticatedUser $auth, array $data, Request $request): array
     {
+        if (strtolower((string) ($data['payment_provider'] ?? '')) === 'harakapay'
+            && (!PlatformSettingsService::harakaPayAvailable()
+                || !PlatformSettingsService::mobileMoneyEnabled($this->settings->get('payment_methods', ['Mobile Money'])))) {
+            throw new ConflictException('Mobile money payments are not currently available.');
+        }
+
         $cartId = $this->cartService->resolveCartId($auth);
         $items = $this->carts->items($cartId);
 
@@ -117,10 +124,17 @@ final class CheckoutService
                 $coupon = $locked;
             }
 
-            $shippingFlat = Money::format(Config::get('DEFAULT_SHIPPING_FLAT', '0.00') ?? '0.00');
-            $taxRate = Money::format(Config::get('DEFAULT_TAX_RATE', '0.00') ?? '0.00');
             $taxable = Money::sub($subtotal, $discount);
-            $tax = Money::percent($taxable, $taxRate);
+            $freeShippingThreshold = Money::format((string) $this->settings->get('free_shipping_threshold', '150000'));
+            $flatShippingFee = Money::format((string) $this->settings->get(
+                'flat_shipping_fee',
+                Config::get('DEFAULT_SHIPPING_FLAT', '12000') ?? '12000',
+            ));
+            $taxRate = Money::format((string) $this->settings->get('vat_rate', '18'));
+            $taxInclusiveSetting = $this->settings->get('tax_inclusive', true);
+            $taxInclusive = in_array($taxInclusiveSetting, [true, 1, '1', 'true'], true);
+            $shippingFlat = CheckoutPricing::shippingFee($taxable, $freeShippingThreshold, $flatShippingFee);
+            $tax = CheckoutPricing::taxAmount($taxable, $taxRate, $taxInclusive);
 
             $orderId = $this->orders->create([
                 'order_number' => $this->orders->generateOrderNumber(),
@@ -128,7 +142,8 @@ final class CheckoutService
                 'customer_email' => $shipping['customer_email'],
                 'customer_name' => $shipping['customer_name'],
                 'customer_phone' => $shipping['customer_phone'],
-                'currency' => Config::get('DEFAULT_CURRENCY', 'TZS') ?? 'TZS',
+                'currency' => 'TZS',
+                'tax_inclusive' => $taxInclusive,
                 'status' => 'pending',
                 'payment_status' => 'unpaid',
                 'shipping_address_line' => $shipping['shipping_address_line'],

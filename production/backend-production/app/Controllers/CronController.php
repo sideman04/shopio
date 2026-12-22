@@ -15,9 +15,11 @@ use Shopio\Repositories\LoginAttemptRepository;
 use Shopio\Repositories\RateLimitRepository;
 use Shopio\Repositories\SessionRepository;
 use Shopio\Services\AnnouncementService;
+use Shopio\Services\AbandonedCartReminderService;
 use Shopio\Services\EmailNotificationOutboxService;
 use Shopio\Services\NewsletterCampaignService;
 use Shopio\Services\NotificationCampaignService;
+use Shopio\Services\PayoutService;
 use Shopio\Services\SecurityMonitoringService;
 use Shopio\Support\Str;
 
@@ -45,6 +47,8 @@ final class CronController extends Controller
         private readonly EmailNotificationOutboxService $emailNotifications,
         private readonly NotificationCampaignService $notificationCampaigns,
         private readonly SecurityMonitoringService $securityMonitoring,
+        private readonly PayoutService $payouts,
+        private readonly AbandonedCartReminderService $abandonedCartReminders,
     ) {
     }
 
@@ -68,6 +72,10 @@ final class CronController extends Controller
             'announcements' => $this->announcements->processBatch(
                 Config::int('ANNOUNCEMENT_BATCH_SIZE', 5),
                 Config::int('ANNOUNCEMENT_SEND_DELAY_MS', 1000),
+            ),
+            'scheduledPayoutsReleased' => $this->payouts->processScheduledPayouts(),
+            'abandonedCartReminders' => $this->abandonedCartReminders->processBatch(
+                Config::int('ABANDONED_CART_REMINDER_BATCH_SIZE', 25),
             ),
             'emailNotifications' => $this->emailNotifications->processBatch(
                 Config::int('EMAIL_NOTIFICATION_BATCH_SIZE', 25),

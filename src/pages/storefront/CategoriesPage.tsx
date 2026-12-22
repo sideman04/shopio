@@ -23,6 +23,7 @@ export default function CategoriesPage() {
   const loadError = useCatalogStore((state) => state.categoryLoadError)
 
   const total = useMemo(() => Object.values(counts).reduce((a, b) => a + b, 0), [counts])
+  const mainCategories = useMemo(() => categories.filter((category) => category.parentId === null), [categories])
 
   return (
     <div>
@@ -56,7 +57,7 @@ export default function CategoriesPage() {
           />
         ) : (
           <ul className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3" aria-busy={loadState === 'loading'}>
-            {categories.map((category) => {
+            {mainCategories.map((category) => {
               const count = counts[category.slug] ?? 0
               return (
                 <li key={category.id}>

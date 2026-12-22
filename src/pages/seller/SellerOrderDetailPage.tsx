@@ -21,6 +21,7 @@ import {
   ConfirmDialog,
   Dropdown,
   EmptyState,
+  Input,
   Modal,
   PageHeader,
   Select,
@@ -64,6 +65,8 @@ export default function SellerOrderDetailPage() {
   const [noteText, setNoteText] = useState('')
   const [cancelOpen, setCancelOpen] = useState(false)
   const [documentOpen, setDocumentOpen] = useState<'invoice' | 'packing' | null>(null)
+  const [shipmentCarriers, setShipmentCarriers] = useState<Record<number, string>>({})
+  const [trackingNumbers, setTrackingNumbers] = useState<Record<number, string>>({})
 
   const items = useMemo(
     () => (order ? order.items.filter((item) => item.sellerId === sellerId) : []),
@@ -102,7 +105,14 @@ export default function SellerOrderDetailPage() {
   }
 
   const updateItemStatus = async (itemId: number, status: OrderItem['fulfillmentStatus']) => {
-    await orderService.updateItemFulfillment(order.id, itemId, status)
+    const shipment = order.shipments?.find((entry) => entry.orderItemId === itemId)
+    const shippingDetails = status === 'shipped' || status === 'delivered'
+      ? {
+          carrier: shipmentCarriers[itemId] ?? shipment?.carrier ?? undefined,
+          trackingNumber: trackingNumbers[itemId]?.trim() || shipment?.trackingNumber || undefined,
+        }
+      : undefined
+    await orderService.updateItemFulfillment(order.id, itemId, status, 'seller', shippingDetails)
     toast.success('Fulfilment updated', `Item marked as ${status}.`)
   }
 
@@ -218,6 +228,7 @@ export default function SellerOrderDetailPage() {
                     <TH>Qty</TH>
                     <TH>Line total</TH>
                     <TH>Fulfilment</TH>
+                    <TH>Shipment</TH>
                   </TR>
                 </THead>
                 <TBody>
@@ -251,6 +262,22 @@ export default function SellerOrderDetailPage() {
                           onChange={(event) =>
                             updateItemStatus(item.id, event.target.value as OrderItem['fulfillmentStatus'])
                           }
+                        />
+                      </TD>
+                      <TD className="min-w-56">
+                        <Input
+                          label="Carrier"
+                          placeholder="Platform default"
+                          maxLength={100}
+                          value={shipmentCarriers[item.id] ?? order.shipments?.find((shipment) => shipment.orderItemId === item.id)?.carrier ?? ''}
+                          onChange={(event) => setShipmentCarriers((current) => ({ ...current, [item.id]: event.target.value }))}
+                        />
+                        <Input
+                          className="mt-2"
+                          label="Tracking number"
+                          maxLength={150}
+                          value={trackingNumbers[item.id] ?? order.shipments?.find((shipment) => shipment.orderItemId === item.id)?.trackingNumber ?? ''}
+                          onChange={(event) => setTrackingNumbers((current) => ({ ...current, [item.id]: event.target.value }))}
                         />
                       </TD>
                     </TR>
@@ -299,6 +326,19 @@ export default function SellerOrderDetailPage() {
                     onChange={(event) =>
                       updateItemStatus(item.id, event.target.value as OrderItem['fulfillmentStatus'])
                     }
+                  />
+                  <Input
+                    label="Carrier"
+                    placeholder="Platform default"
+                    maxLength={100}
+                    value={shipmentCarriers[item.id] ?? order.shipments?.find((shipment) => shipment.orderItemId === item.id)?.carrier ?? ''}
+                    onChange={(event) => setShipmentCarriers((current) => ({ ...current, [item.id]: event.target.value }))}
+                  />
+                  <Input
+                    label="Tracking number"
+                    maxLength={150}
+                    value={trackingNumbers[item.id] ?? order.shipments?.find((shipment) => shipment.orderItemId === item.id)?.trackingNumber ?? ''}
+                    onChange={(event) => setTrackingNumbers((current) => ({ ...current, [item.id]: event.target.value }))}
                   />
                 </li>
               ))}

@@ -16,6 +16,7 @@ use Shopio\Repositories\ShipmentRepository;
 use Shopio\Repositories\SettingsRepository;
 use Shopio\Services\Mail\MailService;
 use Shopio\Support\Presenter;
+use Shopio\Support\ShipmentCarrier;
 
 /**
  * Order reads and status transitions.
@@ -127,7 +128,10 @@ final class OrderService
             throw new NotFoundException('The requested order does not exist.');
         }
 
-        return $this->present($order);
+        $presented = $this->present($order);
+        $presented['shipments'] = $this->shipments->forOrderAndSeller($orderId, $this->sellerId($auth));
+
+        return $presented;
     }
 
     /**
@@ -135,13 +139,14 @@ final class OrderService
      */
     public function detailForSeller(AuthenticatedUser $auth, int $orderId): array
     {
-        $order = $this->orders->findForSeller($orderId, $this->sellerId($auth));
+        $sellerId = $this->sellerId($auth);
+        $order = $this->orders->findForSeller($orderId, $sellerId);
         if ($order === null) {
             throw new NotFoundException('The requested order does not exist.');
         }
 
-        $presented = $this->present($order, items: $this->orders->itemsForSeller($orderId, $this->sellerId($auth)));
-        $presented['shipments'] = $this->shipments->forOrder($orderId);
+        $presented = $this->present($order, items: $this->orders->itemsForSeller($orderId, $sellerId));
+        $presented['shipments'] = $this->shipments->forOrderAndSeller($orderId, $sellerId);
 
         return $presented;
     }
@@ -308,7 +313,7 @@ final class OrderService
             }
 
             $item = $this->orders->itemByIdForSeller($itemId, $sellerId);
-            if ($item === null) {
+            if ($item === null || (int) $item['order_id'] !== $orderId) {
                 throw new NotFoundException('The requested order item does not exist.');
             }
 
@@ -320,11 +325,34 @@ final class OrderService
             }
 
             $this->orders->setItemFulfillmentForSeller($itemId, $sellerId, $target);
+            if (in_array($target, ['shipped', 'delivered'], true)) {
+                $requestedCarrier = ShipmentCarrier::resolve(
+                    isset($data['carrier']) ? (string) $data['carrier'] : null,
+                    null,
+                );
+                $defaultCarrier = ShipmentCarrier::resolve(null, $this->settings->get('carrier'));
+                $this->shipments->upsertForOrderItem(
+                    $orderId,
+                    $itemId,
+                    $requestedCarrier,
+                    isset($data['tracking_number']) ? (string) $data['tracking_number'] : null,
+                    $target,
+                    isset($data['shipping_cost']) ? (string) $data['shipping_cost'] : null,
+                    isset($data['tracking_url']) ? (string) $data['tracking_url'] : null,
+                    $defaultCarrier,
+                );
+            }
             $this->synchroniseOrderFulfillment($orderId, $target);
             $this->orders->addHistory($orderId, $auth->id, null, (string) $order['status'], 'Item #' . $itemId . ' -> ' . $target);
             $this->audit->record($auth, 'order.item_fulfillment', 'order_item', $itemId, $request, ['status' => $target]);
 
-            return $this->present($this->orders->findById($orderId) ?? $order, items: $this->orders->itemsForSeller($orderId, $sellerId));
+            $presented = $this->present(
+                $this->orders->findById($orderId) ?? $order,
+                items: $this->orders->itemsForSeller($orderId, $sellerId),
+            );
+            $presented['shipments'] = $this->shipments->forOrder($orderId);
+
+            return $presented;
         });
         $this->notifyOrderItemStatus($orderId, $itemId, (string) $data['status']);
         return $result;

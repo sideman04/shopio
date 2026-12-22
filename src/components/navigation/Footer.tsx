@@ -1,9 +1,10 @@
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
-import { Download, Mail, MapPin, Send } from 'lucide-react'
+import { Download, Mail, MapPin, Phone, Send } from 'lucide-react'
 import { useAuthStore, useInstallStore, useOnboardingStore } from '@/context'
 import { CookieSettingsButton } from '@/components/privacy/CookieSettingsButton'
 import { Logo } from './Logo'
+import { usePlatformSettingsStore } from '@/context/platformSettingsStore'
 
 interface FooterLink {
   label: string
@@ -17,6 +18,11 @@ export function Footer() {
   const isCustomer = Boolean(user?.roles.includes('customer'))
   const openPwa = useOnboardingStore((s) => s.openPwa)
   const isStandalone = useInstallStore((s) => s.isStandalone)
+  const supportEmail = usePlatformSettingsStore((s) => s.settings.general.supportEmail)
+  const supportPhone = usePlatformSettingsStore((s) => s.settings.general.supportPhone)
+  const country = usePlatformSettingsStore((s) => s.settings.general.country)
+  const siteName = usePlatformSettingsStore((s) => s.settings.general.siteName)
+  const countryName = new Intl.DisplayNames(['en'], { type: 'region' }).of(country) ?? country
 
   const supportLinks: FooterLink[] = [
     { label: t('footer.contactUs'), to: '/contact' },
@@ -65,15 +71,21 @@ export function Footer() {
               <li className="flex items-center gap-2.5">
                 <Mail className="h-4 w-4 shrink-0 text-ink-400" aria-hidden="true" />
                 <a
-                  href="mailto:support@ragize.com"
+                  href={`mailto:${supportEmail}`}
                   className="rounded transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/70"
                 >
-                  support@ragize.com
+                  {supportEmail}
+                </a>
+              </li>
+              <li className="flex items-center gap-2.5">
+                <Phone className="h-4 w-4 shrink-0 text-ink-400" aria-hidden="true" />
+                <a href={`tel:${supportPhone.replace(/[^\d+]/g, '')}`} className="rounded transition-colors hover:text-ink">
+                  {supportPhone}
                 </a>
               </li>
               <li className="flex items-start gap-2.5">
                 <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-ink-400" aria-hidden="true" />
-                <span>{t('footer.location')}</span>
+                <span>{countryName}</span>
               </li>
             </ul>
 
@@ -115,7 +127,7 @@ export function Footer() {
 
         <div className="mt-12 flex flex-col gap-4 border-t border-ink-200 pt-6 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-xs text-ink-500">
-            {t('app.copyright', { year: new Date().getFullYear() })}
+            {t('app.copyright', { year: new Date().getFullYear(), siteName })}
           </p>
           <p className="inline-flex items-center gap-2 text-xs text-ink-500">
             <Send className="h-3.5 w-3.5" aria-hidden="true" />

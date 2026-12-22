@@ -86,6 +86,90 @@ final class CategoryRepository extends Repository
         );
     }
 
+    /**
+     * @return list<array<string,mixed>>
+     */
+    public function activeChildren(int $parentId): array
+    {
+        return $this->db->select(
+            "SELECT id, parent_id, name, slug, description, image_url, sort_order, status
+             FROM categories
+             WHERE parent_id = :parent_id AND status = 'active'
+             ORDER BY sort_order, name",
+            ['parent_id' => $parentId],
+        );
+    }
+
+    /**
+     * @return list<array<string,mixed>>
+     */
+    public function breadcrumb(int $categoryId): array
+    {
+        $breadcrumb = [];
+        $currentId = $categoryId;
+        $guard = 0;
+
+        while ($currentId > 0 && $guard < 100) {
+            $guard++;
+            $category = $this->findById($currentId);
+            if ($category === null) {
+                break;
+            }
+            array_unshift($breadcrumb, $category);
+            $currentId = $category['parent_id'] !== null ? (int) $category['parent_id'] : 0;
+        }
+
+        return $breadcrumb;
+    }
+
+    public function isDescendantOf(int $categoryId, int $possibleAncestorId): bool
+    {
+        $current = $this->findById($categoryId);
+        $guard = 0;
+
+        while ($current !== null && $guard < 100) {
+            $guard++;
+            $parentId = $current['parent_id'] !== null ? (int) $current['parent_id'] : null;
+            if ($parentId === $possibleAncestorId) {
+                return true;
+            }
+            if ($parentId === null) {
+                break;
+            }
+            $current = $this->findById($parentId);
+        }
+
+        return false;
+    }
+
+    public function resolvePath(string $path): ?array
+    {
+        $parts = array_values(array_filter(array_map('trim', explode('/', $path)), static fn (string $part): bool => $part !== ''));
+        if ($parts === []) {
+            return null;
+        }
+
+        $parentId = null;
+        $resolved = null;
+        foreach ($parts as $part) {
+            $row = $this->db->selectOne(
+                "SELECT id, parent_id, name, slug, description, image_url, sort_order, status
+                 FROM categories
+                 WHERE slug = :slug AND status = 'active'
+                   AND " . ($parentId === null ? 'parent_id IS NULL' : 'parent_id = :parent_id') . '
+                 LIMIT 1',
+                $parentId === null ? ['slug' => $part] : ['slug' => $part, 'parent_id' => $parentId],
+            );
+            if ($row === null) {
+                return null;
+            }
+            $resolved = $row;
+            $parentId = (int) $row['id'];
+        }
+
+        return $resolved;
+    }
+
     public function slugExists(string $slug, ?int $exceptId = null): bool
     {
         $sql = 'SELECT 1 FROM categories WHERE slug = :slug';

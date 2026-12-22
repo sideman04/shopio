@@ -215,7 +215,10 @@ final class SellerService
                 $slug,
                 $data['store_description'] ?? null,
                 $data['business_category'] ?? null,
-                Money::format(Config::get('DEFAULT_COMMISSION_RATE', '10.00') ?? '10.00'),
+                Money::format((string) $this->settings->get(
+                    'commission_rate',
+                    Config::get('DEFAULT_COMMISSION_RATE', '10.00') ?? '10.00',
+                )),
             );
 
             $location = array_intersect_key($data, array_flip([

@@ -156,7 +156,7 @@ export default function AdminTransactionsPage() {
     const net = paidTransactions.reduce((sum, t) => sum + t.netToSeller, 0)
     const refunded = refundList.filter((r) => r.status === 'succeeded').reduce((sum, r) => sum + r.amount, 0)
     const pendingPayouts = payoutList
-      .filter((p) => p.status === 'pending' || p.status === 'processing' || p.status === 'requested')
+      .filter((p) => ['scheduled', 'pending', 'processing', 'requested'].includes(p.status))
       .reduce((sum, p) => sum + p.amount, 0)
     return { gross, commission, net, refunded, pendingPayouts }
   }, [txList, refundList, payoutList])
@@ -297,8 +297,8 @@ export default function AdminTransactionsPage() {
       ])
     } else {
       downloadCsv('shopio-payouts.csv', [
-        ['Reference', 'Seller', 'Amount', 'Method', 'Status', 'Requested', 'Processed', 'Note'],
-        ...payoutList.map((p) => [p.payoutReference, p.sellerId, p.amount, p.payoutMethod ?? '', p.status, p.requestedAt, p.processedAt ?? '', p.adminNote ?? '']),
+        ['Reference', 'Seller', 'Amount', 'Method', 'Status', 'Requested', 'Scheduled for', 'Processed', 'Note'],
+        ...payoutList.map((p) => [p.payoutReference, p.sellerId, p.amount, p.payoutMethod ?? '', p.status, p.requestedAt, p.scheduledFor ?? '', p.processedAt ?? '', p.adminNote ?? '']),
       ])
     }
     toast.success('Export ready', 'The current ledger view was exported to CSV.')
@@ -509,6 +509,7 @@ export default function AdminTransactionsPage() {
                     <TH>Method & destination</TH>
                     <TH>Status</TH>
                     <TH>Requested</TH>
+                    <TH>Scheduled for</TH>
                     <TH>Processed</TH>
                     <TH>Admin note</TH>
                     <TH className="text-right">Actions</TH>
@@ -528,6 +529,7 @@ export default function AdminTransactionsPage() {
                         <StatusBadge status={payout.status} kind="payout" />
                       </TD>
                       <TD className="whitespace-nowrap">{formatDate(payout.requestedAt)}</TD>
+                      <TD className="whitespace-nowrap">{payout.scheduledFor ? formatDate(payout.scheduledFor) : '—'}</TD>
                       <TD className="whitespace-nowrap">{payout.processedAt ? formatDate(payout.processedAt) : '—'}</TD>
                       <TD className="max-w-[14rem] text-ink-600">{payout.adminNote ? truncate(payout.adminNote, 50) : '—'}</TD>
                       <TD className="text-right">
@@ -599,6 +601,9 @@ export default function AdminTransactionsPage() {
             </p>
             <p>
               <span className="font-medium text-ink">Requested:</span> {formatDate(payoutDetail.requestedAt, 'time')}
+            </p>
+            <p>
+              <span className="font-medium text-ink">Scheduled for:</span> {payoutDetail.scheduledFor ? formatDate(payoutDetail.scheduledFor) : '—'}
             </p>
             <p>
               <span className="font-medium text-ink">Processed:</span> {payoutDetail.processedAt ? formatDate(payoutDetail.processedAt, 'time') : '—'}

@@ -606,11 +606,10 @@ export async function fetchPayouts(
   return paginate(items, response.meta, pageSize)
 }
 
-export async function requestPayout(_sellerIdIgnored: number | null, amount: number, method: string, destination: string) {
+export async function requestPayout(_sellerIdIgnored: number | null, method: string, destination: string) {
   const response = await api.post<Record<string, unknown>>(
     '/sellers/payouts',
     {
-      amount: amount > 0 ? amount : null,
       payout_method: method,
       destination_label: destination,
     },

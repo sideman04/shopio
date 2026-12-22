@@ -269,6 +269,27 @@ export default function AccountOrderDetailPage() {
               />
             </CardBody>
           </Card>
+
+          {(order.shipments ?? []).length > 0 && (
+            <Card>
+              <CardHeader>
+                <CardTitle>Shipment tracking</CardTitle>
+              </CardHeader>
+              <CardBody className="space-y-3">
+                {(order.shipments ?? []).map((shipment) => (
+                  <div key={shipment.id} className="rounded-lg border border-ink-100 p-3 text-sm">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-medium text-ink">{shipment.carrier ?? 'Shipment'}</span>
+                      <StatusBadge status={shipment.status} kind="fulfillment" />
+                    </div>
+                    {shipment.trackingNumber && (
+                      <p className="mt-1 text-ink-600">Tracking number: {shipment.trackingNumber}</p>
+                    )}
+                  </div>
+                ))}
+              </CardBody>
+            </Card>
+          )}
         </div>
 
         <div className="space-y-6">
@@ -295,7 +316,7 @@ export default function AccountOrderDetailPage() {
                   </dd>
                 </div>
                 <div className="flex items-center justify-between">
-                  <dt className="text-ink-600">VAT (18%)</dt>
+                  <dt className="text-ink-600">VAT</dt>
                   <dd className="text-ink">{formatCurrency(order.taxTotal)}</dd>
                 </div>
                 <div className="flex items-center justify-between border-t border-ink-200 pt-2 text-base font-semibold text-ink">

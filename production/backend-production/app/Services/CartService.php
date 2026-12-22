@@ -66,7 +66,6 @@ final class CartService
         }
 
         $this->carts->addOrIncrement($cartId, $variantId, $quantity);
-        $this->carts->touch($cartId);
 
         return $this->present($cartId);
     }
@@ -95,7 +94,6 @@ final class CartService
         }
 
         $this->carts->setQuantity($itemId, $cartId, $quantity);
-        $this->carts->touch($cartId);
 
         return $this->present($cartId);
     }
@@ -107,7 +105,6 @@ final class CartService
     {
         $cartId = $this->resolveCartId($auth);
         $this->carts->removeItem($itemId, $cartId);
-        $this->carts->touch($cartId);
 
         return $this->present($cartId);
     }

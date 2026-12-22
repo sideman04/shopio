@@ -196,7 +196,17 @@ final class CatalogService
                 throw new NotFoundException('The requested category does not exist.');
             }
 
-            return Presenter::category($category);
+            $presented = Presenter::category($category);
+            $presented['children'] = array_map(
+                [Presenter::class, 'category'],
+                $this->categories->activeChildren((int) $category['id']),
+            );
+            $presented['breadcrumb'] = array_map(
+                [Presenter::class, 'category'],
+                $this->categories->breadcrumb((int) $category['id']),
+            );
+
+            return $presented;
         });
     }
 

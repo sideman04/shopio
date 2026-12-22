@@ -10,12 +10,13 @@ import { QuantitySelector } from '@/components/ui/QuantitySelector'
 import { SmartImage } from '@/components/ui/SmartImage'
 import { formatCurrency } from '@/lib/utils'
 import { cartService } from '@/services'
-import { computeTotals, FREE_SHIPPING_THRESHOLD, useCartStore } from '@/context/cartStore'
+import { computeTotals, useCartStore } from '@/context/cartStore'
 import { useIsAuthenticated } from '@/context/authStore'
 import { toast } from '@/context/uiStore'
 import { ShoppingCart } from 'lucide-react'
 import { CartSkeleton } from '@/components/ui/Skeleton'
 import { LoadError } from '@/components/ui/LoadError'
+import { usePlatformSettingsStore } from '@/context/platformSettingsStore'
 
 /** Shopping cart: line editing, coupon entry and the order summary. */
 export default function CartPage() {
@@ -29,14 +30,18 @@ export default function CartPage() {
   const hydration = useCartStore((s) => s.hydration)
   const hydrationError = useCartStore((s) => s.hydrationError)
   const setHydration = useCartStore((s) => s.setHydration)
+  const shippingSettings = usePlatformSettingsStore((s) => s.settings.shipping)
 
   const [code, setCode] = useState('')
   const [codeError, setCodeError] = useState<string | undefined>()
 
   const subtotal = items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0)
-  const totals = computeTotals(subtotal, discount)
-  const remainingForFreeShipping = Math.max(0, FREE_SHIPPING_THRESHOLD - subtotal)
-  const progress = Math.min(100, (subtotal / FREE_SHIPPING_THRESHOLD) * 100)
+  const totals = computeTotals(subtotal, discount, shippingSettings)
+  const taxableSubtotal = Math.max(0, subtotal - discount)
+  const remainingForFreeShipping = Math.max(0, shippingSettings.freeShippingThreshold - taxableSubtotal)
+  const progress = shippingSettings.freeShippingThreshold > 0
+    ? Math.min(100, (taxableSubtotal / shippingSettings.freeShippingThreshold) * 100)
+    : 100
 
   const handleApply = async (event: React.FormEvent) => {
     event.preventDefault()

@@ -3,6 +3,7 @@ import { useAuthStore } from '@/context/authStore'
 import { useCartStore, computeTotals, type Totals } from '@/context/cartStore'
 import { useWishlistStore } from '@/context/wishlistStore'
 import { useCatalogStore } from '@/context/catalogStore'
+import { usePlatformSettingsStore } from '@/context/platformSettingsStore'
 import { trackBehavior } from './behaviorTrackingService'
 import { api } from './apiClient'
 import { mapCart } from './mappers'
@@ -135,9 +136,10 @@ export interface CartQuote {
 export async function quoteCart(opts: { freeShipping?: boolean; shipping?: number } = {}): Promise<CartQuote> {
   const state = useCartStore.getState()
   const subtotal = state.subtotal()
+  const shippingSettings = usePlatformSettingsStore.getState().settings.shipping
   return {
     items: state.items,
-    totals: computeTotals(subtotal, state.discount, opts),
+    totals: computeTotals(subtotal, state.discount, { ...shippingSettings, ...opts }),
   }
 }
 

@@ -91,8 +91,11 @@ final class ProductService
     {
         $sellerId = $this->sellerId($auth);
 
-        if (!empty($data['category_id']) && !$this->categories->exists((int) $data['category_id'])) {
-            throw new ValidationException(['category_id' => ['The selected category does not exist.']]);
+        if (!empty($data['category_id'])) {
+            $category = $this->categories->findById((int) $data['category_id']);
+            if ($category === null || ($category['status'] ?? null) !== 'active') {
+                throw new ValidationException(['category_id' => ['The selected category does not exist or is inactive.']]);
+            }
         }
 
         $productId = $this->db->transaction(function () use ($data, $sellerId): int {

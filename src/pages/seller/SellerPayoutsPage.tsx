@@ -50,7 +50,6 @@ export default function SellerPayoutsPage() {
   const [loading, setLoading] = useState(true)
 
   const [requestOpen, setRequestOpen] = useState(false)
-  const [amount, setAmount] = useState('')
   const [method, setMethod] = useState('Bank transfer')
   const [destination, setDestination] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -88,29 +87,16 @@ export default function SellerPayoutsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sellerId])
 
-  const parsedAmount = Number(amount)
-  const amountError =
-    amount && (Number.isNaN(parsedAmount) || parsedAmount <= 0)
-      ? 'Enter an amount greater than zero'
-      : amount && parsedAmount > available
-        ? 'Amount exceeds your available balance'
-        : undefined
-
   const submitRequest = async () => {
-    if (amountError || !amount) {
-      toast.error('Check the amount', amountError ?? 'Enter an amount to request.')
-      return
-    }
     if (!destination.trim()) {
       toast.error('Destination required', 'Enter the account or wallet number to receive the payout.')
       return
     }
     setSubmitting(true)
     try {
-      const result = await sellerService.requestPayout(sellerId, parsedAmount, method, destination.trim())
-      toast.success('Payout requested', `Reference ${result.payoutReference} · ${formatCurrency(parsedAmount)}`)
+      const result = await sellerService.requestPayout(sellerId, method, destination.trim())
+      toast.success('Payout requested', `Reference ${result.payoutReference} · scheduled ${result.scheduledFor ? formatDate(result.scheduledFor) : 'date pending'} · ${formatCurrency(result.amount)}`)
       setRequestOpen(false)
-      setAmount('')
       setDestination('')
       await load()
     } catch (error) {
@@ -206,6 +192,7 @@ export default function SellerPayoutsPage() {
                 <TR>
                   <TH>Reference</TH>
                   <TH>Requested</TH>
+                  <TH>Scheduled for</TH>
                   <TH>Amount</TH>
                   <TH>Method</TH>
                   <TH>Status</TH>
@@ -218,6 +205,7 @@ export default function SellerPayoutsPage() {
                   <TR key={payout.id}>
                     <TD className="font-medium text-ink">{payout.payoutReference || `#${payout.id}`}</TD>
                     <TD className="whitespace-nowrap text-ink-500">{formatDate(payout.requestedAt)}</TD>
+                    <TD className="whitespace-nowrap text-ink-500">{payout.scheduledFor ? formatDate(payout.scheduledFor) : '—'}</TD>
                     <TD className="whitespace-nowrap font-medium text-ink">
                       {formatCurrency(payout.amount)}
                     </TD>
@@ -299,16 +287,10 @@ export default function SellerPayoutsPage() {
         }
       >
         <div className="space-y-4">
-          <Input
-            label="Amount (TZS)"
-            type="number"
-            inputMode="numeric"
-            min={0}
-            value={amount}
-            onChange={(event) => setAmount(event.target.value)}
-            error={amountError}
-            hint={`Maximum ${formatCurrency(available)}`}
-          />
+          <div className="rounded-lg bg-ink-50 p-3">
+            <p className="text-xs text-ink-500">Full eligible balance</p>
+            <p className="mt-1 font-semibold text-ink">{formatCurrency(available)}</p>
+          </div>
           <Select
             label="Payout method"
             options={METHOD_OPTIONS}
@@ -322,8 +304,7 @@ export default function SellerPayoutsPage() {
             onChange={(event) => setDestination(event.target.value)}
           />
           <p className="rounded-lg bg-ink-50 p-3 text-xs text-ink-500">
-            Your seller balance is calculated from delivered, paid orders and is verified again by the server
-            when the payout is processed.
+            The server verifies eligible delivered earnings and includes them in full when creating your payout.
           </p>
         </div>
       </Modal>
@@ -369,6 +350,10 @@ export default function SellerPayoutsPage() {
             <div className="flex items-center justify-between">
               <dt className="text-ink-500">Requested</dt>
               <dd className="text-ink">{formatDate(detail.requestedAt, 'time')}</dd>
+            </div>
+            <div className="flex items-center justify-between">
+              <dt className="text-ink-500">Scheduled for</dt>
+              <dd className="text-ink">{detail.scheduledFor ? formatDate(detail.scheduledFor) : '—'}</dd>
             </div>
             <div className="flex items-center justify-between">
               <dt className="text-ink-500">Processed</dt>
